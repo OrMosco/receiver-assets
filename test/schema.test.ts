@@ -18,6 +18,33 @@ function pgErrorCode(error: unknown): string | undefined {
   return undefined;
 }
 
+async function withRole<T>(
+  role: 'anon' | 'service_role',
+  run: (client: pg.PoolClient) => Promise<T>,
+): Promise<T> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(`SELECT set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ role })]);
+    await client.query(`SELECT set_config('request.jwt.claim.role', $1, true)`, [role]);
+    await client.query(`SET LOCAL ROLE ${role}`);
+    const result = await run(client);
+    await client.query('ROLLBACK');
+    return result;
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+async function expectRoleDenied(role: 'anon' | 'service_role', sql: string, params: unknown[] = []): Promise<void> {
+  await withRole(role, async (client) => {
+    await expectPgCode(() => client.query(sql, params), '42501');
+  });
+}
+
 async function expectPgCode(run: () => Promise<unknown>, code: string): Promise<void> {
   try {
     await run();
@@ -106,10 +133,11 @@ before(async () => {
     '003_properties.sql',
     '004_subscribers.sql',
     '005_alerts_and_jobs.sql',
+    '006_rls_public_access.sql',
   ]);
   const second = await migrate(url);
   assert.deepEqual(second.applied, []);
-  assert.equal(second.skipped.length, 5);
+  assert.equal(second.skipped.length, 6);
   pool = new pg.Pool({
     ...pgConfig(url),
     options: '-c search_path=public',
@@ -551,5 +579,174 @@ describe('receiver-sale schema', { concurrency: 1 }, () => {
     );
     assert.equal(closed.status, 'closed');
     assert.equal(closed.is_archived, false);
+  });
+
+  it('enables row level security and security_invoker on the public property view', async () => {
+    const tables = await pool.query<{ relname: string }>(`
+      SELECT c.relname
+      FROM pg_class c
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'public' AND c.relkind = 'r' AND NOT c.relrowsecurity
+      ORDER BY c.relname
+    `);
+    assert.deepEqual(tables.rows, []);
+
+    const view = await one<{ reloptions: string[] | null }>(`
+      SELECT c.reloptions
+      FROM pg_class c
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'public' AND c.relname = 'properties_with_days_left'
+    `);
+    assert.ok(view.reloptions?.includes('security_invoker=true'));
+  });
+
+  it('lets anon read active listings, areas, and receiver names, and insert a signup', async () => {
+    const areaId = await insertArea('חיפה');
+    await pool.query(
+      `INSERT INTO receivers (name, law_firm, email, phone)
+       VALUES ('Dana Levi', 'Levi Law', 'dana@levi-law.example', '03-1111111')`,
+    );
+    const activeId = await insertProperty({
+      address: 'Public street 1',
+      city: 'חיפה',
+      areaId,
+      status: 'active',
+    });
+    const pendingId = await insertProperty({
+      address: 'Hidden pending 2',
+      city: 'חיפה',
+      status: 'pending_approval',
+    });
+    const archivedId = await insertProperty({
+      address: 'Hidden archived 3',
+      city: 'חיפה',
+      status: 'active',
+      isArchived: true,
+      archivedAt: '2020-01-01T00:00:00Z',
+    });
+
+    await withRole('anon', async (client) => {
+      const session = await client.query<{ user: string; role: string }>(
+        `SELECT current_user AS user,
+                current_setting('request.jwt.claims', true)::jsonb ->> 'role' AS role`,
+      );
+      assert.equal(session.rows[0]?.user, 'anon');
+      assert.equal(session.rows[0]?.role, 'anon');
+
+      const visible = await client.query<{ id: string }>(
+        'SELECT id FROM properties',
+      );
+      assert.deepEqual(visible.rows.map((row) => row.id), [activeId]);
+
+      const hidden = await client.query(
+        'SELECT id FROM properties WHERE id = ANY($1::uuid[])',
+        [[pendingId, archivedId]],
+      );
+      assert.equal(hidden.rowCount, 0);
+
+      const listed = await client.query<{ id: string; days_left: number }>(
+        'SELECT id, days_left FROM properties_with_days_left',
+      );
+      assert.equal(listed.rowCount, 1);
+      assert.equal(listed.rows[0]?.id, activeId);
+      assert.equal(typeof listed.rows[0]?.days_left, 'number');
+
+      const areas = await client.query('SELECT id FROM areas');
+      assert.deepEqual(areas.rows.map((row) => row.id), [areaId]);
+
+      const directory = await client.query<{ name: string; law_firm: string }>(
+        'SELECT name, law_firm FROM receivers_public',
+      );
+      assert.deepEqual(directory.rows, [{ name: 'Dana Levi', law_firm: 'Levi Law' }]);
+
+      const named = await client.query<{ name: string }>(
+        'SELECT name FROM receivers',
+      );
+      assert.equal(named.rows[0]?.name, 'Dana Levi');
+    });
+
+    await withRole('service_role', async (client) => {
+      const listings = await client.query('SELECT id FROM properties');
+      assert.equal(listings.rowCount, 3);
+      const contact = await client.query<{ email: string; phone: string }>(
+        'SELECT email, phone FROM receivers',
+      );
+      assert.equal(contact.rows[0]?.email, 'dana@levi-law.example');
+      assert.equal(contact.rows[0]?.phone, '03-1111111');
+    });
+
+    await expectRoleDenied('anon', 'SELECT email, phone FROM receivers');
+    await expectRoleDenied('anon', 'SELECT * FROM subscribers');
+    await expectRoleDenied('anon', 'SELECT * FROM subscriber_preferences');
+    await expectRoleDenied('anon', 'UPDATE subscribers SET name = $1', ['nope']);
+    await expectRoleDenied('anon', 'DELETE FROM subscriber_preferences');
+    await expectRoleDenied(
+      'anon',
+      `INSERT INTO properties (lawyer_email, law_firm, address, city, property_type)
+       VALUES ('a@b.co', 'Firm', 'Secret 9', 'חיפה', 'apartment')`,
+    );
+
+    const subscriberId = '30000000-0000-4000-8000-000000000099';
+    const preferenceId = '40000000-0000-4000-8000-000000000099';
+    await withRole('anon', async (client) => {
+      await client.query(
+        `INSERT INTO subscribers (id, name, email) VALUES ($1, 'Michal', 'michal-rls@example.com')`,
+        [subscriberId],
+      );
+      await client.query(
+        `INSERT INTO subscriber_preferences (id, subscriber_id, area_id) VALUES ($1, $2, $3)`,
+        [preferenceId, subscriberId, areaId],
+      );
+      await client.query('RESET ROLE');
+      const saved = await client.query(
+        'SELECT email FROM subscribers WHERE id = $1',
+        [subscriberId],
+      );
+      assert.equal(saved.rows[0]?.email, 'michal-rls@example.com');
+      const preference = await client.query(
+        'SELECT area_id FROM subscriber_preferences WHERE id = $1',
+        [preferenceId],
+      );
+      assert.equal(preference.rows[0]?.area_id, areaId);
+    });
+  });
+
+  it('hides alerts and schema_migrations from anon and leaves them open to service_role', async () => {
+    const propertyId = await insertProperty({ address: 'Alert street 1', status: 'active' });
+    await pool.query(
+      `INSERT INTO subscribers (id, name, email)
+       VALUES ('30000000-0000-4000-8000-000000000088', 'Noa', 'noa-rls@example.com')`,
+    );
+    await pool.query(
+      `INSERT INTO alerts (property_id, subscriber_id, channel)
+       VALUES ($1, '30000000-0000-4000-8000-000000000088', 'email')`,
+      [propertyId],
+    );
+    await insertProperty({ address: 'Draft street 2', status: 'new' });
+
+    await expectRoleDenied('anon', 'SELECT id FROM alerts');
+    await expectRoleDenied(
+      'anon',
+      `INSERT INTO alerts (property_id, subscriber_id, channel)
+       VALUES ($1, '30000000-0000-4000-8000-000000000088', 'sms')`,
+      [propertyId],
+    );
+    await expectRoleDenied('anon', 'SELECT version FROM schema_migrations');
+
+    await withRole('service_role', async (client) => {
+      const session = await client.query<{ user: string; role: string }>(
+        `SELECT current_user AS user,
+                current_setting('request.jwt.claims', true)::jsonb ->> 'role' AS role`,
+      );
+      assert.equal(session.rows[0]?.user, 'service_role');
+      assert.equal(session.rows[0]?.role, 'service_role');
+
+      const alerts = await client.query('SELECT id FROM alerts');
+      assert.equal(alerts.rowCount, 1);
+      const properties = await client.query('SELECT id FROM properties');
+      assert.equal(properties.rowCount, 2);
+      const versions = await client.query('SELECT version FROM schema_migrations');
+      assert.ok((versions.rowCount ?? 0) >= 6);
+    });
   });
 });

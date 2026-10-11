@@ -38,6 +38,34 @@ npm run setup          # migrate, then seed, against DATABASE_URL
 
 The Supabase database is already named `postgres`. These commands do not create a database.
 
+## Frontend
+
+The website uses the anon key. Create the client with these public variables (Project Settings → API):
+
+```bash
+NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=<anon key>
+```
+
+The service role key bypasses these policies. Keep it on the server. Do not put it in a `NEXT_PUBLIC_` variable.
+
+With the anon key the site can:
+
+- Read `areas`.
+- Read `properties` and `properties_with_days_left` only when `status` is `active` and the row is not archived. `days_left` follows the same filter because the view runs as the caller.
+- Read a receiver's `id`, `name`, and `law_firm` from `receivers_public` (or those columns on `receivers`). Email and phone are not granted. The public contact for a listing is `properties.lawyer_email`.
+- Insert into `subscribers` and `subscriber_preferences` for the signup form.
+
+Generate both UUIDs in the browser and send them on the insert. Anon cannot read those tables back, so `.insert().select()` fails and a preference row needs the subscriber id the client already chose.
+
+Anon cannot:
+
+- Read, update, or delete subscribers, preferences, alerts, or `schema_migrations`.
+- Insert, update, or delete properties, areas, or receivers.
+- See listings that are still `new`, `pending_approval`, `closed`, `not_relevant`, or archived.
+
+`authenticated` (a logged-in Supabase user) has no policies here. Browsing and signup use the anon key. Server jobs that must see every row use the service role.
+
 Migrations are plain SQL, applied in filename order inside a transaction, and recorded in `schema_migrations` with a checksum. Do not edit a file after it has been applied. There are no down migrations.
 
 ## Schema
@@ -162,5 +190,6 @@ Create a **second** Supabase project for tests and paste its direct (or session-
 - `DELETE` on `properties` fails and the row remains
 - dedup uses the normalized address and the Jerusalem auction date
 - becoming `active` creates one alert per matching subscriber, and a second activation does not duplicate it
+- anon, simulated with `SET ROLE` and `request.jwt.claims`, can only read active listings and can insert a signup; `service_role` can read alerts and hidden listings
 
 Tests do not connect to `DATABASE_URL` for that reset. They refuse to start when `TEST_DATABASE_URL` is missing, or when it is the same database — or the same Supabase project — as `DATABASE_URL`. A direct URL and a pooler URL for one project count as the same project. Other schemas (`auth`, `storage`, `extensions`) are left in place.
