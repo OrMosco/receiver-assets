@@ -1,2 +1,156 @@
-# receiver-ascent
-Receiver of assets (כונס נסים)
+# receiver-assets
+
+מסד נתונים לנכסים בכינוס (כונס נכסים): עורכי דין, אזורים, נכסים, מנויים, והתראות. אין כאן סורק ואין ממשק — רק סכמה, מיגרציות, ו-Postgres מקומי.
+
+PostgreSQL schema for a site that lists properties sold by court receivers. Buyers subscribe to cities, neighborhoods, or addresses and get an alert when a matching listing becomes active. Listings are collected elsewhere; this repository is only the database.
+
+## Setup
+
+Requires Node.js 20+ and Docker.
+
+```bash
+cp .env.example .env   # optional; the default matches docker-compose
+npm install
+npm run setup          # starts Postgres, migrates, and loads sample data
+```
+
+`DATABASE_URL` selects the database. The compose file publishes `postgres://receiver:receiver@localhost:5432/receiver_assets`.
+
+| Command | What it does |
+| --- | --- |
+| `npm run setup` | `docker compose up -d --wait`, then migrate and seed |
+| `npm run migrate` | Apply SQL files in `migrations/` |
+| `npm run seed` | Load the sample rows in `db/seed.sql` (safe to repeat) |
+| `npm run archive` | Archive expired or closed properties |
+| `npm test` | Recreate `<database>_test`, migrate, and run the checks |
+| `npm run db:down` | Stop Postgres. Add `docker compose down -v` to delete the volume |
+
+To point at a Postgres you already run, set `DATABASE_URL` and use `npm run migrate`. The database itself must already exist; compose creates `receiver_assets` on first start.
+
+Migrations are plain SQL, applied in filename order inside a transaction, and recorded in `schema_migrations` with a checksum. Do not edit a file after it has been applied. There are no down migrations.
+
+## Schema
+
+```mermaid
+erDiagram
+  receivers ||--o{ properties : "optional receiver_id"
+  areas ||--o{ properties : "optional area_id"
+  areas ||--o{ subscriber_preferences : "optional area_id"
+  subscribers ||--o{ subscriber_preferences : has
+  subscribers ||--o{ alerts : receives
+  properties ||--o{ alerts : raises
+```
+
+### Receivers
+
+Lawyers who run the sale: `name`, `law_firm`, `email` (unique), optional `phone`.
+
+### Areas
+
+A normalized city / neighborhood list. `neighborhood` NULL means the whole city. One city-wide row and one row per neighborhood, compared case-insensitively.
+
+### Properties
+
+Court-receiver listings. Required: `lawyer_email` (the contact that matters on every row), `law_firm`, `address`, `city`, `property_type` (`apartment`, `house`, `plot`, `commercial`, `other`).
+
+Optional: `name`, `normalized_address`, `area_id`, `size_sqm`, `min_price`, `auction_at`, `market_comparison`, `avg_price_per_sqm`, `recommended_bid`, `receiver_id`, `document_url` (the lawyer's document, not an ad image).
+
+There is no source column and no image column.
+
+`status` is `new`, `pending_approval`, `active`, `closed`, or `not_relevant` (default `new`).
+
+`scanned_at` defaults to `now()`. `expires_at` is a generated column: `scanned_at` plus 30 days, added in UTC so a daylight-saving change does not move the deadline. Changing `scanned_at` moves the expiry.
+
+`properties_with_days_left` adds `days_left`, the whole days from `now()` until `expires_at`. It is negative after expiry. It cannot be stored, because it depends on the clock.
+
+`created_at` / `updated_at` are set automatically. `updated_at` moves on every update.
+
+### Soft archive, no deletes
+
+`is_archived` and `archived_at` hide a listing without removing it. A `BEFORE DELETE` trigger rejects every `DELETE` with SQLSTATE `23001`. `DELETE` is also revoked from `PUBLIC`. Superusers can still `TRUNCATE` or disable the trigger; application code should not.
+
+The listing's `law_firm` and `lawyer_email` are stored on the property even when `receiver_id` is set, so the row keeps the contact details as published.
+
+### Dedup
+
+Before each insert or update, a trigger writes:
+
+- `normalized_address` — lowercased, commas and periods removed, whitespace collapsed. An omitted value is derived from `address`.
+- `dedup_key` — `normalized_address`, a pipe, and the auction calendar date in `Asia/Jerusalem`. If `auction_at` is null the date part is empty, so undated scans of the same address collapse to one row.
+
+`dedup_key` is unique. The same sale scanned twice is one row; the same address on a different Jerusalem date is a new row (a later auction).
+
+### Subscribers and preferences
+
+`subscribers`: `name`, `email` (unique), optional `phone`, `preferred_channel` (`email`, `sms`, `whatsapp`), `signed_up_at`, `subscription_status` (`active`, `paused`, `cancelled`).
+
+`subscriber_preferences`: many rows per subscriber. Each row needs an `area_id` and/or an `address`. `property_type`, `min_price`, and `max_price` are optional filters. A row with both area and address must match both.
+
+### Alerts
+
+`alerts`: `property_id`, `subscriber_id`, `channel`, `status` (`pending`, `sent`, `failed`), `sent_at`. Unique on `(property_id, subscriber_id)`.
+
+When a property is inserted as `active`, or its status changes to `active`, and it is not archived, `create_alerts_for_property` inserts one pending alert per matching **active** subscriber. `channel` is a snapshot of `preferred_channel` at that moment. Activating the same property again does not create a second alert.
+
+A preference matches when:
+
+- **Area.** The property's `area_id` equals the preference, or the preference is city-wide (`neighborhood` is null) and that city equals the property's area city (or `properties.city` when `area_id` is null). A neighborhood preference does not match other neighborhoods in the city.
+- **Address.** If set, `normalize_address(address)` equals the property's normalized address.
+- **Type.** If set, it equals `property_type`.
+- **Price.** If the property has `min_price`, it must sit inside the preference range (inclusive). A property with no price still matches, so a missing minimum bid does not hide the listing.
+
+Subscribers added later are not backfilled automatically. Run `SELECT create_alerts_for_property('<id>');` for listings that are already active.
+
+## Indexes
+
+- `properties (auction_at)`
+- `properties (status)`
+- `properties (area_id)`
+- `properties (expires_at) WHERE NOT is_archived` — used by the archive job
+- `properties (lawyer_email)`, `properties (receiver_id)`
+- `subscriber_preferences (subscriber_id)`, `subscriber_preferences (area_id)`
+- `alerts (status)`, plus the unique `(property_id, subscriber_id)` index
+
+## Daily archive
+
+`archive_expired_properties(timestamptz default now())` sets `is_archived` and `archived_at` on rows that are not yet archived and either:
+
+- `expires_at <= p_now`, or
+- `status = 'closed'`
+
+`not_relevant` listings are archived only once they expire. Rows already archived are left as they are, including their original `archived_at`. The function returns how many rows it archived.
+
+Schedule it once a day. Two options:
+
+**Script (works with the compose database):**
+
+```cron
+15 3 * * * cd /path/to/receiver-assets && /usr/bin/npm run archive >> /var/log/receiver-archive.log 2>&1
+```
+
+**pg_cron**, on a server that actually has the extension (`shared_preload_libraries = pg_cron`). The stock `postgres:16` image does not. See `db/schedule_archive_pg_cron.sql`. pg_cron usually stores its jobs in the `postgres` database; that file uses `cron.schedule_in_database` so the function runs in the app database.
+
+## Sample data
+
+`npm run seed` inserts five areas (Tel Aviv and Florentin, Jerusalem, Haifa, Beer Sheva), two law firms, three subscribers, and four listings:
+
+| Listing | Status | What happens |
+| --- | --- | --- |
+| Florentin apartment, auction 15 Nov 2026 | `active` | Alert for michal@example.com (Tel Aviv apartments up to 2,000,000) |
+| Haifa house | `new` | No alert until it becomes active |
+| Jerusalem shop | `pending_approval` | No alert |
+| Beer Sheva plot | `closed` | Still visible until `npm run archive` |
+
+Auction timestamps on the sample rows are fixed in 2026 so running the seed twice does not create new listings. `scanned_at` is `now()` on the first insert, so expiry is 30 days from the first seed.
+
+## Tests
+
+`npm test` connects with `DATABASE_URL` (or the compose default), drops and creates `<dbname>_test`, migrates that empty database, and checks:
+
+- expiry is `scanned_at + 30 days`, and `days_left` follows `now()`
+- the archive job archives expired and closed rows only
+- `DELETE` on `properties` fails and the row remains
+- dedup uses the normalized address and the Jerusalem auction date
+- becoming `active` creates one alert per matching subscriber, and a second activation does not duplicate it
+
+The test role must be allowed to create databases (`CREATEDB` or superuser). The compose user `receiver` is the Postgres superuser, so this works against `npm run setup`.

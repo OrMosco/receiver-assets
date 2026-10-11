@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: receiver-assets-postgres
+    environment:
+      POSTGRES_USER: receiver
+      POSTGRES_PASSWORD: receiver
+      POSTGRES_DB: receiver_assets
+    ports:
+      - "5432:5432"
+    volumes:
+      - receiver_assets_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U receiver -d receiver_assets"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+      start_period: 5s
+
+volumes:
+  receiver_assets_pg:
