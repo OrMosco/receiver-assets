@@ -2,15 +2,13 @@ import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import pg from 'pg';
 import { archiveExpired } from '../src/archive.ts';
-import { databaseName, recreateDatabase, testDatabaseUrl } from '../src/database.ts';
-import { databaseUrl } from '../src/env.ts';
+import { pgConfig } from '../src/connection.ts';
+import { resetPublicSchema } from '../src/database.ts';
+import { testDatabaseUrl } from '../src/env.ts';
 import { migrate } from '../src/migrate.ts';
 import { seed } from '../src/seed.ts';
 
-const devUrl = databaseUrl();
-const url = testDatabaseUrl(devUrl);
-const dbName = databaseName(url);
-
+let url = '';
 let pool: pg.Pool;
 
 function pgErrorCode(error: unknown): string | undefined {
@@ -99,7 +97,8 @@ async function insertProperty(options: {
 }
 
 before(async () => {
-  await recreateDatabase(devUrl, dbName);
+  url = testDatabaseUrl();
+  await resetPublicSchema(url);
   const first = await migrate(url);
   assert.deepEqual(first.applied, [
     '001_enums_and_helpers.sql',
@@ -111,7 +110,10 @@ before(async () => {
   const second = await migrate(url);
   assert.deepEqual(second.applied, []);
   assert.equal(second.skipped.length, 5);
-  pool = new pg.Pool({ connectionString: url });
+  pool = new pg.Pool({
+    ...pgConfig(url),
+    options: '-c search_path=public',
+  });
 });
 
 after(async () => {

@@ -1,13 +1,11 @@
 import { readFile } from 'node:fs/promises';
-import pg from 'pg';
+import { withClient } from './connection.ts';
 import { seedFile } from './paths.ts';
 
 /** Loads db/seed.sql. Safe to run more than once. */
 export async function seed(connectionString: string): Promise<void> {
   const sql = await readFile(seedFile, 'utf8');
-  const client = new pg.Client({ connectionString });
-  await client.connect();
-  try {
+  await withClient(connectionString, async (client) => {
     await client.query('BEGIN');
     try {
       await client.query(sql);
@@ -16,7 +14,5 @@ export async function seed(connectionString: string): Promise<void> {
       await client.query('ROLLBACK');
       throw error;
     }
-  } finally {
-    await client.end();
-  }
+  });
 }

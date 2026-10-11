@@ -8,10 +8,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "setup": "docker compose up -d --wait && tsx scripts/migrate.ts && tsx scripts/seed.ts",
-    "db:up": "docker compose up -d --wait",
-    "db:down": "docker compose down",
-    "db:wait": "tsx scripts/wait-for-db.ts",
+    "setup": "tsx scripts/migrate.ts && tsx scripts/seed.ts",
     "migrate": "tsx scripts/migrate.ts",
     "seed": "tsx scripts/seed.ts",
     "archive": "tsx scripts/archive.ts",

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
-import pg from 'pg';
+import { withClient } from './connection.ts';
 import { migrationsDir } from './paths.ts';
 
 export interface MigrationResult {
@@ -13,9 +13,7 @@ export interface MigrationResult {
  * Each file runs in its own transaction and is recorded in schema_migrations.
  */
 export async function migrate(connectionString: string): Promise<MigrationResult> {
-  const client = new pg.Client({ connectionString });
-  await client.connect();
-  try {
+  return withClient(connectionString, async (client) => {
     await client.query(`
       CREATE TABLE IF NOT EXISTS schema_migrations (
         version text PRIMARY KEY,
@@ -75,7 +73,5 @@ export async function migrate(connectionString: string): Promise<MigrationResult
     }
 
     return result;
-  } finally {
-    await client.end();
-  }
+  });
 }

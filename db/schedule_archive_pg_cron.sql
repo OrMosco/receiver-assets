@@ -1,19 +1,20 @@
--- Optional scheduler for archive_expired_properties().
+-- Daily archive on Supabase. pg_cron is available on hosted Supabase.
 --
--- The docker-compose Postgres image does not ship pg_cron, and pg_cron only
--- runs jobs from the database named in cron.database_name (often `postgres`).
--- The portable schedule is system cron calling `npm run archive` — see the README.
+-- 1. In the dashboard open Database → Extensions and enable pg_cron.
+-- 2. Open the SQL editor (or psql with the direct / session connection) and run this file.
+--    The job runs inside this project database as the postgres role.
 --
--- Use this file only on a server where pg_cron is installed and
--- shared_preload_libraries includes pg_cron. Run it as a superuser.
--- schedule_in_database (pg_cron 1.5+) runs the function in this app database
--- even when the extension itself lives in the postgres database.
+-- The transaction pooler cannot install the extension. Use the direct connection
+-- or the SQL editor. Re-running this file replaces the job with the same name.
 
-CREATE EXTENSION IF NOT EXISTS pg_cron;
+CREATE EXTENSION IF NOT EXISTS pg_cron WITH SCHEMA pg_catalog;
 
-SELECT cron.schedule_in_database(
+SELECT cron.unschedule(jobid)
+FROM cron.job
+WHERE jobname = 'archive-expired-properties';
+
+SELECT cron.schedule(
   'archive-expired-properties',
   '15 3 * * *',
-  $$SELECT archive_expired_properties();$$,
-  current_database()
+  $$SELECT public.archive_expired_properties();$$
 );

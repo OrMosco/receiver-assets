@@ -1,31 +1,42 @@
 # receiver-assets
 
-מסד נתונים לנכסים בכינוס (כונס נכסים): עורכי דין, אזורים, נכסים, מנויים, והתראות. אין כאן סורק ואין ממשק — רק סכמה, מיגרציות, ו-Postgres מקומי.
+מסד נתונים לנכסים בכינוס (כונס נכסים): עורכי דין, אזורים, נכסים, מנויים, והתראות. אין כאן סורק ואין ממשק — רק סכמה ומיגרציות על Supabase Postgres.
 
-PostgreSQL schema for a site that lists properties sold by court receivers. Buyers subscribe to cities, neighborhoods, or addresses and get an alert when a matching listing becomes active. Listings are collected elsewhere; this repository is only the database.
+PostgreSQL schema for a site that lists properties sold by court receivers. Buyers subscribe to cities, neighborhoods, or addresses and get an alert when a matching listing becomes active. Listings are collected elsewhere; this repository is only the database, connected to Supabase.
 
 ## Setup
 
-Requires Node.js 20+ and Docker.
+Requires Node.js 20+.
+
+1. Create a project at [supabase.com/dashboard](https://supabase.com/dashboard).
+2. Open **Project Settings → Database → Connection string** and choose **URI**.
+3. Copy `.env.example` to `.env` and paste that URI into `DATABASE_URL`.
+
+Use the **direct** connection or the **session pooler**. Both listen on port **5432**:
+
+| Connection | Host | Use for |
+| --- | --- | --- |
+| Direct | `db.<project-ref>.supabase.co` | Migrations, seed, archive, tests. Needs IPv6, or the IPv4 add-on. |
+| Session pooler | `aws-0-<region>.pooler.supabase.com` port **5432** | The same commands, over IPv4. User is `postgres.<project-ref>`. |
+| Transaction pooler | same pooler host, port **6543** | Short application queries only. `npm run migrate` and `npm test` reject this port. |
+
+Supabase requires SSL. Keep `?sslmode=require` on the URI. That encrypts the session. If the database password contains `@`, `:`, `/`, `?`, or `#`, percent-encode it before pasting.
 
 ```bash
-cp .env.example .env   # optional; the default matches docker-compose
+cp .env.example .env   # then paste the Supabase URI
 npm install
-npm run setup          # starts Postgres, migrates, and loads sample data
+npm run setup          # migrate, then seed, against DATABASE_URL
 ```
-
-`DATABASE_URL` selects the database. The compose file publishes `postgres://receiver:receiver@localhost:5432/receiver_assets`.
 
 | Command | What it does |
 | --- | --- |
-| `npm run setup` | `docker compose up -d --wait`, then migrate and seed |
+| `npm run setup` | Apply migrations and load sample data |
 | `npm run migrate` | Apply SQL files in `migrations/` |
 | `npm run seed` | Load the sample rows in `db/seed.sql` (safe to repeat) |
 | `npm run archive` | Archive expired or closed properties |
-| `npm test` | Recreate `<database>_test`, migrate, and run the checks |
-| `npm run db:down` | Stop Postgres. Add `docker compose down -v` to delete the volume |
+| `npm test` | Reset schema `public` on `TEST_DATABASE_URL`, migrate, and run the checks |
 
-To point at a Postgres you already run, set `DATABASE_URL` and use `npm run migrate`. The database itself must already exist; compose creates `receiver_assets` on first start.
+The Supabase database is already named `postgres`. These commands do not create a database.
 
 Migrations are plain SQL, applied in filename order inside a transaction, and recorded in `schema_migrations` with a checksum. Do not edit a file after it has been applied. There are no down migrations.
 
@@ -120,15 +131,14 @@ Subscribers added later are not backfilled automatically. Run `SELECT create_ale
 
 `not_relevant` listings are archived only once they expire. Rows already archived are left as they are, including their original `archived_at`. The function returns how many rows it archived.
 
-Schedule it once a day. Two options:
+Schedule it once a day. Supabase includes **pg_cron**.
 
-**Script (works with the compose database):**
+1. In the dashboard open **Database → Extensions** and enable **pg_cron**.
+2. In the SQL editor, run `db/schedule_archive_pg_cron.sql`.
 
-```cron
-15 3 * * * cd /path/to/receiver-assets && /usr/bin/npm run archive >> /var/log/receiver-archive.log 2>&1
-```
+That registers `archive-expired-properties` at 03:15 UTC every day. The job runs inside the project database. Run the file with the direct connection or the SQL editor, not the transaction pooler. Running it again replaces the previous job of the same name.
 
-**pg_cron**, on a server that actually has the extension (`shared_preload_libraries = pg_cron`). The stock `postgres:16` image does not. See `db/schedule_archive_pg_cron.sql`. pg_cron usually stores its jobs in the `postgres` database; that file uses `cron.schedule_in_database` so the function runs in the app database.
+`npm run archive` calls the same function over `DATABASE_URL` if you would rather trigger it from outside Supabase.
 
 ## Sample data
 
@@ -145,7 +155,7 @@ Auction timestamps on the sample rows are fixed in 2026 so running the seed twic
 
 ## Tests
 
-`npm test` connects with `DATABASE_URL` (or the compose default), drops and creates `<dbname>_test`, migrates that empty database, and checks:
+Create a **second** Supabase project for tests and paste its direct (or session-pooler) URI into `TEST_DATABASE_URL`. `npm test` drops and recreates schema `public` on that database, migrates it, and checks:
 
 - expiry is `scanned_at + 30 days`, and `days_left` follows `now()`
 - the archive job archives expired and closed rows only
@@ -153,4 +163,4 @@ Auction timestamps on the sample rows are fixed in 2026 so running the seed twic
 - dedup uses the normalized address and the Jerusalem auction date
 - becoming `active` creates one alert per matching subscriber, and a second activation does not duplicate it
 
-The test role must be allowed to create databases (`CREATEDB` or superuser). The compose user `receiver` is the Postgres superuser, so this works against `npm run setup`.
+Tests do not connect to `DATABASE_URL` for that reset. They refuse to start when `TEST_DATABASE_URL` is missing, or when it is the same database — or the same Supabase project — as `DATABASE_URL`. A direct URL and a pooler URL for one project count as the same project. Other schemas (`auth`, `storage`, `extensions`) are left in place.
