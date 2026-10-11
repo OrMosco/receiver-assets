@@ -34,26 +34,25 @@ There is a small repository in `src/lib/data`. It has two implementations:
 - **Mock** (default). Typed fixtures in `src/lib/fixtures.ts`, converted from `db/seed.sql`. `normalized_address`, `dedup_key`, and `expires_at` follow the migration triggers: address normalization, the Jerusalem auction date, and `scanned_at` plus 30 days. In the fixture, `scanned_at` is fixed at 1 Oct 2026 06:00 UTC so `days_left` is reproducible. The SQL seed uses `now()` instead.
 - **Supabase**, via `@supabase/supabase-js`, when both env vars below are set.
 
-The server reads the env vars on each request (they are not inlined at build time). Restart `npm run dev` after changing them. A rebuild is not required for `next start` either.
+The server reads the env vars on each request (they are not inlined at build time). Restart `npm run dev` after changing them.
+
+`.env.example` already has the live project's publishable URL and anon key. Next.js does not load that file on its own:
 
 ```bash
 cp .env.example .env.local
 ```
 
-```
-NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=<anon-key>
-```
+Both values must be non-empty. If either is missing, the app stays on the mock. A configured project that rejects a call does **not** fall back to the mock.
 
-Both must be non-empty. If either is missing, the app stays on the mock.
+Anon access follows migration `006_rls_public_access.sql`:
 
-The Supabase client:
+- Read `areas`.
+- Read `properties` and `properties_with_days_left` only when `status` is `active` and the row is not archived. The feed still filters and sorts in the app.
+- Read `receivers_public` (`id`, `name`, `law_firm`). Email and phone on `receivers` are not granted. The contact on a listing is `properties.lawyer_email`.
+- Insert into `subscribers` and `subscriber_preferences`. Anon cannot read those tables back, so the client generates both UUIDs and does not chain `.select()` (or `.delete()`) after the insert. A duplicate email comes back as unique violation `23505`.
+- Alerts are not readable.
 
-- selects `properties_with_days_left` where `status = active` and `is_archived = false`, then applies the area and type filters
-- selects `areas` and `receivers`
-- inserts into `subscribers` (`preferred_channel` email) and `subscriber_preferences` (one row per area, with the optional type and price range)
-
-Migrations in this repo do not enable RLS, and there is no anon key checked in. Apply them from the repo root (`npm run setup`) before pointing the app at a project. Until policies allow the anon role to read those relations and insert subscribers, a configured project returns an error. The app does **not** silently fall back to the mock when the vars are set and the request fails.
+The live project currently has one active listing, the Florentin apartment, so the feed shows that card. Signup writes a real row.
 
 ### What the mock feed shows
 

@@ -43,6 +43,13 @@ export type Receiver = {
   updated_at: string;
 };
 
+/** `receivers_public`: the columns the anon key may read. Email and phone stay on `receivers`. */
+export type ReceiverPublic = {
+  id: string;
+  name: string;
+  law_firm: string;
+};
+
 export type Property = {
   id: string;
   lawyer_email: string;

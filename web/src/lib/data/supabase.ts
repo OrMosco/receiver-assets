@@ -3,13 +3,11 @@ import "server-only";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { applyActiveFilters, compareAreas, compareAuctionAt, type PropertyFilters } from "@/lib/query";
 import {
-  isContactChannel,
   isPropertyStatus,
   isPropertyType,
-  isSubscriptionStatus,
   type Area,
   type PropertyWithDaysLeft,
-  type Receiver,
+  type ReceiverPublic,
   type Subscriber,
   type SubscriberPreference,
 } from "@/lib/types";
@@ -23,10 +21,11 @@ import {
 } from "@/lib/data/repository";
 
 /**
- * Reads `properties_with_days_left`, `areas`, and `receivers`.
- * Writes `subscribers` and one `subscriber_preferences` row per selected area.
- * The anon key can do this only after RLS allows those operations. Until then,
- * calls fail instead of falling back to the mock.
+ * Anon access from migration 006:
+ * - read `areas`, active unarchived `properties_with_days_left`, and `receivers_public`
+ * - insert `subscribers` and `subscriber_preferences`, without reading them back
+ * Ids are generated here. `.insert().select()` and deletes are not allowed for anon.
+ * A configured project that rejects a call does not fall back to the mock.
  */
 export function createSupabaseRepository(url: string, anonKey: string): Repository {
   const supabase = createClient(url, anonKey, {
@@ -76,7 +75,9 @@ async function getActiveProperty(
 
   const property = mapProperty(data);
   const areaList = await listAreas(supabase);
-  const receiver = property.receiver_id ? await fetchReceiver(supabase, property.receiver_id) : null;
+  const receiver = property.receiver_id
+    ? await fetchPublicReceiver(supabase, property.receiver_id)
+    : null;
   return { ...attachArea(property, areaList), receiver };
 }
 
@@ -91,14 +92,17 @@ async function fetchActiveProperties(supabase: SupabaseClient): Promise<Property
   return (data ?? []).map(mapProperty);
 }
 
-async function fetchReceiver(supabase: SupabaseClient, id: string): Promise<Receiver | null> {
+async function fetchPublicReceiver(
+  supabase: SupabaseClient,
+  id: string,
+): Promise<ReceiverPublic | null> {
   const { data, error } = await supabase
-    .from("receivers")
-    .select("id, name, law_firm, email, phone, created_at, updated_at")
+    .from("receivers_public")
+    .select("id, name, law_firm")
     .eq("id", id)
     .maybeSingle();
   if (error) throw new DataAccessError(error.message, { cause: error });
-  return data ? mapReceiver(data) : null;
+  return data ? mapPublicReceiver(data) : null;
 }
 
 async function createSubscriber(
@@ -114,50 +118,55 @@ async function createSubscriber(
     return { ok: false, reason: "unknown_area" };
   }
 
-  const { data: inserted, error: insertError } = await supabase
-    .from("subscribers")
-    .insert({
-      name: input.name,
-      email: input.email,
-      phone: input.phone,
-      preferred_channel: "email",
-    })
-    .select(
-      "id, name, email, phone, preferred_channel, signed_up_at, subscription_status, created_at, updated_at",
-    )
-    .single();
-
+  const now = new Date().toISOString();
+  const subscriber: Subscriber = {
+    id: crypto.randomUUID(),
+    name: input.name,
+    email: input.email,
+    phone: input.phone,
+    preferred_channel: "email",
+    signed_up_at: now,
+    subscription_status: "active",
+    created_at: now,
+    updated_at: now,
+  };
+  const { error: insertError } = await supabase.from("subscribers").insert({
+    id: subscriber.id,
+    name: subscriber.name,
+    email: subscriber.email,
+    phone: subscriber.phone,
+    preferred_channel: subscriber.preferred_channel,
+  });
   if (insertError) {
     if (insertError.code === "23505") return { ok: false, reason: "duplicate_email" };
     throw new DataAccessError(insertError.message, { cause: insertError });
   }
 
-  const subscriber = mapSubscriber(inserted);
-  const { data: preferenceRows, error: preferenceError } = await supabase
-    .from("subscriber_preferences")
-    .insert(
-      input.areaIds.map((areaId) => ({
-        subscriber_id: subscriber.id,
-        area_id: areaId,
-        property_type: input.propertyType,
-        min_price: input.minPrice,
-        max_price: input.maxPrice,
-      })),
-    )
-    .select("id, subscriber_id, area_id, address, property_type, min_price, max_price, created_at");
-
-  if (preferenceError || !preferenceRows) {
-    await supabase.from("subscribers").delete().eq("id", subscriber.id);
-    throw new DataAccessError(preferenceError?.message ?? "Preference insert returned no rows", {
-      cause: preferenceError ?? undefined,
-    });
+  const preferences: SubscriberPreference[] = input.areaIds.map((areaId) => ({
+    id: crypto.randomUUID(),
+    subscriber_id: subscriber.id,
+    area_id: areaId,
+    address: null,
+    property_type: input.propertyType,
+    min_price: input.minPrice,
+    max_price: input.maxPrice,
+    created_at: now,
+  }));
+  const { error: preferenceError } = await supabase.from("subscriber_preferences").insert(
+    preferences.map((row) => ({
+      id: row.id,
+      subscriber_id: row.subscriber_id,
+      area_id: row.area_id,
+      property_type: row.property_type,
+      min_price: row.min_price,
+      max_price: row.max_price,
+    })),
+  );
+  if (preferenceError) {
+    throw new DataAccessError(preferenceError.message, { cause: preferenceError });
   }
 
-  return {
-    ok: true,
-    subscriber,
-    preferences: preferenceRows.map(mapPreference),
-  };
+  return { ok: true, subscriber, preferences };
 }
 
 function attachArea(property: PropertyWithDaysLeft, areaList: readonly Area[]): PropertyListItem {
@@ -176,15 +185,11 @@ function mapArea(row: Record<string, unknown>): Area {
   };
 }
 
-function mapReceiver(row: Record<string, unknown>): Receiver {
+function mapPublicReceiver(row: Record<string, unknown>): ReceiverPublic {
   return {
-    id: requiredString(row.id, "receivers.id"),
-    name: requiredString(row.name, "receivers.name"),
-    law_firm: requiredString(row.law_firm, "receivers.law_firm"),
-    email: requiredString(row.email, "receivers.email"),
-    phone: nullableString(row.phone),
-    created_at: requiredString(row.created_at, "receivers.created_at"),
-    updated_at: requiredString(row.updated_at, "receivers.updated_at"),
+    id: requiredString(row.id, "receivers_public.id"),
+    name: requiredString(row.name, "receivers_public.name"),
+    law_firm: requiredString(row.law_firm, "receivers_public.law_firm"),
   };
 }
 
@@ -229,47 +234,6 @@ function mapProperty(row: Record<string, unknown>): PropertyWithDaysLeft {
     created_at: requiredString(row.created_at, "created_at"),
     updated_at: requiredString(row.updated_at, "updated_at"),
     days_left: days,
-  };
-}
-
-function mapSubscriber(row: Record<string, unknown>): Subscriber {
-  const channel = requiredString(row.preferred_channel, "preferred_channel");
-  const status = requiredString(row.subscription_status, "subscription_status");
-  if (!isContactChannel(channel)) throw new DataAccessError(`Unknown channel: ${channel}`);
-  if (!isSubscriptionStatus(status)) {
-    throw new DataAccessError(`Unknown subscription_status: ${status}`);
-  }
-  return {
-    id: requiredString(row.id, "subscribers.id"),
-    name: requiredString(row.name, "subscribers.name"),
-    email: requiredString(row.email, "subscribers.email"),
-    phone: nullableString(row.phone),
-    preferred_channel: channel,
-    signed_up_at: requiredString(row.signed_up_at, "signed_up_at"),
-    subscription_status: status,
-    created_at: requiredString(row.created_at, "created_at"),
-    updated_at: requiredString(row.updated_at, "updated_at"),
-  };
-}
-
-function mapPreference(row: Record<string, unknown>): SubscriberPreference {
-  const propertyTypeRaw = nullableString(row.property_type);
-  let propertyType: SubscriberPreference["property_type"] = null;
-  if (propertyTypeRaw) {
-    if (!isPropertyType(propertyTypeRaw)) {
-      throw new DataAccessError(`Unknown property_type: ${propertyTypeRaw}`);
-    }
-    propertyType = propertyTypeRaw;
-  }
-  return {
-    id: requiredString(row.id, "subscriber_preferences.id"),
-    subscriber_id: requiredString(row.subscriber_id, "subscriber_id"),
-    area_id: nullableString(row.area_id),
-    address: nullableString(row.address),
-    property_type: propertyType,
-    min_price: asNumber(row.min_price),
-    max_price: asNumber(row.max_price),
-    created_at: requiredString(row.created_at, "created_at"),
   };
 }
 

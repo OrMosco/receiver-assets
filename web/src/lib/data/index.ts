@@ -5,18 +5,23 @@ import { createMockRepository } from "@/lib/data/mock";
 import type { Repository } from "@/lib/data/repository";
 import { createSupabaseRepository } from "@/lib/data/supabase";
 
-const SUPABASE_URL = "NEXT_PUBLIC_SUPABASE_URL";
-const SUPABASE_ANON_KEY = "NEXT_PUBLIC_SUPABASE_ANON_KEY";
+const PUBLIC_PREFIX = ["NEXT", "PUBLIC", "SUPABASE"].join("_");
 
 /**
- * Bracket access so Next does not inline the public env vars at build time.
- * Both must be set. If either is missing, the mock fixtures are used.
+ * Read at request time. The names are assembled so the bundler does not inline
+ * NEXT_PUBLIC_* values from the build environment. Both must be set; if either
+ * is missing, the mock fixtures are used.
  */
 export function supabaseEnv(): { url: string; anonKey: string } | null {
-  const url = process.env[SUPABASE_URL]?.trim() ?? "";
-  const anonKey = process.env[SUPABASE_ANON_KEY]?.trim() ?? "";
+  const url = publicEnv("URL");
+  const anonKey = publicEnv("ANON_KEY");
   if (!url || !anonKey) return null;
   return { url, anonKey };
+}
+
+function publicEnv(suffix: string): string {
+  const value = process.env[`${PUBLIC_PREFIX}_${suffix}`];
+  return typeof value === "string" ? value.trim() : "";
 }
 
 export function getRepository(): Repository {

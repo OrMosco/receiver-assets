@@ -1,7 +1,7 @@
 import type {
   Area,
   PropertyWithDaysLeft,
-  Receiver,
+  ReceiverPublic,
   Subscriber,
   SubscriberPreference,
 } from "@/lib/types";
@@ -13,7 +13,7 @@ export type PropertyListItem = PropertyWithDaysLeft & {
 };
 
 export type PropertyDetail = PropertyListItem & {
-  receiver: Receiver | null;
+  receiver: ReceiverPublic | null;
 };
 
 export type CreateSubscriberResult =

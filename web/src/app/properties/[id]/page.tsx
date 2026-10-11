@@ -82,7 +82,6 @@ function PropertyArticle({ property }: { property: PropertyDetail }) {
   const contactRows: Fact[] = [
     { label: "משרד", value: property.law_firm },
     ...(property.receiver ? [{ label: "עורך דין", value: property.receiver.name }] : []),
-    ...(property.receiver?.phone ? [{ label: "טלפון", value: property.receiver.phone }] : []),
     { label: "אימייל", value: property.lawyer_email },
   ];
 

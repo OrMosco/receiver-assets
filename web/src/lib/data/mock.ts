@@ -70,8 +70,13 @@ export function createMockRepository(): Repository {
       const property = properties().find((item) => item.id === id);
       if (!property || property.status !== "active" || property.is_archived) return null;
       const areaList = areas();
-      const receiver = receivers().find((item) => item.id === property.receiver_id) ?? null;
-      return { ...toListItem(property, areaList, new Date()), receiver };
+      const receiver = receivers().find((item) => item.id === property.receiver_id);
+      return {
+        ...toListItem(property, areaList, new Date()),
+        receiver: receiver
+          ? { id: receiver.id, name: receiver.name, law_firm: receiver.law_firm }
+          : null,
+      };
     },
 
     async createSubscriber(input: SubscribeInput): Promise<CreateSubscriberResult> {
