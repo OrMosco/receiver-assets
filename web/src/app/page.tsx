@@ -91,7 +91,7 @@ function FilterBar({
       {showTypes ? (
         <nav aria-label="סוג נכס" className="min-w-0 shrink-0">
           <p className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">סוג נכס</p>
-          <div className="flex gap-2 overflow-x-auto pb-1">
+          <div className="flex flex-wrap gap-2">
             <FilterChip
               href={feedHref({ areaId: filters.areaId, city: filters.city, view })}
               current={filters.propertyType === null}
@@ -118,7 +118,7 @@ function FilterBar({
       {showCities ? (
         <nav aria-label="אזור" className="min-w-0 lg:flex-1">
           <p className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">אזור</p>
-          <div className="flex gap-2 overflow-x-auto pb-1">
+          <div className="flex flex-wrap gap-2">
             <FilterChip
               href={feedHref({ areaId: filters.areaId, propertyType: filters.propertyType, view })}
               current={filters.city === null}
