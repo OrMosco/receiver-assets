@@ -3,6 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { DaysLeftBadge } from "@/components/days-left-badge";
+import { BuildingIcon, FileIcon } from "@/components/icons";
+import { PageHeader } from "@/components/page-header";
 import { getRepository, readRequestData } from "@/lib/data";
 import type { PropertyDetail } from "@/lib/data/repository";
 import {
@@ -44,13 +46,6 @@ async function PropertyDetailView({ params }: { params: PageProps<"/properties/[
 function PropertyArticle({ property }: { property: PropertyDetail }) {
   const title = property.name ?? property.address;
   const place = areaPlaceLabel(property.area, property.city);
-  const eyebrow = [
-    propertyTypeLabel(property.property_type),
-    property.size_sqm ? formatSqm(property.size_sqm) : null,
-    place,
-  ]
-    .filter((part): part is string => Boolean(part))
-    .join(" · ");
   const documentUrl = safeHttpUrl(property.document_url);
   const mailto = mailtoHref(property.lawyer_email, `פנייה לגבי ${title}`);
 
@@ -72,99 +67,113 @@ function PropertyArticle({ property }: { property: PropertyDetail }) {
       value: property.auction_at ? formatDateTime(property.auction_at) : "טרם נקבע מועד",
     },
     { label: "עיר", value: property.city },
-    ...(property.area?.neighborhood
-      ? [{ label: "שכונה", value: property.area.neighborhood }]
-      : []),
+    ...(property.area?.neighborhood ? [{ label: "שכונה", value: property.area.neighborhood }] : []),
     { label: "כתובת", value: property.address },
+    { label: "סוג", value: propertyTypeLabel(property.property_type) },
+    ...(property.size_sqm ? [{ label: "שטח", value: formatSqm(property.size_sqm) }] : []),
     { label: "סטטוס", value: propertyStatusLabel(property.status) },
+    { label: "תוקף הפרסום", value: daysLeftLabel(property.days_left) },
   ];
 
   const contactRows: Fact[] = [
     { label: "משרד", value: property.law_firm },
     ...(property.receiver ? [{ label: "עורך דין", value: property.receiver.name }] : []),
-    { label: "אימייל", value: property.lawyer_email },
+    { label: "אימייל", value: property.lawyer_email, dir: "ltr" as const },
   ];
 
   return (
-    <article>
-      <Link href="/" className="text-sm font-medium text-pine">
-        חזרה לרשימה
-      </Link>
-      <p className="mt-4 text-sm text-muted">{eyebrow}</p>
-      <h1 className="mt-1 font-serif text-3xl leading-tight text-ink">{title}</h1>
-      <p className="mt-2 text-sm leading-6 text-muted">{property.address}</p>
-      <div className="mt-4 flex flex-wrap items-center gap-2">
-        <DaysLeftBadge days={property.days_left} />
-        <span className="rounded-full border border-line bg-card px-2.5 py-1 text-xs font-medium">
-          {propertyStatusLabel(property.status)}
-        </span>
-      </div>
-      {property.min_price !== null ? (
-        <p className="mt-4 font-serif text-2xl text-ink">{formatShekel(property.min_price)}</p>
-      ) : (
-        <p className="mt-4 text-sm text-muted">לא פורסם מחיר מינימום</p>
-      )}
-      <p className="text-xs text-muted">מחיר מינימום למכרז</p>
-
-      <div className="mt-5 space-y-2">
-        {mailto ? (
-          <a
-            href={mailto}
-            className="inline-flex h-12 w-full items-center justify-center rounded-lg bg-pine text-base font-medium text-white"
+    <>
+      <PageHeader
+        title={title}
+        icon={<BuildingIcon />}
+        actions={
+          <Link
+            href="/"
+            className="inline-flex h-9 shrink-0 items-center rounded-md border border-input bg-background px-3 text-sm font-medium hover:bg-accent"
           >
-            פנייה לעורך הדין
-          </a>
+            חזרה לרשימה
+          </Link>
+        }
+      />
+      <article className="mx-auto w-full max-w-[1200px] space-y-4 px-4 py-6 sm:px-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0">
+            <p className="text-sm text-muted-foreground">{property.address}</p>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <span className="inline-flex h-6 items-center rounded-full border border-border bg-card px-2.5 text-xs font-medium">
+                {place}
+              </span>
+              <span className="inline-flex h-6 items-center rounded-md border border-border bg-muted px-2.5 text-xs font-medium text-muted-foreground">
+                {propertyTypeLabel(property.property_type)}
+              </span>
+              <DaysLeftBadge days={property.days_left} />
+            </div>
+            {property.min_price !== null ? (
+              <p className="mt-4 text-2xl font-bold tabular-nums text-foreground">
+                {formatShekel(property.min_price)}
+              </p>
+            ) : (
+              <p className="mt-4 text-sm text-muted-foreground">לא פורסם מחיר מינימום</p>
+            )}
+            <p className="text-xs text-muted-foreground">מחיר מינימום למכרז</p>
+          </div>
+          <div className="flex w-full shrink-0 flex-col gap-2 sm:w-auto sm:min-w-44">
+            {mailto ? (
+              <a
+                href={mailto}
+                className="inline-flex h-9 items-center justify-center rounded-md bg-brand px-4 text-sm font-medium text-white shadow hover:bg-brand-hover"
+              >
+                פנייה לעורך הדין
+              </a>
+            ) : null}
+            {documentUrl ? (
+              <a
+                href={documentUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex h-9 items-center justify-center gap-2 rounded-md border border-input bg-transparent px-4 text-sm font-medium hover:bg-accent"
+              >
+                <FileIcon />
+                מסמך המכרז
+              </a>
+            ) : (
+              <p className="text-sm text-muted-foreground">לא צורף מסמך מכרז</p>
+            )}
+          </div>
+        </div>
+
+        <FactList title="המכרז" rows={saleRows} />
+        {priceRows.length > 0 ? <FactList title="מחירים" rows={priceRows} /> : null}
+        <p className="text-xs leading-5 text-muted-foreground">הסכומים כפי שפורסמו במכרז, ואינם שומת שמאי.</p>
+        {property.market_comparison ? (
+          <section className="rounded-2xl border border-border bg-card p-5 shadow-sm">
+            <h2 className="text-[15px] font-semibold text-foreground">השוואה לשוק</h2>
+            <blockquote className="mt-3 text-sm leading-6">{property.market_comparison}</blockquote>
+          </section>
         ) : null}
-        {documentUrl ? (
-          <a
-            href={documentUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex h-12 w-full items-center justify-center rounded-lg border border-pine bg-card text-base font-medium text-pine"
-          >
-            מסמך המכרז
-          </a>
-        ) : (
-          <p className="text-sm text-muted">לא צורף מסמך מכרז</p>
-        )}
-      </div>
-
-      <FactList title="המכרז" rows={saleRows} />
-      {priceRows.length > 0 ? <FactList title="מחירים" rows={priceRows} /> : null}
-      <p className="mt-2 text-xs leading-5 text-muted">
-        הסכומים כפי שפורסמו במכרז, ואינם שומת שמאי.
-      </p>
-      {property.market_comparison ? (
-        <section className="mt-6">
-          <h2 className="font-serif text-lg">השוואה לשוק</h2>
-          <blockquote className="mt-3 rounded-xl border border-line bg-card px-4 py-3 text-sm leading-6">
-            {property.market_comparison}
-          </blockquote>
-        </section>
-      ) : null}
-      <FactList title="יצירת קשר" rows={contactRows} />
-      <p className="mt-6 text-xs leading-5 text-muted">
-        נסרק ב-{formatDate(property.scanned_at)}. בתוקף עד {formatDate(property.expires_at)}.{" "}
-        {daysLeftLabel(property.days_left)}.
-      </p>
-    </article>
+        <FactList title="יצירת קשר" rows={contactRows} />
+        <p className="text-xs leading-5 text-muted-foreground">
+          נסרק ב-{formatDate(property.scanned_at)}. בתוקף עד {formatDate(property.expires_at)}.
+        </p>
+      </article>
+    </>
   );
 }
 
-type Fact = { label: string; value: string };
+type Fact = { label: string; value: string; dir?: "ltr" };
 
 function FactList({ title, rows }: { title: string; rows: Fact[] }) {
   return (
-    <section className="mt-6">
-      <h2 className="font-serif text-lg">{title}</h2>
-      <dl className="mt-3 grid gap-px overflow-hidden rounded-xl border border-line bg-line">
+    <section className="rounded-2xl border border-border bg-card p-5 shadow-sm">
+      <h2 className="mb-1 text-[15px] font-semibold text-foreground">{title}</h2>
+      <dl>
         {rows.map((row) => (
-          <div key={row.label} className="bg-card px-4 py-3">
-            <dt className="text-xs text-muted">{row.label}</dt>
-            <dd
-              className="mt-1 text-base break-words"
-              dir={row.label === "אימייל" || row.label === "טלפון" ? "ltr" : undefined}
-            >
+          <div
+            key={row.label}
+            className="flex items-baseline justify-between gap-4 border-b border-border py-2.5 last:border-0"
+          >
+            <dt className="text-[13px] text-muted-foreground">{row.label}</dt>
+            <dd className="text-end text-[14px] font-medium break-words text-foreground" dir={row.dir}>
               {row.value}
             </dd>
           </div>
@@ -177,10 +186,12 @@ function FactList({ title, rows }: { title: string; rows: Fact[] }) {
 function DetailFallback() {
   return (
     <div aria-busy="true">
+      <div className="h-16 animate-pulse border-b border-border bg-muted/60" />
       <p className="sr-only">טוענים את פרטי המכרז</p>
-      <div className="h-4 w-24 animate-pulse rounded bg-line" />
-      <div className="mt-4 h-8 w-4/5 animate-pulse rounded bg-line" />
-      <div className="mt-3 h-24 animate-pulse rounded-xl bg-line" />
+      <div className="mx-auto max-w-[1200px] space-y-4 px-4 py-6">
+        <div className="h-24 animate-pulse rounded-2xl bg-muted" />
+        <div className="h-48 animate-pulse rounded-2xl bg-muted" />
+      </div>
     </div>
   );
 }

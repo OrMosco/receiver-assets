@@ -1,32 +1,62 @@
 @import "tailwindcss";
 
+/*
+  Snapland data-platform tokens (light). Brand slots that were plum
+  (#4b154c / #621c63) are a turquoise-teal pair:
+  - brand #0d7377 on white text: 5.62:1 (WCAG AA, 14px)
+  - brand-strong #084c52 on white: 9.70:1 (titles)
+  - brand-hover #0a5c63 on white: 7.71:1
+*/
 @theme inline {
-  --font-sans: var(--font-assistant), "Assistant", "Noto Sans Hebrew", sans-serif;
-  --font-serif: var(--font-frank), "Frank Ruhl Libre", "Times New Roman", serif;
-  --color-paper: #f4f0e6;
-  --color-ink: #1c2430;
-  --color-muted: #5c564c;
-  --color-pine: #1e4a43;
-  --color-pine-deep: #14332e;
-  --color-brass: #8c6430;
-  --color-card: #fffcf7;
-  --color-line: #e4d9c8;
-  --color-danger: #8d2f2f;
-  --color-warn: #8a5a16;
+  --font-sans: var(--font-heebo), "Heebo", "Arial Hebrew", "Noto Sans Hebrew", sans-serif;
+
+  --color-background: #ffffff;
+  --color-foreground: #020817;
+  --color-card: #ffffff;
+  --color-card-foreground: #020817;
+  --color-popover: #ffffff;
+  --color-popover-foreground: #020817;
+  --color-primary: #0f172a;
+  --color-primary-foreground: #f8fafc;
+  --color-secondary: #f5f5f5;
+  --color-secondary-foreground: #171717;
+  --color-muted: #f5f5f5;
+  --color-muted-foreground: #6c6c6c;
+  --color-accent: #f5f5f5;
+  --color-accent-foreground: #171717;
+  --color-destructive: #e7000b;
+  --color-border: #e5e5e5;
+  --color-input: #8e929a;
+  --color-ring: #81868f;
+  --color-success: #00852c;
+  --color-warning: #f59e0b;
+  --color-info: #2564c9;
+
+  --color-brand: #0d7377;
+  --color-brand-hover: #0a5c63;
+  --color-brand-strong: #084c52;
+  --color-brand-tint: #e7f5f6;
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+  --radius-2xl: 18px;
 }
 
 @layer base {
   html {
-    background: var(--color-paper);
+    background: var(--color-background);
     color-scheme: light;
   }
 
   body {
-    background: var(--color-paper);
-    color: var(--color-ink);
+    background: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-heebo), "Heebo", "Arial Hebrew", "Noto Sans Hebrew", sans-serif;
   }
 
   ::selection {
-    background: #d5e4df;
+    background: #cfe8ea;
   }
 }

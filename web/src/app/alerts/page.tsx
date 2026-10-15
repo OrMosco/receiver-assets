@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { AlertForm } from "@/components/alert-form";
+import { BellIcon } from "@/components/icons";
+import { PageHeader } from "@/components/page-header";
 import { getRepository, readRequestData } from "@/lib/data";
 
 export const metadata: Metadata = {
@@ -11,12 +13,12 @@ export const metadata: Metadata = {
 export default function AlertsPage() {
   return (
     <>
-      <h1 className="font-serif text-3xl text-ink">התראות על מכרזים</h1>
-      <p className="mt-2 text-sm leading-6 text-muted">
-        השאירו פרטים ונשמור את ההרשמה. כשמכרז מתאים יפורסם, העדכון יישלח לפי האזורים
-        וטווח המחיר שבחרתם.
-      </p>
-      <div className="mt-5">
+      <PageHeader title="התראות" icon={<BellIcon />} />
+      <div className="mx-auto w-full max-w-2xl px-4 py-6 sm:px-6">
+        <p className="mb-5 text-sm leading-6 text-muted-foreground">
+          השאירו פרטים ונשמור את ההרשמה. כשמכרז מתאים יפורסם, העדכון יישלח לפי האזורים
+          וטווח המחיר שבחרתם.
+        </p>
         <Suspense fallback={<FormFallback />}>
           <Signup />
         </Suspense>
@@ -32,11 +34,11 @@ async function Signup() {
 
 function FormFallback() {
   return (
-    <div aria-busy="true" className="space-y-3">
+    <div aria-busy="true" className="space-y-3 rounded-2xl border border-border bg-card p-5">
       <p className="sr-only">טוענים את טופס ההרשמה</p>
-      <div className="h-12 animate-pulse rounded-lg bg-line" />
-      <div className="h-12 animate-pulse rounded-lg bg-line" />
-      <div className="h-40 animate-pulse rounded-lg bg-line" />
+      <div className="h-9 animate-pulse rounded-md bg-muted" />
+      <div className="h-9 animate-pulse rounded-md bg-muted" />
+      <div className="h-40 animate-pulse rounded-md bg-muted" />
     </div>
   );
 }

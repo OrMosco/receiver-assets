@@ -64,6 +64,21 @@ export function formatDate(iso: string): string {
   return dateFormat.format(new Date(iso));
 }
 
+export function formatRelative(iso: string, now = Date.now()): string {
+  const deltaMs = now - new Date(iso).getTime();
+  if (!Number.isFinite(deltaMs)) return "";
+  const minutes = Math.round(deltaMs / 60_000);
+  if (minutes < 1) return "עכשיו";
+  if (minutes === 1) return "לפני דקה";
+  if (minutes < 60) return `לפני ${minutes} דקות`;
+  const hours = Math.round(minutes / 60);
+  if (hours === 1) return "לפני שעה";
+  if (hours < 24) return `לפני ${hours} שעות`;
+  const days = Math.round(hours / 24);
+  if (days === 1) return "לפני יום";
+  return `לפני ${days} ימים`;
+}
+
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function mailtoHref(email: string, subject: string): string | null {

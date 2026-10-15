@@ -1,23 +1,23 @@
 import Link from "next/link";
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
+import { BuildingIcon } from "@/components/icons";
+import { PageHeader } from "@/components/page-header";
 import { PropertyCard } from "@/components/property-card";
 import { getRepository, readRequestData } from "@/lib/data";
-import { filtersFromSearchParams } from "@/lib/filters";
+import { feedHref, filtersFromSearchParams, viewFromSearchParams, type FeedView } from "@/lib/filters";
 import { activeCountLabel, areaOptionLabel, propertyTypeLabel } from "@/lib/labels";
-import type { PropertyFilters } from "@/lib/query";
+import { compareAreas, type PropertyFilters } from "@/lib/query";
 import { propertyTypes, type Area } from "@/lib/types";
 
 export default function HomePage(props: PageProps<"/">) {
   return (
     <>
-      <h1 className="font-serif text-3xl text-ink">מכרזים פעילים</h1>
-      <p className="mt-2 text-sm leading-6 text-muted">
-        נכסים שפורסמו למכירה על ידי כונסי נכסים. הרשימה מציגה רק מכרזים פעילים, לפי מועד
-        המכרז הקרוב.
-      </p>
-      <Suspense fallback={<FeedFallback />}>
-        <PropertyFeed searchParams={props.searchParams} />
-      </Suspense>
+      <PageHeader title="מכרזים פעילים" icon={<BuildingIcon />} />
+      <div className="mx-auto w-full max-w-[1400px] px-4 pt-2 sm:px-6">
+        <Suspense fallback={<FeedFallback />}>
+          <PropertyFeed searchParams={props.searchParams} />
+        </Suspense>
+      </div>
     </>
   );
 }
@@ -27,7 +27,9 @@ async function PropertyFeed({
 }: {
   searchParams: PageProps<"/">["searchParams"];
 }) {
-  const filters = filtersFromSearchParams(await searchParams);
+  const resolved = await searchParams;
+  const filters = filtersFromSearchParams(resolved);
+  const view = viewFromSearchParams(resolved);
   const { areas, properties } = await readRequestData(async () => {
     const repository = getRepository();
     const [areaList, listings] = await Promise.all([
@@ -37,18 +39,27 @@ async function PropertyFeed({
     return { areas: areaList, properties: listings };
   });
   const filtered = Boolean(filters.areaId || filters.propertyType);
+  const sortedAreas = [...areas].sort(compareAreas);
 
   return (
     <>
-      <FilterForm areas={areas} filters={filters} />
-      <p className="mt-5 text-sm text-muted">{activeCountLabel(properties.length)}</p>
+      <FilterBar areas={sortedAreas} filters={filters} view={view} />
+      <p className="mb-4 text-sm text-muted-foreground">{activeCountLabel(properties.length)}</p>
       {properties.length === 0 ? (
         <EmptyFeed filtered={filtered} />
-      ) : (
-        <ul className="mt-3 space-y-3">
+      ) : view === "list" ? (
+        <ul className="space-y-3 pb-6">
           {properties.map((property) => (
             <li key={property.id}>
-              <PropertyCard property={property} />
+              <PropertyCard property={property} layout="list" />
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <ul className="grid grid-cols-1 gap-6 pb-6 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {properties.map((property) => (
+            <li key={property.id}>
+              <PropertyCard property={property} layout="cards" />
             </li>
           ))}
         </ul>
@@ -57,79 +68,101 @@ async function PropertyFeed({
   );
 }
 
-function FilterForm({ areas, filters }: { areas: Area[]; filters: PropertyFilters }) {
+function FilterBar({
+  areas,
+  filters,
+  view,
+}: {
+  areas: Area[];
+  filters: PropertyFilters;
+  view: FeedView;
+}) {
   return (
-    <form
-      key={`${filters.areaId ?? ""}:${filters.propertyType ?? ""}`}
-      action="/"
-      method="get"
-      className="mt-5 space-y-3 rounded-xl border border-line bg-card p-4"
-    >
-      <div>
-        <label htmlFor="area" className="block text-sm font-medium">
-          אזור
-        </label>
-        <select
-          id="area"
-          name="area"
-          defaultValue={filters.areaId ?? ""}
-          className="mt-2 h-12 w-full rounded-lg border border-line bg-paper px-3 text-base"
-        >
-          <option value="">כל האזורים</option>
-          {areas.map((area) => (
-            <option key={area.id} value={area.id}>
-              {areaOptionLabel(area)}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div>
-        <label htmlFor="type" className="block text-sm font-medium">
-          סוג נכס
-        </label>
-        <select
-          id="type"
-          name="type"
-          defaultValue={filters.propertyType ?? ""}
-          className="mt-2 h-12 w-full rounded-lg border border-line bg-paper px-3 text-base"
-        >
-          <option value="">כל הסוגים</option>
+    <div className="mb-6 flex flex-col gap-4 py-4 lg:flex-row lg:items-start lg:gap-8">
+      <nav aria-label="סוג נכס" className="min-w-0 shrink-0">
+        <p className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">סוג נכס</p>
+        <div className="flex gap-2 overflow-x-auto pb-1">
+          <FilterChip
+            href={feedHref({ areaId: filters.areaId, view })}
+            current={filters.propertyType === null}
+          >
+            הכל
+          </FilterChip>
           {propertyTypes.map((type) => (
-            <option key={type} value={type}>
+            <FilterChip
+              key={type}
+              href={feedHref({ areaId: filters.areaId, propertyType: type, view })}
+              current={filters.propertyType === type}
+            >
               {propertyTypeLabel(type)}
-            </option>
+            </FilterChip>
           ))}
-        </select>
-      </div>
-      <div className="flex items-center gap-3">
-        <button
-          type="submit"
-          className="inline-flex h-12 flex-1 items-center justify-center rounded-lg bg-pine text-base font-medium text-white"
-        >
-          הצגת תוצאות
-        </button>
-        {filters.areaId || filters.propertyType ? (
-          <Link href="/" className="text-sm font-medium text-pine">
-            ניקוי
-          </Link>
-        ) : null}
-      </div>
-    </form>
+        </div>
+      </nav>
+      <nav aria-label="אזור" className="min-w-0 lg:flex-1">
+        <p className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">אזור</p>
+        <div className="flex gap-2 overflow-x-auto pb-1">
+          <FilterChip
+            href={feedHref({ propertyType: filters.propertyType, view })}
+            current={filters.areaId === null}
+          >
+            כל האזורים
+          </FilterChip>
+          {areas.map((area) => (
+            <FilterChip
+              key={area.id}
+              href={feedHref({
+                areaId: area.id,
+                propertyType: filters.propertyType,
+                view,
+              })}
+              current={filters.areaId === area.id}
+            >
+              {areaOptionLabel(area)}
+            </FilterChip>
+          ))}
+        </div>
+      </nav>
+    </div>
+  );
+}
+
+function FilterChip({
+  href,
+  current,
+  children,
+}: {
+  href: string;
+  current: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <Link
+      href={href}
+      aria-current={current ? "true" : undefined}
+      className={`inline-flex h-9 shrink-0 items-center rounded-md border px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+        current
+          ? "border-brand bg-brand text-white shadow hover:bg-brand-hover"
+          : "border-border bg-background text-foreground hover:border-brand/40 hover:bg-brand-tint hover:text-brand-strong"
+      }`}
+    >
+      {children}
+    </Link>
   );
 }
 
 function EmptyFeed({ filtered }: { filtered: boolean }) {
   return (
-    <div className="mt-3 rounded-xl border border-dashed border-line bg-card px-4 py-10 text-center">
-      <p className="font-serif text-xl">אין מכרזים פעילים</p>
-      <p className="mt-2 text-sm leading-6 text-muted">
+    <div className="rounded-2xl border border-dashed border-border bg-card px-4 py-10 text-center">
+      <p className="text-lg font-semibold text-brand-strong">אין מכרזים פעילים</p>
+      <p className="mt-2 text-sm leading-6 text-muted-foreground">
         {filtered
           ? "אין נכסים פעילים התואמים את הסינון."
           : "אין כרגע מכרזים פעילים. אפשר להירשם להתראות ולקבל עדכון כשמכרז חדש יפורסם."}
       </p>
       <Link
         href={filtered ? "/" : "/alerts"}
-        className="mt-4 inline-flex h-11 items-center justify-center rounded-lg border border-pine px-4 text-sm font-medium text-pine"
+        className="mt-4 inline-flex h-9 items-center justify-center rounded-md border border-input bg-transparent px-4 text-sm font-medium hover:bg-accent"
       >
         {filtered ? "ניקוי סינון" : "הרשמה להתראות"}
       </Link>
@@ -139,10 +172,13 @@ function EmptyFeed({ filtered }: { filtered: boolean }) {
 
 function FeedFallback() {
   return (
-    <div className="mt-5 space-y-3" aria-busy="true">
+    <div className="py-4" aria-busy="true">
       <p className="sr-only">טוענים את המכרזים</p>
-      <div className="h-36 animate-pulse rounded-xl bg-line" />
-      <div className="h-44 animate-pulse rounded-xl bg-line" />
+      <div className="mb-6 h-16 animate-pulse rounded-md bg-muted" />
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <div className="mx-auto h-[420px] w-full max-w-[372px] animate-pulse rounded-2xl bg-muted" />
+        <div className="mx-auto hidden h-[420px] w-full max-w-[372px] animate-pulse rounded-2xl bg-muted md:block" />
+      </div>
     </div>
   );
 }
