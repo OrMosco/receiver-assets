@@ -1,9 +1,13 @@
 /**
  * Row shapes for the public schema in `migrations/`.
- * `properties_with_days_left` is the properties row plus `days_left`.
+ * `properties_with_days_left` is the properties row plus `days_left` (record expiry).
+ * Migration 007 may also add image columns and `days_to_auction`. Those stay optional.
  * Numeric columns are numbers in the app; Postgres `numeric` may arrive as a string
  * and is coerced at the Supabase boundary.
  */
+
+export const imageSources = ["street_view", "aerial", "area_photo", "uploaded"] as const;
+export type ImageSource = (typeof imageSources)[number];
 
 export const propertyTypes = ["apartment", "house", "plot", "commercial", "other"] as const;
 export type PropertyType = (typeof propertyTypes)[number];
@@ -68,6 +72,14 @@ export type Property = {
   recommended_bid: number | null;
   receiver_id: string | null;
   document_url: string | null;
+  /**
+   * Optional until migration 007. Absent columns stay null and the card
+   * draws a per-type illustration.
+   */
+  image_url: string | null;
+  image_source: ImageSource | null;
+  image_is_illustrative: boolean;
+  image_captured_at: string | null;
   status: PropertyStatus;
   scanned_at: string;
   expires_at: string;
@@ -78,9 +90,13 @@ export type Property = {
   updated_at: string;
 };
 
-/** `properties_with_days_left`: every property column plus whole days until `expires_at`. */
+/**
+ * `properties_with_days_left`: property columns, `days_left` until record expiry,
+ * and optional `days_to_auction` until `auction_at` (migration 007).
+ */
 export type PropertyWithDaysLeft = Property & {
   days_left: number;
+  days_to_auction: number | null;
 };
 
 export type Subscriber = {
@@ -115,6 +131,10 @@ export type Alert = {
   sent_at: string | null;
   created_at: string;
 };
+
+export function isImageSource(value: string | null | undefined): value is ImageSource {
+  return imageSources.some((source) => source === value);
+}
 
 export function isPropertyType(value: string | null | undefined): value is PropertyType {
   return propertyTypes.some((type) => type === value);

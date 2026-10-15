@@ -252,16 +252,28 @@ function property(
     | "archived_at"
     | "created_at"
     | "updated_at"
+    | "image_url"
+    | "image_source"
+    | "image_is_illustrative"
+    | "image_captured_at"
   > & {
     address: string;
     property_type: PropertyType;
     status: PropertyStatus;
+    image_url?: string | null;
+    image_source?: Property["image_source"];
+    image_is_illustrative?: boolean;
+    image_captured_at?: string | null;
   },
 ): Property {
   const normalized = normalizeAddress(row.address);
   if (!normalized) throw new Error(`Blank address on ${row.id}`);
   return {
     ...row,
+    image_url: row.image_url ?? null,
+    image_source: row.image_source ?? null,
+    image_is_illustrative: row.image_is_illustrative ?? false,
+    image_captured_at: row.image_captured_at ?? null,
     normalized_address: normalized,
     dedup_key: dedupKey(row.address, row.auction_at),
     scanned_at: SEED_TIMESTAMP,

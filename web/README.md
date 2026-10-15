@@ -3,7 +3,9 @@
 Hebrew, mobile-first frontend for receiver-sale listings (כונס נכסים). Three screens:
 
 - `/` — active, unarchived properties, soonest auction first. City and property-type chips are built from those listings, with a count on each chip. A group is hidden when it has fewer than two values. An `area` id still filters city-wide or by neighborhood.
-- `/properties/[id]` — listing details, the lawyer's document, and a mailto link
+- `/properties/[id]` — listing details, a hero image, the lawyer's document, and a mailto link
+
+Cards and the property page show `image_url` when migration 007 provides one. A missing or broken URL falls back to a per-type illustration. When `image_is_illustrative` is true, the photo is labeled תמונה להמחשה של האזור. The countdown badge uses `days_to_auction` (or a count from `auction_at` before that column exists). `days_left` remains the record-expiry date.
 - `/alerts` — sign-up that writes a subscriber and one preference row per selected area
 
 The UI is RTL. Prices use ₪. Dates use `Asia/Jerusalem` and Hebrew formatting.

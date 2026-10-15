@@ -1,11 +1,14 @@
 import "server-only";
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { daysToAuction } from "@/lib/days";
 import { applyActiveFilters, compareAreas, compareAuctionAt, type PropertyFilters } from "@/lib/query";
 import {
+  isImageSource,
   isPropertyStatus,
   isPropertyType,
   type Area,
+  type ImageSource,
   type PropertyWithDaysLeft,
   type ReceiverPublic,
   type Subscriber,
@@ -225,6 +228,10 @@ function mapProperty(row: Record<string, unknown>): PropertyWithDaysLeft {
     recommended_bid: asNumber(row.recommended_bid),
     receiver_id: nullableString(row.receiver_id),
     document_url: nullableString(row.document_url),
+    image_url: optionalString(row, "image_url"),
+    image_source: optionalImageSource(row),
+    image_is_illustrative: optionalBoolean(row, "image_is_illustrative"),
+    image_captured_at: optionalString(row, "image_captured_at"),
     status,
     scanned_at: requiredString(row.scanned_at, "scanned_at"),
     expires_at: requiredString(row.expires_at, "expires_at"),
@@ -234,6 +241,7 @@ function mapProperty(row: Record<string, unknown>): PropertyWithDaysLeft {
     created_at: requiredString(row.created_at, "created_at"),
     updated_at: requiredString(row.updated_at, "updated_at"),
     days_left: days,
+    days_to_auction: optionalDaysToAuction(row),
   };
 }
 
@@ -246,6 +254,36 @@ function requiredString(value: unknown, field: string): string {
 
 function nullableString(value: unknown): string | null {
   return typeof value === "string" && value.length > 0 ? value : null;
+}
+
+function hasOwn(row: Record<string, unknown>, key: string): boolean {
+  return Object.prototype.hasOwnProperty.call(row, key);
+}
+
+/** Missing column (pre-007) and SQL null both become null. */
+function optionalString(row: Record<string, unknown>, key: string): string | null {
+  if (!hasOwn(row, key)) return null;
+  return nullableString(row[key]);
+}
+
+function optionalBoolean(row: Record<string, unknown>, key: string): boolean {
+  if (!hasOwn(row, key)) return false;
+  return row[key] === true;
+}
+
+function optionalImageSource(row: Record<string, unknown>): ImageSource | null {
+  if (!hasOwn(row, "image_source")) return null;
+  const value = row.image_source;
+  return typeof value === "string" && isImageSource(value) ? value : null;
+}
+
+/** Use the view column when the migration is present. Otherwise count from `auction_at`. */
+function optionalDaysToAuction(row: Record<string, unknown>): number | null {
+  if (hasOwn(row, "days_to_auction")) {
+    const days = asNumber(row.days_to_auction);
+    return days !== null && Number.isInteger(days) ? days : null;
+  }
+  return daysToAuction(nullableString(row.auction_at));
 }
 
 function asNumber(value: unknown): number | null {

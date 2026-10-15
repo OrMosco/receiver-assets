@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { CardMenu, type CardMenuItem } from "@/components/card-menu";
-import { DaysLeftBadge } from "@/components/days-left-badge";
+import { AuctionCountdownBadge } from "@/components/days-left-badge";
 import { ChevronIcon, MapPinIcon, MaximizeIcon } from "@/components/icons";
+import { PropertyMedia } from "@/components/property-media";
 import { formatRelative, formatShekel, formatShortDateTime, formatSqm, mailtoHref, safeHttpUrl } from "@/lib/format";
-import { daysLeftLabel, propertyTypeLabel } from "@/lib/labels";
+import { auctionCountdownLabel, propertyTypeLabel } from "@/lib/labels";
 import type { PropertyListItem } from "@/lib/data/repository";
 
 export function PropertyCard({
@@ -23,16 +24,20 @@ function PropertyGridCard({ property }: { property: PropertyListItem }) {
     <article className="group relative mx-auto flex h-[420px] w-full max-w-[372px] flex-col">
       <div className="flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
         <div className="relative h-48 w-full overflow-hidden">
-          <MapPlaceholder id={property.id} />
-          <div className="pointer-events-none absolute inset-x-0 top-0 h-14 bg-gradient-to-b from-black/30 to-transparent" />
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/45 to-transparent" />
+          <PropertyMedia
+            imageUrl={property.image_url}
+            illustrative={property.image_is_illustrative}
+            propertyType={property.property_type}
+            alt={title}
+            variant="card"
+          />
           {property.size_sqm ? (
-            <div className="pointer-events-none absolute bottom-3 z-10 ltr:right-3 rtl:left-3">
+            <div className={`pointer-events-none absolute z-10 ltr:right-3 rtl:left-3 ${property.image_url && property.image_is_illustrative ? "bottom-10" : "bottom-3"}`}>
               <AreaPill value={formatSqm(property.size_sqm)} />
             </div>
           ) : null}
           <div className="pointer-events-none absolute top-3 z-10 ltr:left-3 rtl:right-3">
-            <DaysLeftBadge days={property.days_left} />
+            <AuctionCountdownBadge days={property.days_to_auction} />
           </div>
         </div>
         <div className="flex flex-1 flex-col px-4 pb-3.5 pt-4">
@@ -56,8 +61,13 @@ function PropertyListRow({ property }: { property: PropertyListItem }) {
     <article className="group relative">
       <div className="flex w-full flex-row overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-sm transition-shadow duration-200 hover:shadow-md">
         <div className="relative h-24 w-24 shrink-0 overflow-hidden sm:h-28 sm:w-36 md:h-[7.25rem] md:w-40">
-          <MapPlaceholder id={property.id} />
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-black/40 to-transparent" />
+          <PropertyMedia
+            imageUrl={property.image_url}
+            illustrative={property.image_is_illustrative}
+            propertyType={property.property_type}
+            alt={title}
+            variant="list"
+          />
         </div>
         <div className="relative flex min-w-0 flex-1 flex-col justify-center gap-2 py-2.5 pe-11 ps-3 sm:px-4 sm:py-3 md:flex-row md:items-center md:gap-6 md:pe-12">
           <div className="min-w-0 md:flex-[1.4]">
@@ -68,7 +78,7 @@ function PropertyListRow({ property }: { property: PropertyListItem }) {
             <MetaChips property={property} />
           </div>
           <div className="flex min-w-0 flex-wrap items-center gap-1.5 md:w-36 md:shrink-0 md:flex-col md:items-stretch lg:w-44">
-            <DaysLeftBadge days={property.days_left} />
+            <AuctionCountdownBadge days={property.days_to_auction} />
             {property.size_sqm ? <AreaPill value={formatSqm(property.size_sqm)} /> : null}
           </div>
           <Footer property={property} inline />
@@ -83,7 +93,7 @@ function PropertyListRow({ property }: { property: PropertyListItem }) {
 }
 
 function CardLink({ property, title }: { property: PropertyListItem; title: string }) {
-  const label = [title, property.city, property.address, daysLeftLabel(property.days_left)]
+  const label = [title, property.city, property.address, auctionCountdownLabel(property.days_to_auction)]
     .filter(Boolean)
     .join(", ");
   return (
@@ -178,22 +188,6 @@ function AreaPill({ value }: { value: string }) {
   );
 }
 
-function MapPlaceholder({ id }: { id: string }) {
-  const hue = 158 + (hash(id) % 36);
-  return (
-    <div className="absolute inset-0 overflow-hidden bg-muted transition-transform duration-500 ease-out group-hover:scale-[1.04]" aria-hidden>
-      <div
-        className="absolute inset-0 scale-125"
-        style={{
-          background: `linear-gradient(145deg, hsl(${hue} 38% 74%), hsl(${hue + 18} 24% 86%) 48%, hsl(198 28% 80%))`,
-          filter: "blur(16px) saturate(1.3)",
-        }}
-      />
-      <div className="absolute inset-0 bg-gradient-to-br from-brand-strong/10 via-muted/25 to-sky-950/10" />
-    </div>
-  );
-}
-
 function menuItems(property: PropertyListItem, title: string): CardMenuItem[] {
   const items: CardMenuItem[] = [
     { kind: "link", label: "פתיחת הנכס", href: `/properties/${property.id}` },
@@ -217,10 +211,4 @@ function initials(name: string): string {
     .filter((word) => word.length > 1 && !word.startsWith("עו"));
   const picked = (words.length > 0 ? words : [name]).slice(0, 2);
   return picked.map((word) => word[0] ?? "").join("");
-}
-
-function hash(value: string): number {
-  let result = 0;
-  for (const char of value) result = (result * 31 + char.charCodeAt(0)) >>> 0;
-  return result;
 }

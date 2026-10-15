@@ -2,9 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { DaysLeftBadge } from "@/components/days-left-badge";
+import { AuctionCountdownBadge } from "@/components/days-left-badge";
 import { BuildingIcon, FileIcon } from "@/components/icons";
 import { PageHeader } from "@/components/page-header";
+import { PropertyMedia } from "@/components/property-media";
 import { getRepository, readRequestData } from "@/lib/data";
 import type { PropertyDetail } from "@/lib/data/repository";
 import {
@@ -16,7 +17,7 @@ import {
   mailtoHref,
   safeHttpUrl,
 } from "@/lib/format";
-import { areaPlaceLabel, daysLeftLabel, propertyStatusLabel, propertyTypeLabel } from "@/lib/labels";
+import { areaPlaceLabel, auctionCountdownLabel, daysLeftLabel, propertyStatusLabel, propertyTypeLabel } from "@/lib/labels";
 import { isUuid } from "@/lib/validate";
 
 export async function generateMetadata(props: PageProps<"/properties/[id]">): Promise<Metadata> {
@@ -66,6 +67,7 @@ function PropertyArticle({ property }: { property: PropertyDetail }) {
       label: "מועד המכרז",
       value: property.auction_at ? formatDateTime(property.auction_at) : "טרם נקבע מועד",
     },
+    { label: "ימים למכרז", value: auctionCountdownLabel(property.days_to_auction) },
     { label: "עיר", value: property.city },
     ...(property.area?.neighborhood ? [{ label: "שכונה", value: property.area.neighborhood }] : []),
     { label: "כתובת", value: property.address },
@@ -96,6 +98,20 @@ function PropertyArticle({ property }: { property: PropertyDetail }) {
         }
       />
       <article className="mx-auto w-full max-w-[1200px] space-y-4 px-4 py-6 sm:px-6">
+        <div className="overflow-hidden rounded-2xl border border-border bg-brand-tint">
+          <div className="relative h-56 w-full sm:h-80 md:h-[28rem]">
+            <PropertyMedia
+              imageUrl={property.image_url}
+              illustrative={property.image_is_illustrative}
+              propertyType={property.property_type}
+              alt={title}
+              variant="hero"
+            />
+          </div>
+        </div>
+        {property.image_url && property.image_captured_at ? (
+          <p className="text-xs text-muted-foreground">צולם ב-{formatDate(property.image_captured_at)}</p>
+        ) : null}
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">
             <p className="text-sm text-muted-foreground">{property.address}</p>
@@ -106,7 +122,7 @@ function PropertyArticle({ property }: { property: PropertyDetail }) {
               <span className="inline-flex h-6 items-center rounded-md border border-border bg-muted px-2.5 text-xs font-medium text-muted-foreground">
                 {propertyTypeLabel(property.property_type)}
               </span>
-              <DaysLeftBadge days={property.days_left} />
+              <AuctionCountdownBadge days={property.days_to_auction} />
             </div>
             {property.min_price !== null ? (
               <p className="mt-4 text-2xl font-bold tabular-nums text-foreground">

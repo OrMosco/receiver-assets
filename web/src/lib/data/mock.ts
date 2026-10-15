@@ -1,6 +1,6 @@
 import "server-only";
 
-import { daysLeft } from "@/lib/days";
+import { daysLeft, daysToAuction } from "@/lib/days";
 import {
   fixtureAreas,
   fixturePreferences,
@@ -48,6 +48,7 @@ function toListItem(property: Property, areaList: readonly Area[], now: Date): P
   return {
     ...property,
     days_left: daysLeft(property.expires_at, now),
+    days_to_auction: daysToAuction(property.auction_at, now),
     area: areaList.find((area) => area.id === property.area_id) ?? null,
   };
 }
