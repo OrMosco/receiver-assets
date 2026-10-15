@@ -18,6 +18,36 @@ function pgErrorCode(error: unknown): string | undefined {
   return undefined;
 }
 
+async function ensureStorageStub(connectionString: string): Promise<void> {
+  const client = new pg.Client(pgConfig(connectionString));
+  await client.connect();
+  try {
+    // Hosted Supabase already has storage. This stub lets the bucket SQL run in tests.
+    await client.query(`
+      DO $$
+      BEGIN
+        IF to_regclass('storage.buckets') IS NOT NULL THEN
+          RETURN;
+        END IF;
+        CREATE SCHEMA IF NOT EXISTS storage;
+        CREATE TABLE storage.buckets (
+          id text PRIMARY KEY,
+          name text NOT NULL,
+          public boolean NOT NULL DEFAULT false
+        );
+        CREATE TABLE storage.objects (
+          id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+          bucket_id text NOT NULL,
+          name text
+        );
+        ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
+      END $$;
+    `);
+  } finally {
+    await client.end();
+  }
+}
+
 async function withRole<T>(
   role: 'anon' | 'service_role',
   run: (client: pg.PoolClient) => Promise<T>,
@@ -126,6 +156,7 @@ async function insertProperty(options: {
 before(async () => {
   url = testDatabaseUrl();
   await resetPublicSchema(url);
+  await ensureStorageStub(url);
   const first = await migrate(url);
   assert.deepEqual(first.applied, [
     '001_enums_and_helpers.sql',
@@ -134,10 +165,11 @@ before(async () => {
     '004_subscribers.sql',
     '005_alerts_and_jobs.sql',
     '006_rls_public_access.sql',
+    '007_property_images.sql',
   ]);
   const second = await migrate(url);
   assert.deepEqual(second.applied, []);
-  assert.equal(second.skipped.length, 6);
+  assert.equal(second.skipped.length, 7);
   pool = new pg.Pool({
     ...pgConfig(url),
     options: '-c search_path=public',
@@ -170,7 +202,7 @@ describe('receiver-sale schema', { concurrency: 1 }, () => {
     );
   });
 
-  it('requires lawyer email, firm, address, city, and type, and omits source and images', async () => {
+  it('requires lawyer email, firm, address, city, and type, and omits a publication source', async () => {
     const columns = await pool.query<{ column_name: string; is_nullable: string; is_generated: string }>(
       `SELECT column_name, is_nullable, is_generated
        FROM information_schema.columns
@@ -181,9 +213,13 @@ describe('receiver-sale schema', { concurrency: 1 }, () => {
     for (const required of ['lawyer_email', 'law_firm', 'address', 'city', 'property_type', 'scanned_at']) {
       assert.equal(byName.get(required)?.is_nullable, 'NO', required);
     }
-    for (const absent of ['source', 'source_url', 'image_url', 'ad_image_url', 'image']) {
+    for (const absent of ['source', 'source_url', 'ad_image_url']) {
       assert.equal(byName.has(absent), false, absent);
     }
+    assert.equal(byName.get('image_url')?.is_nullable, 'YES');
+    assert.equal(byName.get('image_source')?.is_nullable, 'YES');
+    assert.equal(byName.get('image_captured_at')?.is_nullable, 'YES');
+    assert.equal(byName.get('image_is_illustrative')?.is_nullable, 'NO');
     assert.equal(byName.get('expires_at')?.is_generated, 'ALWAYS');
 
     await expectPgCode(
@@ -746,7 +782,149 @@ describe('receiver-sale schema', { concurrency: 1 }, () => {
       const properties = await client.query('SELECT id FROM properties');
       assert.equal(properties.rowCount, 2);
       const versions = await client.query('SELECT version FROM schema_migrations');
-      assert.ok((versions.rowCount ?? 0) >= 6);
+      assert.ok((versions.rowCount ?? 0) >= 7);
     });
+  });
+
+  it('stores a real photograph and days until auction, separate from record expiry', async () => {
+    const illustrativeId = await insertProperty({
+      address: 'Photo street 1',
+      status: 'active',
+    });
+    await pool.query(
+      `UPDATE properties
+       SET image_url = 'https://example.com/property-images/photo-1.jpg',
+           image_source = 'street_view',
+           image_is_illustrative = true,
+           image_captured_at = '2024-05-12',
+           auction_at = now() + interval '10 days'
+       WHERE id = $1`,
+      [illustrativeId],
+    );
+    const plainId = await insertProperty({ address: 'No photo street 2', status: 'active' });
+    const hiddenId = await insertProperty({ address: 'Hidden photo street 3', status: 'new' });
+    await pool.query(
+      `UPDATE properties
+       SET image_url = 'https://example.com/property-images/hidden.jpg',
+           image_source = 'aerial'
+       WHERE id = $1`,
+      [hiddenId],
+    );
+
+    const labels = await pool.query<{ enumlabel: string }>(`
+      SELECT e.enumlabel
+      FROM pg_enum e
+      JOIN pg_type t ON t.oid = e.enumtypid
+      WHERE t.typname = 'image_source'
+      ORDER BY e.enumsortorder
+    `);
+    assert.deepEqual(labels.rows.map((row) => row.enumlabel), [
+      'street_view',
+      'aerial',
+      'area_photo',
+      'uploaded',
+    ]);
+
+    const comment = await one<{ description: string }>(`
+      SELECT col_description('properties'::regclass, attnum) AS description
+      FROM pg_attribute
+      WHERE attrelid = 'properties'::regclass AND attname = 'image_source'
+    `);
+    assert.match(comment.description, /AI-generated images are not allowed/i);
+
+    const plain = await one<{ image_is_illustrative: boolean; days_to_auction: number | null }>(
+      `SELECT image_is_illustrative, days_to_auction
+       FROM properties_with_days_left
+       WHERE id = $1`,
+      [plainId],
+    );
+    assert.equal(plain.image_is_illustrative, false);
+    assert.equal(plain.days_to_auction, null);
+
+    const photo = await one<{
+      image_url: string;
+      image_source: string;
+      image_is_illustrative: boolean;
+      captured: boolean;
+      days_left: number;
+      days_to_auction: number;
+      left_matches: boolean;
+      auction_matches: boolean;
+    }>(
+      `SELECT image_url, image_source::text AS image_source, image_is_illustrative,
+              image_captured_at = DATE '2024-05-12' AS captured,
+              days_left, days_to_auction,
+              days_left = FLOOR(EXTRACT(EPOCH FROM (expires_at - now())) / 86400)::integer AS left_matches,
+              days_to_auction = FLOOR(EXTRACT(EPOCH FROM (auction_at - now())) / 86400)::integer AS auction_matches
+       FROM properties_with_days_left
+       WHERE id = $1`,
+      [illustrativeId],
+    );
+    assert.equal(photo.image_url, 'https://example.com/property-images/photo-1.jpg');
+    assert.equal(photo.image_source, 'street_view');
+    assert.equal(photo.image_is_illustrative, true);
+    assert.equal(photo.captured, true);
+    assert.equal(photo.left_matches, true);
+    assert.equal(photo.auction_matches, true);
+    assert.ok(photo.days_left >= 29 && photo.days_left <= 30);
+    assert.ok(photo.days_to_auction >= 9 && photo.days_to_auction <= 10);
+    assert.notEqual(photo.days_left, photo.days_to_auction);
+
+    await expectPgCode(
+      () => pool.query(
+        `UPDATE properties SET image_source = 'ai_generated' WHERE id = $1`,
+        [plainId],
+      ),
+      '22P02',
+    );
+
+    await withRole('anon', async (client) => {
+      const visible = await client.query<{
+        image_url: string;
+        image_source: string;
+        image_is_illustrative: boolean;
+        days_to_auction: number;
+      }>(
+        `SELECT image_url, image_source::text AS image_source, image_is_illustrative, days_to_auction
+         FROM properties_with_days_left
+         WHERE id = $1`,
+        [illustrativeId],
+      );
+      assert.equal(visible.rowCount, 1);
+      assert.equal(visible.rows[0]?.image_is_illustrative, true);
+      assert.equal(visible.rows[0]?.image_source, 'street_view');
+      assert.equal(typeof visible.rows[0]?.days_to_auction, 'number');
+
+      const hidden = await client.query(
+        'SELECT image_url FROM properties WHERE id = $1',
+        [hiddenId],
+      );
+      assert.equal(hidden.rowCount, 0);
+    });
+
+    const bucket = await one<{ id: string; public: boolean }>(
+      `SELECT id, public FROM storage.buckets WHERE id = 'property-images'`,
+    );
+    assert.equal(bucket.public, true);
+
+    const policies = await pool.query<{ policyname: string; cmd: string; roles: string[] | string }>(`
+      SELECT policyname, cmd, roles
+      FROM pg_policies
+      WHERE schemaname = 'storage'
+        AND tablename = 'objects'
+        AND policyname LIKE 'property_images_%'
+      ORDER BY policyname
+    `);
+    const byName = new Map(policies.rows.map((row) => [row.policyname, row]));
+    const read = byName.get('property_images_public_read');
+    const write = byName.get('property_images_service_write');
+    assert.equal(read?.cmd, 'SELECT');
+    assert.match(String(read?.roles), /anon/);
+    assert.equal(write?.cmd, 'ALL');
+    assert.match(String(write?.roles), /service_role/);
+    assert.equal(
+      policies.rows.some((row) => row.cmd !== 'SELECT' && String(row.roles).includes('anon')),
+      false,
+    );
   });
 });

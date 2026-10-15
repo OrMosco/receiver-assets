@@ -52,7 +52,7 @@ The service role key bypasses these policies. Keep it on the server. Do not put 
 With the anon key the site can:
 
 - Read `areas`.
-- Read `properties` and `properties_with_days_left` only when `status` is `active` and the row is not archived. `days_left` follows the same filter because the view runs as the caller.
+- Read `properties` and `properties_with_days_left` only when `status` is `active` and the row is not archived. That includes `image_url`, `image_source`, `image_is_illustrative`, `image_captured_at`, `days_left`, and `days_to_auction`. The view runs as the caller, so the same filter applies. When `image_is_illustrative` is true, the UI must say the photo is of the area, not of the property.
 - Read a receiver's `id`, `name`, and `law_firm` from `receivers_public` (or those columns on `receivers`). Email and phone are not granted. The public contact for a listing is `properties.lawyer_email`.
 - Insert into `subscribers` and `subscriber_preferences` for the signup form.
 
@@ -64,7 +64,15 @@ Anon cannot:
 - Insert, update, or delete properties, areas, or receivers.
 - See listings that are still `new`, `pending_approval`, `closed`, `not_relevant`, or archived.
 
-`authenticated` (a logged-in Supabase user) has no policies here. Browsing and signup use the anon key. Server jobs that must see every row use the service role.
+`authenticated` (a logged-in Supabase user) has no policies on these tables. Browsing and signup use the anon key. Server jobs that must see every row, including uploading photographs, use the service role.
+
+### Property images
+
+On Supabase, migration `007_property_images` creates a public Storage bucket named `property-images` when `storage.buckets` is available and the migration role can write it. Anyone can read objects in that bucket. Only `service_role` can upload, replace, or delete them. There is no anon write policy.
+
+If Storage is missing, or the role cannot change it, the migration still adds the columns and leaves a notice. In that case create the bucket in the dashboard with the same name, mark it public, add a select policy for `anon`, and do not add a write policy for `anon`.
+
+Uploads are real photographs only. Do not generate images with AI, and do not add an AI value to `image_source`.
 
 Migrations are plain SQL, applied in filename order inside a transaction, and recorded in `schema_migrations` with a checksum. Do not edit a file after it has been applied. There are no down migrations.
 
@@ -92,15 +100,24 @@ A normalized city / neighborhood list. `neighborhood` NULL means the whole city.
 
 Court-receiver listings. Required: `lawyer_email` (the contact that matters on every row), `law_firm`, `address`, `city`, `property_type` (`apartment`, `house`, `plot`, `commercial`, `other`).
 
-Optional: `name`, `normalized_address`, `area_id`, `size_sqm`, `min_price`, `auction_at`, `market_comparison`, `avg_price_per_sqm`, `recommended_bid`, `receiver_id`, `document_url` (the lawyer's document, not an ad image).
+Optional: `name`, `normalized_address`, `area_id`, `size_sqm`, `min_price`, `auction_at`, `market_comparison`, `avg_price_per_sqm`, `recommended_bid`, `receiver_id`, `document_url` (the lawyer's document), and a photograph (`image_url`, `image_source`, `image_captured_at`, `image_is_illustrative`).
 
-There is no source column and no image column.
+There is no publication-source column (which newspaper the listing was scanned from) and no advertisement creative. Photographs are real pictures only. **AI-generated images are not allowed**, and `image_source` must not gain a generated or AI value. The allowed sources are `street_view`, `aerial`, `area_photo`, and `uploaded`.
+
+`image_is_illustrative` defaults to false. Set it true when the picture shows the surrounding area rather than the property itself. The UI must label those images as illustrative.
+
+`image_captured_at` is the calendar date the photo was taken, for example the Street View capture date.
 
 `status` is `new`, `pending_approval`, `active`, `closed`, or `not_relevant` (default `new`).
 
 `scanned_at` defaults to `now()`. `expires_at` is a generated column: `scanned_at` plus 30 days, added in UTC so a daylight-saving change does not move the deadline. Changing `scanned_at` moves the expiry.
 
-`properties_with_days_left` adds `days_left`, the whole days from `now()` until `expires_at`. It is negative after expiry. It cannot be stored, because it depends on the clock.
+`properties_with_days_left` adds two clocks, both whole days from `now()` and negative after that instant:
+
+- `days_left` counts down to `expires_at` (when the record expires, 30 days after it was scanned).
+- `days_to_auction` counts down to `auction_at`. It is null when the listing has no auction time.
+
+Neither is stored, because both depend on the clock. The view uses `security_invoker`, so row security on `properties` applies.
 
 `created_at` / `updated_at` are set automatically. `updated_at` moves on every update.
 
@@ -186,6 +203,9 @@ Auction timestamps on the sample rows are fixed in 2026 so running the seed twic
 Create a **second** Supabase project for tests and paste its direct (or session-pooler) URI into `TEST_DATABASE_URL`. `npm test` drops and recreates schema `public` on that database, migrates it, and checks:
 
 - expiry is `scanned_at + 30 days`, and `days_left` follows `now()`
+- `days_to_auction` follows `auction_at` and stays null when there is no auction
+- photographs use the closed `image_source` list, and AI-generated images are rejected
+- the `property-images` bucket is public-read, with writes only for `service_role`, when Storage exists
 - the archive job archives expired and closed rows only
 - `DELETE` on `properties` fails and the row remains
 - dedup uses the normalized address and the Jerusalem auction date
