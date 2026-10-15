@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import type { ReactNode } from "react";
 import { GridIcon, ListIcon } from "@/components/icons";
-import { feedHref, type FeedView } from "@/lib/filters";
+import { cityFromSearchParam, feedHref, type FeedView } from "@/lib/filters";
 import { isPropertyType } from "@/lib/types";
 import { isUuid } from "@/lib/validate";
 
@@ -37,6 +37,7 @@ function NavChrome({ pathname, search }: { pathname: string | null; search: stri
   const type = params.get("type");
   const view: FeedView = params.get("view") === "list" ? "list" : "cards";
   const areaId = area && isUuid(area) ? area : null;
+  const city = cityFromSearchParam(params.get("city"));
   const propertyType = isPropertyType(type) ? type : null;
   const onFeed = pathname === "/";
 
@@ -45,14 +46,14 @@ function NavChrome({ pathname, search }: { pathname: string | null; search: stri
       {onFeed ? (
         <div className="flex overflow-hidden rounded-md border border-border" role="group" aria-label="תצוגה">
           <ViewLink
-            href={feedHref({ areaId, propertyType, view: "cards" })}
+            href={feedHref({ areaId, city, propertyType, view: "cards" })}
             pressed={view === "cards"}
             label="תצוגת כרטיסים"
           >
             <GridIcon />
           </ViewLink>
           <ViewLink
-            href={feedHref({ areaId, propertyType, view: "list" })}
+            href={feedHref({ areaId, city, propertyType, view: "list" })}
             pressed={view === "list"}
             label="תצוגת רשימה"
           >

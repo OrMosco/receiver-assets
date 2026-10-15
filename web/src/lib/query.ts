@@ -1,9 +1,13 @@
-import type { Area, Property, PropertyType } from "@/lib/types";
+import { propertyTypes, type Area, type Property, type PropertyType } from "@/lib/types";
 
 export type PropertyFilters = {
   areaId: string | null;
+  city: string | null;
   propertyType: PropertyType | null;
 };
+
+export type CityFacet = { city: string; count: number };
+export type TypeFacet = { type: PropertyType; count: number };
 
 /**
  * City-wide areas (neighborhood null) match every property in that city,
@@ -32,9 +36,33 @@ export function applyActiveFilters<T extends Property>(
   return properties.filter((property) => {
     if (property.status !== "active" || property.is_archived) return false;
     if (filters.propertyType && property.property_type !== filters.propertyType) return false;
+    if (filters.city && property.city.trim() !== filters.city) return false;
     if (area && !propertyMatchesArea(property, area, areas)) return false;
     return true;
   });
+}
+
+/** Chips come from active listings only. A group is shown when it has at least two values. */
+export function feedFacets(properties: readonly Pick<Property, "city" | "property_type">[]): {
+  cities: CityFacet[];
+  types: TypeFacet[];
+} {
+  const cityCounts = new Map<string, number>();
+  const typeCounts = new Map<PropertyType, number>();
+  for (const property of properties) {
+    const city = property.city.trim();
+    if (city) cityCounts.set(city, (cityCounts.get(city) ?? 0) + 1);
+    typeCounts.set(property.property_type, (typeCounts.get(property.property_type) ?? 0) + 1);
+  }
+
+  const cities = [...cityCounts.entries()]
+    .map(([city, count]) => ({ city, count }))
+    .sort((left, right) => left.city.localeCompare(right.city, "he") || right.count - left.count);
+  const types = propertyTypes
+    .filter((type) => typeCounts.has(type))
+    .map((type) => ({ type, count: typeCounts.get(type) ?? 0 }));
+
+  return { cities, types };
 }
 
 /** Soonest auction first. Listings without a date sort last. */

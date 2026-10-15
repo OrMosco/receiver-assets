@@ -5,9 +5,9 @@ import { PageHeader } from "@/components/page-header";
 import { PropertyCard } from "@/components/property-card";
 import { getRepository, readRequestData } from "@/lib/data";
 import { feedHref, filtersFromSearchParams, viewFromSearchParams, type FeedView } from "@/lib/filters";
-import { activeCountLabel, areaOptionLabel, propertyTypeLabel } from "@/lib/labels";
-import { compareAreas, type PropertyFilters } from "@/lib/query";
-import { propertyTypes, type Area } from "@/lib/types";
+import { activeCountLabel, propertyTypeLabel } from "@/lib/labels";
+import { applyActiveFilters, feedFacets, type PropertyFilters } from "@/lib/query";
+import type { PropertyListItem } from "@/lib/data/repository";
 
 export default function HomePage(props: PageProps<"/">) {
   return (
@@ -30,20 +30,21 @@ async function PropertyFeed({
   const resolved = await searchParams;
   const filters = filtersFromSearchParams(resolved);
   const view = viewFromSearchParams(resolved);
-  const { areas, properties } = await readRequestData(async () => {
+  const { listings, properties } = await readRequestData(async () => {
     const repository = getRepository();
-    const [areaList, listings] = await Promise.all([
-      repository.listAreas(),
-      repository.listActiveProperties(filters),
-    ]);
-    return { areas: areaList, properties: listings };
+    const active = await repository.listActiveProperties({
+      areaId: null,
+      city: null,
+      propertyType: null,
+    });
+    const areas = filters.areaId ? await repository.listAreas() : [];
+    return { listings: active, properties: applyActiveFilters(active, filters, areas) };
   });
-  const filtered = Boolean(filters.areaId || filters.propertyType);
-  const sortedAreas = [...areas].sort(compareAreas);
+  const filtered = Boolean(filters.areaId || filters.city || filters.propertyType);
 
   return (
     <>
-      <FilterBar areas={sortedAreas} filters={filters} view={view} />
+      <FilterBar listings={listings} filters={filters} view={view} />
       <p className="mb-4 text-sm text-muted-foreground">{activeCountLabel(properties.length)}</p>
       {properties.length === 0 ? (
         <EmptyFeed filtered={filtered} />
@@ -69,62 +70,84 @@ async function PropertyFeed({
 }
 
 function FilterBar({
-  areas,
+  listings,
   filters,
   view,
 }: {
-  areas: Area[];
+  listings: PropertyListItem[];
   filters: PropertyFilters;
   view: FeedView;
 }) {
+  const { cities, types } = feedFacets(listings);
+  const showTypes = types.length >= 2;
+  const showCities = cities.length >= 2;
+  if (!showTypes && !showCities) return null;
+
+  const typeTotal = types.reduce((sum, facet) => sum + facet.count, 0);
+  const cityTotal = cities.reduce((sum, facet) => sum + facet.count, 0);
+
   return (
     <div className="mb-6 flex flex-col gap-4 py-4 lg:flex-row lg:items-start lg:gap-8">
-      <nav aria-label="סוג נכס" className="min-w-0 shrink-0">
-        <p className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">סוג נכס</p>
-        <div className="flex gap-2 overflow-x-auto pb-1">
-          <FilterChip
-            href={feedHref({ areaId: filters.areaId, view })}
-            current={filters.propertyType === null}
-          >
-            הכל
-          </FilterChip>
-          {propertyTypes.map((type) => (
+      {showTypes ? (
+        <nav aria-label="סוג נכס" className="min-w-0 shrink-0">
+          <p className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">סוג נכס</p>
+          <div className="flex gap-2 overflow-x-auto pb-1">
             <FilterChip
-              key={type}
-              href={feedHref({ areaId: filters.areaId, propertyType: type, view })}
-              current={filters.propertyType === type}
+              href={feedHref({ areaId: filters.areaId, city: filters.city, view })}
+              current={filters.propertyType === null}
             >
-              {propertyTypeLabel(type)}
+              {chipCount("הכל", typeTotal)}
             </FilterChip>
-          ))}
-        </div>
-      </nav>
-      <nav aria-label="אזור" className="min-w-0 lg:flex-1">
-        <p className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">אזור</p>
-        <div className="flex gap-2 overflow-x-auto pb-1">
-          <FilterChip
-            href={feedHref({ propertyType: filters.propertyType, view })}
-            current={filters.areaId === null}
-          >
-            כל האזורים
-          </FilterChip>
-          {areas.map((area) => (
+            {types.map((facet) => (
+              <FilterChip
+                key={facet.type}
+                href={feedHref({
+                  areaId: filters.areaId,
+                  city: filters.city,
+                  propertyType: facet.type,
+                  view,
+                })}
+                current={filters.propertyType === facet.type}
+              >
+                {chipCount(propertyTypeLabel(facet.type), facet.count)}
+              </FilterChip>
+            ))}
+          </div>
+        </nav>
+      ) : null}
+      {showCities ? (
+        <nav aria-label="אזור" className="min-w-0 lg:flex-1">
+          <p className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">אזור</p>
+          <div className="flex gap-2 overflow-x-auto pb-1">
             <FilterChip
-              key={area.id}
-              href={feedHref({
-                areaId: area.id,
-                propertyType: filters.propertyType,
-                view,
-              })}
-              current={filters.areaId === area.id}
+              href={feedHref({ areaId: filters.areaId, propertyType: filters.propertyType, view })}
+              current={filters.city === null}
             >
-              {areaOptionLabel(area)}
+              {chipCount("הכל", cityTotal)}
             </FilterChip>
-          ))}
-        </div>
-      </nav>
+            {cities.map((facet) => (
+              <FilterChip
+                key={facet.city}
+                href={feedHref({
+                  areaId: filters.areaId,
+                  city: facet.city,
+                  propertyType: filters.propertyType,
+                  view,
+                })}
+                current={filters.city === facet.city}
+              >
+                {chipCount(facet.city, facet.count)}
+              </FilterChip>
+            ))}
+          </div>
+        </nav>
+      ) : null}
     </div>
   );
+}
+
+function chipCount(label: string, count: number): string {
+  return `${label} (${count})`;
 }
 
 function FilterChip({
