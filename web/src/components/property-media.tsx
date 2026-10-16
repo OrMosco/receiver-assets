@@ -22,7 +22,7 @@ export function PropertyMedia({
   const showImage = Boolean(imageUrl) && !failed;
 
   return (
-    <div className="absolute inset-0 bg-brand-tint">
+    <div className="absolute inset-0 bg-tint">
       {showImage ? (
         // eslint-disable-next-line @next/next/no-img-element -- listing photos are remote and optional; next/image would require a host allowlist before migration 007.
         <img
@@ -38,8 +38,8 @@ export function PropertyMedia({
       )}
       {showImage && illustrative ? (
         <p
-          className={`absolute inset-x-0 bottom-0 z-10 bg-brand-strong/95 text-center font-medium text-white ${
-            variant === "list" ? "px-1 py-1 text-[10px] leading-tight" : "px-3 py-1.5 text-xs"
+          className={`absolute inset-x-0 bottom-0 z-10 bg-title/95 text-center font-medium text-primary-foreground ${
+            variant === "list" ? "px-1 py-1 text-micro leading-tight" : "px-3 py-1.5 text-xs"
           }`}
         >
           {illustrativeLabel}
@@ -51,8 +51,8 @@ export function PropertyMedia({
 
 function TypePlaceholder({ type }: { type: PropertyType }) {
   return (
-    <div className="flex h-full w-full items-center justify-center text-brand" aria-hidden>
-      <svg viewBox="0 0 160 120" className="h-[68%] w-auto max-w-[78%]" fill="none">
+    <div className="flex h-full w-full items-center justify-center text-primary" aria-hidden>
+      <svg viewBox="0 0 160 120" className="h-art w-auto max-w-art" fill="none">
         {type === "house" ? <HouseArt /> : null}
         {type === "plot" ? <PlotArt /> : null}
         {type === "commercial" ? <CommercialArt /> : null}

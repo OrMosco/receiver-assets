@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
+import { buttonClass } from "@/components/button";
 import { BuildingIcon } from "@/components/icons";
 import { PageHeader } from "@/components/page-header";
 import { PropertyCard } from "@/components/property-card";
@@ -13,7 +14,7 @@ export default function HomePage(props: PageProps<"/">) {
   return (
     <>
       <PageHeader title="מכרזים פעילים" icon={<BuildingIcon />} />
-      <div className="mx-auto w-full max-w-[1400px] px-4 pt-2 sm:px-6">
+      <div className="mx-auto w-full max-w-350 px-4 pt-2 sm:px-6">
         <Suspense fallback={<FeedFallback />}>
           <PropertyFeed searchParams={props.searchParams} />
         </Suspense>
@@ -45,7 +46,7 @@ async function PropertyFeed({
   return (
     <>
       <FilterBar listings={listings} filters={filters} view={view} />
-      <p className="mb-4 text-sm text-muted-foreground">{activeCountLabel(properties.length)}</p>
+      <p className="mb-4 text-sm text-muted">{activeCountLabel(properties.length)}</p>
       {properties.length === 0 ? (
         <EmptyFeed filtered={filtered} />
       ) : view === "list" ? (
@@ -90,7 +91,7 @@ function FilterBar({
     <div className="mb-6 flex flex-col gap-4 py-4 lg:flex-row lg:items-start lg:gap-8">
       {showTypes ? (
         <nav aria-label="סוג נכס" className="min-w-0 shrink-0">
-          <p className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">סוג נכס</p>
+          <p className="mb-2 text-xs font-medium tracking-wide text-muted uppercase">סוג נכס</p>
           <div className="flex flex-wrap gap-2">
             <FilterChip
               href={feedHref({ areaId: filters.areaId, city: filters.city, view })}
@@ -117,7 +118,7 @@ function FilterBar({
       ) : null}
       {showCities ? (
         <nav aria-label="אזור" className="min-w-0 lg:flex-1">
-          <p className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">אזור</p>
+          <p className="mb-2 text-xs font-medium tracking-wide text-muted uppercase">אזור</p>
           <div className="flex flex-wrap gap-2">
             <FilterChip
               href={feedHref({ areaId: filters.areaId, propertyType: filters.propertyType, view })}
@@ -163,10 +164,10 @@ function FilterChip({
     <Link
       href={href}
       aria-current={current ? "true" : undefined}
-      className={`inline-flex h-9 shrink-0 items-center rounded-md border px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+      className={`inline-flex h-9 shrink-0 items-center rounded-lg border px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
         current
-          ? "border-brand bg-brand text-white shadow hover:bg-brand-hover"
-          : "border-border bg-background text-foreground hover:border-brand/40 hover:bg-brand-tint hover:text-brand-strong"
+          ? "border-primary bg-primary text-primary-foreground shadow hover:bg-primary-hover"
+          : "border-border bg-surface text-foreground hover:border-primary/40 hover:bg-tint hover:text-title"
       }`}
     >
       {children}
@@ -177,15 +178,15 @@ function FilterChip({
 function EmptyFeed({ filtered }: { filtered: boolean }) {
   return (
     <div className="rounded-2xl border border-dashed border-border bg-card px-4 py-10 text-center">
-      <p className="text-lg font-semibold text-brand-strong">אין מכרזים פעילים</p>
-      <p className="mt-2 text-sm leading-6 text-muted-foreground">
+      <p className="text-lg font-semibold text-title">אין מכרזים פעילים</p>
+      <p className="mt-2 text-sm leading-6 text-muted">
         {filtered
           ? "אין נכסים פעילים התואמים את הסינון."
           : "אין כרגע מכרזים פעילים. אפשר להירשם להתראות ולקבל עדכון כשמכרז חדש יפורסם."}
       </p>
       <Link
         href={filtered ? "/" : "/alerts"}
-        className="mt-4 inline-flex h-9 items-center justify-center rounded-md border border-input bg-transparent px-4 text-sm font-medium hover:bg-accent"
+        className={`mt-4 ${buttonClass("secondary")}`}
       >
         {filtered ? "ניקוי סינון" : "הרשמה להתראות"}
       </Link>
@@ -197,10 +198,10 @@ function FeedFallback() {
   return (
     <div className="py-4" aria-busy="true">
       <p className="sr-only">טוענים את המכרזים</p>
-      <div className="mb-6 h-16 animate-pulse rounded-md bg-muted" />
+      <div className="mb-6 h-16 animate-pulse rounded-lg bg-secondary" />
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-        <div className="mx-auto h-[420px] w-full max-w-[372px] animate-pulse rounded-2xl bg-muted" />
-        <div className="mx-auto hidden h-[420px] w-full max-w-[372px] animate-pulse rounded-2xl bg-muted md:block" />
+        <div className="mx-auto h-105 w-full max-w-93 animate-pulse rounded-2xl bg-secondary" />
+        <div className="mx-auto hidden h-105 w-full max-w-93 animate-pulse rounded-2xl bg-secondary md:block" />
       </div>
     </div>
   );

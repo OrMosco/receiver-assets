@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@/components/button";
 import { BuildingIcon } from "@/components/icons";
 import { PageHeader } from "@/components/page-header";
 
@@ -8,14 +9,10 @@ export default function ErrorPage({ reset }: { error: Error; reset: () => void }
     <>
       <PageHeader title="לא הצלחנו לטעון את הנתונים" icon={<BuildingIcon />} />
       <div className="mx-auto w-full max-w-2xl px-4 py-8 sm:px-6">
-        <p className="text-sm leading-6 text-muted-foreground">משהו השתבש בטעינת הנתונים. נסו שוב בעוד רגע.</p>
-        <button
-          type="button"
-          onClick={reset}
-          className="mt-5 inline-flex h-9 items-center justify-center rounded-md bg-brand px-4 text-sm font-medium text-white shadow hover:bg-brand-hover"
-        >
+        <p className="text-sm leading-6 text-muted">משהו השתבש בטעינת הנתונים. נסו שוב בעוד רגע.</p>
+        <Button className="mt-5 px-4" onClick={reset}>
           נסו שוב
-        </button>
+        </Button>
       </div>
     </>
   );

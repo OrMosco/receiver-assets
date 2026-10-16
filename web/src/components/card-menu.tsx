@@ -75,7 +75,7 @@ export function CardMenu({ items }: { items: CardMenuItem[] }) {
           event.stopPropagation();
           toggle();
         }}
-        className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border/50 bg-card/95 text-muted-foreground shadow-sm backdrop-blur-sm hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-border/50 bg-card/95 text-muted shadow-sm backdrop-blur-sm hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <EllipsisIcon />
       </button>
@@ -86,7 +86,7 @@ export function CardMenu({ items }: { items: CardMenuItem[] }) {
           role="menu"
           dir="rtl"
           style={{ top: position.top, left: position.left }}
-          className="fixed z-[100] min-w-[11rem] rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md"
+          className="fixed z-50 min-w-44 rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-md"
         >
           {items.map((item) =>
             item.kind === "copy" ? (
@@ -95,7 +95,7 @@ export function CardMenu({ items }: { items: CardMenuItem[] }) {
                 type="button"
                 role="menuitem"
                 onClick={() => copyValue(item.value)}
-                className="flex w-full items-center rounded-sm px-2 py-1.5 text-start text-sm hover:bg-accent"
+                className="flex w-full items-center rounded-md px-2 py-1.5 text-start text-sm hover:bg-accent"
               >
                 {item.label}
               </button>
@@ -107,7 +107,7 @@ export function CardMenu({ items }: { items: CardMenuItem[] }) {
                 target={item.href.startsWith("mailto:") ? undefined : "_blank"}
                 rel={item.href.startsWith("mailto:") ? undefined : "noopener noreferrer"}
                 onClick={() => setOpen(false)}
-                className="flex items-center rounded-sm px-2 py-1.5 text-sm hover:bg-accent"
+                className="flex items-center rounded-md px-2 py-1.5 text-sm hover:bg-accent"
               >
                 {item.label}
               </a>
@@ -117,7 +117,7 @@ export function CardMenu({ items }: { items: CardMenuItem[] }) {
                 role="menuitem"
                 href={item.href}
                 onClick={() => setOpen(false)}
-                className="flex items-center rounded-sm px-2 py-1.5 text-sm hover:bg-accent"
+                className="flex items-center rounded-md px-2 py-1.5 text-sm hover:bg-accent"
               >
                 {item.label}
               </Link>
