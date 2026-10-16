@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { buttonClass } from "@/components/button";
 import { AuctionCountdownBadge } from "@/components/days-left-badge";
 import { BuildingIcon, FileIcon } from "@/components/icons";
 import { PageHeader } from "@/components/page-header";
@@ -91,15 +92,15 @@ function PropertyArticle({ property }: { property: PropertyDetail }) {
         actions={
           <Link
             href="/"
-            className="inline-flex h-9 shrink-0 items-center rounded-md border border-input bg-background px-3 text-sm font-medium hover:bg-accent"
+            className={`shrink-0 ${buttonClass("secondary", "px-3")}`}
           >
             חזרה לרשימה
           </Link>
         }
       />
-      <article className="mx-auto w-full max-w-[1200px] space-y-4 px-4 py-6 sm:px-6">
-        <div className="overflow-hidden rounded-2xl border border-border bg-brand-tint">
-          <div className="relative h-56 w-full sm:h-80 md:h-[28rem]">
+      <article className="mx-auto w-full max-w-300 space-y-4 px-4 py-6 sm:px-6">
+        <div className="overflow-hidden rounded-2xl border border-border bg-tint">
+          <div className="relative h-56 w-full sm:h-80 md:h-112">
             <PropertyMedia
               imageUrl={property.image_url}
               illustrative={property.image_is_illustrative}
@@ -110,16 +111,16 @@ function PropertyArticle({ property }: { property: PropertyDetail }) {
           </div>
         </div>
         {property.image_url && property.image_captured_at ? (
-          <p className="text-xs text-muted-foreground">צולם ב-{formatDate(property.image_captured_at)}</p>
+          <p className="text-xs text-muted">צולם ב-{formatDate(property.image_captured_at)}</p>
         ) : null}
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">
-            <p className="text-sm text-muted-foreground">{property.address}</p>
+            <p className="text-sm text-muted">{property.address}</p>
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <span className="inline-flex h-6 items-center rounded-full border border-border bg-card px-2.5 text-xs font-medium">
                 {place}
               </span>
-              <span className="inline-flex h-6 items-center rounded-md border border-border bg-muted px-2.5 text-xs font-medium text-muted-foreground">
+              <span className="inline-flex h-6 items-center rounded-lg border border-border bg-secondary px-2.5 text-xs font-medium text-muted">
                 {propertyTypeLabel(property.property_type)}
               </span>
               <AuctionCountdownBadge days={property.days_to_auction} />
@@ -129,15 +130,15 @@ function PropertyArticle({ property }: { property: PropertyDetail }) {
                 {formatShekel(property.min_price)}
               </p>
             ) : (
-              <p className="mt-4 text-sm text-muted-foreground">לא פורסם מחיר מינימום</p>
+              <p className="mt-4 text-sm text-muted">לא פורסם מחיר מינימום</p>
             )}
-            <p className="text-xs text-muted-foreground">מחיר מינימום למכרז</p>
+            <p className="text-xs text-muted">מחיר מינימום למכרז</p>
           </div>
           <div className="flex w-full shrink-0 flex-col gap-2 sm:w-auto sm:min-w-44">
             {mailto ? (
               <a
                 href={mailto}
-                className="inline-flex h-9 items-center justify-center rounded-md bg-brand px-4 text-sm font-medium text-white shadow hover:bg-brand-hover"
+                className={buttonClass("primary")}
               >
                 פנייה לעורך הדין
               </a>
@@ -147,28 +148,28 @@ function PropertyArticle({ property }: { property: PropertyDetail }) {
                 href={documentUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex h-9 items-center justify-center gap-2 rounded-md border border-input bg-transparent px-4 text-sm font-medium hover:bg-accent"
+                className={buttonClass("secondary")}
               >
                 <FileIcon />
                 מסמך המכרז
               </a>
             ) : (
-              <p className="text-sm text-muted-foreground">לא צורף מסמך מכרז</p>
+              <p className="text-sm text-muted">לא צורף מסמך מכרז</p>
             )}
           </div>
         </div>
 
         <FactList title="המכרז" rows={saleRows} />
         {priceRows.length > 0 ? <FactList title="מחירים" rows={priceRows} /> : null}
-        <p className="text-xs leading-5 text-muted-foreground">הסכומים כפי שפורסמו במכרז, ואינם שומת שמאי.</p>
+        <p className="text-xs leading-5 text-muted">הסכומים כפי שפורסמו במכרז, ואינם שומת שמאי.</p>
         {property.market_comparison ? (
           <section className="rounded-2xl border border-border bg-card p-5 shadow-sm">
-            <h2 className="text-[15px] font-semibold text-foreground">השוואה לשוק</h2>
+            <h2 className="text-lead font-semibold text-foreground">השוואה לשוק</h2>
             <blockquote className="mt-3 text-sm leading-6">{property.market_comparison}</blockquote>
           </section>
         ) : null}
         <FactList title="יצירת קשר" rows={contactRows} />
-        <p className="text-xs leading-5 text-muted-foreground">
+        <p className="text-xs leading-5 text-muted">
           נסרק ב-{formatDate(property.scanned_at)}. בתוקף עד {formatDate(property.expires_at)}.
         </p>
       </article>
@@ -181,15 +182,15 @@ type Fact = { label: string; value: string; dir?: "ltr" };
 function FactList({ title, rows }: { title: string; rows: Fact[] }) {
   return (
     <section className="rounded-2xl border border-border bg-card p-5 shadow-sm">
-      <h2 className="mb-1 text-[15px] font-semibold text-foreground">{title}</h2>
+      <h2 className="mb-1 text-lead font-semibold text-foreground">{title}</h2>
       <dl>
         {rows.map((row) => (
           <div
             key={row.label}
             className="flex items-baseline justify-between gap-4 border-b border-border py-2.5 last:border-0"
           >
-            <dt className="text-[13px] text-muted-foreground">{row.label}</dt>
-            <dd className="text-end text-[14px] font-medium break-words text-foreground" dir={row.dir}>
+            <dt className="text-meta text-muted">{row.label}</dt>
+            <dd className="text-end text-body font-medium break-words text-foreground" dir={row.dir}>
               {row.value}
             </dd>
           </div>
@@ -202,11 +203,11 @@ function FactList({ title, rows }: { title: string; rows: Fact[] }) {
 function DetailFallback() {
   return (
     <div aria-busy="true">
-      <div className="h-16 animate-pulse border-b border-border bg-muted/60" />
+      <div className="h-16 animate-pulse border-b border-border bg-secondary/60" />
       <p className="sr-only">טוענים את פרטי המכרז</p>
-      <div className="mx-auto max-w-[1200px] space-y-4 px-4 py-6">
-        <div className="h-24 animate-pulse rounded-2xl bg-muted" />
-        <div className="h-48 animate-pulse rounded-2xl bg-muted" />
+      <div className="mx-auto max-w-300 space-y-4 px-4 py-6">
+        <div className="h-24 animate-pulse rounded-2xl bg-secondary" />
+        <div className="h-48 animate-pulse rounded-2xl bg-secondary" />
       </div>
     </div>
   );

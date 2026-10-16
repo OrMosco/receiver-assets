@@ -15,7 +15,7 @@ export default function AlertsPage() {
     <>
       <PageHeader title="התראות" icon={<BellIcon />} />
       <div className="mx-auto w-full max-w-2xl px-4 py-6 sm:px-6">
-        <p className="mb-5 text-sm leading-6 text-muted-foreground">
+        <p className="mb-5 text-sm leading-6 text-muted">
           השאירו פרטים ונשמור את ההרשמה. כשמכרז מתאים יפורסם, העדכון יישלח לפי האזורים
           וטווח המחיר שבחרתם.
         </p>
@@ -36,9 +36,9 @@ function FormFallback() {
   return (
     <div aria-busy="true" className="space-y-3 rounded-2xl border border-border bg-card p-5">
       <p className="sr-only">טוענים את טופס ההרשמה</p>
-      <div className="h-9 animate-pulse rounded-md bg-muted" />
-      <div className="h-9 animate-pulse rounded-md bg-muted" />
-      <div className="h-40 animate-pulse rounded-md bg-muted" />
+      <div className="h-9 animate-pulse rounded-lg bg-secondary" />
+      <div className="h-9 animate-pulse rounded-lg bg-secondary" />
+      <div className="h-40 animate-pulse rounded-lg bg-secondary" />
     </div>
   );
 }

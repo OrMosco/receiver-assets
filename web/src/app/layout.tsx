@@ -25,9 +25,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="he" dir="rtl" className={`${heebo.variable} h-full antialiased`}>
       <body className="min-h-full bg-background font-sans text-foreground">
         <SiteHeader />
-        <div className="flex min-h-[calc(100vh-4rem)] flex-col">
+        <div className="flex min-h-page flex-col">
           <main className="flex-1">{children}</main>
-          <div className="mx-auto w-full max-w-[1400px] px-4 sm:px-6">
+          <div className="mx-auto w-full max-w-350 px-4 sm:px-6">
             <SiteFooter />
           </div>
         </div>

@@ -8,7 +8,7 @@ Hebrew, mobile-first frontend for receiver-sale listings (כונס נכסים). 
 Cards and the property page show `image_url` when migration 007 provides one. A missing or broken URL falls back to a per-type illustration. When `image_is_illustrative` is true, the photo is labeled תמונה להמחשה של האזור. The countdown badge uses `days_to_auction` (or a count from `auction_at` before that column exists). `days_left` remains the record-expiry date.
 - `/alerts` — sign-up that writes a subscriber and one preference row per selected area
 
-The UI is RTL. Prices use ₪. Dates use `Asia/Jerusalem` and Hebrew formatting.
+The UI is RTL. Prices use ₪. Dates use `Asia/Jerusalem` and Hebrew formatting. Visual rules live in `DESIGN.md` and `src/app/globals.css`.
 
 ## Run
 
