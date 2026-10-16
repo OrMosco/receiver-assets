@@ -1,0 +1,67 @@
+# נכסים בכינוס — web
+
+Hebrew, mobile-first frontend for receiver-sale listings (כונס נכסים). Three screens:
+
+- `/` — active, unarchived properties, soonest auction first. City and property-type chips are built from those listings, with a count on each chip. A group is hidden when it has fewer than two values. An `area` id still filters city-wide or by neighborhood.
+- `/properties/[id]` — listing details, a hero image, the lawyer's document, and a mailto link
+
+Cards and the property page show `image_url` when migration 007 provides one. A missing or broken URL falls back to a per-type illustration. When `image_is_illustrative` is true, the photo is labeled תמונה להמחשה של האזור. The countdown badge uses `days_to_auction` (or a count from `auction_at` before that column exists). `days_left` remains the record-expiry date.
+- `/alerts` — sign-up that writes a subscriber and one preference row per selected area
+
+The UI is RTL. Prices use ₪. Dates use `Asia/Jerusalem` and Hebrew formatting.
+
+## Run
+
+Requires Node.js 20+.
+
+```bash
+cd web
+npm install
+npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000).
+
+| Script | What it does |
+| --- | --- |
+| `npm run dev` | Dev server |
+| `npm run build` | Production build |
+| `npm run start` | Serve the production build |
+| `npm run lint` | ESLint |
+
+## Data source
+
+There is a small repository in `src/lib/data`. It has two implementations:
+
+- **Mock** (default). Typed fixtures in `src/lib/fixtures.ts`, converted from `db/seed.sql`. `normalized_address`, `dedup_key`, and `expires_at` follow the migration triggers: address normalization, the Jerusalem auction date, and `scanned_at` plus 30 days. In the fixture, `scanned_at` is fixed at 1 Oct 2026 06:00 UTC so `days_left` is reproducible. The SQL seed uses `now()` instead.
+- **Supabase**, via `@supabase/supabase-js`, when both env vars below are set.
+
+The server reads the env vars on each request (they are not inlined at build time). Restart `npm run dev` after changing them.
+
+`.env.example` already has the live project's publishable URL and anon key. Next.js does not load that file on its own:
+
+```bash
+cp .env.example .env.local
+```
+
+Both values must be non-empty. If either is missing, the app stays on the mock. A configured project that rejects a call does **not** fall back to the mock.
+
+Anon access follows migration `006_rls_public_access.sql`:
+
+- Read `areas`.
+- Read `properties` and `properties_with_days_left` only when `status` is `active` and the row is not archived. The feed still filters and sorts in the app.
+- Read `receivers_public` (`id`, `name`, `law_firm`). Email and phone on `receivers` are not granted. The contact on a listing is `properties.lawyer_email`.
+- Insert into `subscribers` and `subscriber_preferences`. Anon cannot read those tables back, so the client generates both UUIDs and does not chain `.select()` (or `.delete()`) after the insert. A duplicate email comes back as unique violation `23505`.
+- Alerts are not readable.
+
+The live project currently has one active listing, the Florentin apartment, so the feed shows that card. Signup writes a real row.
+
+### What the mock feed shows
+
+The seed has four listings. Only the Florentin apartment is `active`, so the feed shows that one card and both chip groups stay hidden (one city, one type). The Haifa house (`new`), the Jerusalem shop (`pending_approval`), and the Beer Sheva plot (`closed`) stay out of the feed. Opening their ids returns 404. `?city=תל אביב-יפו` still includes Florentin; `?city=חיפה`, `?type=house`, or any other mismatch shows the empty state. A city-wide Tel Aviv `area` id still includes Florentin.
+
+### Alert sign-up
+
+The form requires a name, email, Israeli phone number, and at least one area. Property type and the price range are optional, matching `subscriber_preferences`. Each selected area becomes its own preference row.
+
+On the mock, the rows are kept in memory for the life of the server process and written to the server log as `[receiver-properties] mock subscriber stored`. Restarting the process drops them. Seed emails such as `michal@example.com` are already stored, so a second sign-up with that address is rejected. The success panel is the confirmation; nothing is emailed.
