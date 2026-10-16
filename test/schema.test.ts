@@ -1,0 +1,930 @@
+import assert from 'node:assert/strict';
+import { after, before, beforeEach, describe, it } from 'node:test';
+import pg from 'pg';
+import { archiveExpired } from '../src/archive.ts';
+import { pgConfig } from '../src/connection.ts';
+import { resetPublicSchema } from '../src/database.ts';
+import { testDatabaseUrl } from '../src/env.ts';
+import { migrate } from '../src/migrate.ts';
+import { seed } from '../src/seed.ts';
+
+let url = '';
+let pool: pg.Pool;
+
+function pgErrorCode(error: unknown): string | undefined {
+  if (typeof error === 'object' && error !== null && 'code' in error) {
+    return String((error as { code: unknown }).code);
+  }
+  return undefined;
+}
+
+async function ensureStorageStub(connectionString: string): Promise<void> {
+  const client = new pg.Client(pgConfig(connectionString));
+  await client.connect();
+  try {
+    // Hosted Supabase already has storage. This stub lets the bucket SQL run in tests.
+    await client.query(`
+      DO $$
+      BEGIN
+        IF to_regclass('storage.buckets') IS NOT NULL THEN
+          RETURN;
+        END IF;
+        CREATE SCHEMA IF NOT EXISTS storage;
+        CREATE TABLE storage.buckets (
+          id text PRIMARY KEY,
+          name text NOT NULL,
+          public boolean NOT NULL DEFAULT false
+        );
+        CREATE TABLE storage.objects (
+          id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+          bucket_id text NOT NULL,
+          name text
+        );
+        ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
+      END $$;
+    `);
+  } finally {
+    await client.end();
+  }
+}
+
+async function withRole<T>(
+  role: 'anon' | 'service_role',
+  run: (client: pg.PoolClient) => Promise<T>,
+): Promise<T> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(`SELECT set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ role })]);
+    await client.query(`SELECT set_config('request.jwt.claim.role', $1, true)`, [role]);
+    await client.query(`SET LOCAL ROLE ${role}`);
+    const result = await run(client);
+    await client.query('ROLLBACK');
+    return result;
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+async function expectRoleDenied(role: 'anon' | 'service_role', sql: string, params: unknown[] = []): Promise<void> {
+  await withRole(role, async (client) => {
+    await expectPgCode(() => client.query(sql, params), '42501');
+  });
+}
+
+async function expectPgCode(run: () => Promise<unknown>, code: string): Promise<void> {
+  try {
+    await run();
+  } catch (error) {
+    assert.equal(pgErrorCode(error), code, error instanceof Error ? error.message : String(error));
+    return;
+  }
+  assert.fail(`expected Postgres error ${code}`);
+}
+
+async function one<T extends pg.QueryResultRow>(sql: string, params: unknown[] = []): Promise<T> {
+  const result = await pool.query<T>(sql, params);
+  assert.equal(result.rowCount, 1);
+  return result.rows[0];
+}
+
+async function insertArea(city: string, neighborhood: string | null = null): Promise<string> {
+  const row = await one<{ id: string }>(
+    'INSERT INTO areas (city, neighborhood) VALUES ($1, $2) RETURNING id',
+    [city, neighborhood],
+  );
+  return row.id;
+}
+
+async function insertSubscriber(options: {
+  name: string;
+  email: string;
+  channel?: string;
+  status?: string;
+}): Promise<string> {
+  const row = await one<{ id: string }>(
+    `INSERT INTO subscribers (name, email, preferred_channel, subscription_status)
+     VALUES ($1, $2, $3, $4)
+     RETURNING id`,
+    [options.name, options.email, options.channel ?? 'email', options.status ?? 'active'],
+  );
+  return row.id;
+}
+
+async function insertProperty(options: {
+  address?: string;
+  city?: string;
+  propertyType?: string;
+  status?: string;
+  areaId?: string | null;
+  minPrice?: number | null;
+  auctionAt?: string | null;
+  scannedAt?: string | null;
+  isArchived?: boolean;
+  archivedAt?: string | null;
+  lawyerEmail?: string;
+}): Promise<string> {
+  const row = await one<{ id: string }>(
+    `INSERT INTO properties (
+       lawyer_email, law_firm, address, city, property_type, status, area_id,
+       min_price, auction_at, scanned_at, is_archived, archived_at
+     ) VALUES (
+       $1, 'Example Law', $2, $3, $4, $5, $6,
+       $7, $8, COALESCE($9::timestamptz, now()), $10, $11
+     )
+     RETURNING id`,
+    [
+      options.lawyerEmail ?? 'lawyer@example.com',
+      options.address ?? 'Herzl 1, Tel Aviv',
+      options.city ?? 'תל אביב-יפו',
+      options.propertyType ?? 'apartment',
+      options.status ?? 'new',
+      options.areaId ?? null,
+      options.minPrice === undefined ? null : options.minPrice,
+      options.auctionAt ?? null,
+      options.scannedAt ?? null,
+      options.isArchived ?? false,
+      options.archivedAt ?? null,
+    ],
+  );
+  return row.id;
+}
+
+before(async () => {
+  url = testDatabaseUrl();
+  await resetPublicSchema(url);
+  await ensureStorageStub(url);
+  const first = await migrate(url);
+  assert.deepEqual(first.applied, [
+    '001_enums_and_helpers.sql',
+    '002_receivers_and_areas.sql',
+    '003_properties.sql',
+    '004_subscribers.sql',
+    '005_alerts_and_jobs.sql',
+    '006_rls_public_access.sql',
+    '007_property_images.sql',
+  ]);
+  const second = await migrate(url);
+  assert.deepEqual(second.applied, []);
+  assert.equal(second.skipped.length, 7);
+  pool = new pg.Pool({
+    ...pgConfig(url),
+    options: '-c search_path=public',
+  });
+});
+
+after(async () => {
+  await pool?.end();
+});
+
+describe('receiver-sale schema', { concurrency: 1 }, () => {
+  beforeEach(async () => {
+    await pool.query(`
+      TRUNCATE alerts, subscriber_preferences, properties, subscribers, receivers, areas
+      RESTART IDENTITY CASCADE
+    `);
+  });
+
+  it('rejects a migration whose file changed after it was applied', async () => {
+    const existing = await one<{ checksum: string }>(
+      `SELECT checksum FROM schema_migrations WHERE version = '001_enums_and_helpers.sql'`,
+    );
+    await pool.query(
+      `UPDATE schema_migrations SET checksum = 'tampered' WHERE version = '001_enums_and_helpers.sql'`,
+    );
+    await assert.rejects(() => migrate(url), /modified after being applied/);
+    await pool.query(
+      `UPDATE schema_migrations SET checksum = $1 WHERE version = '001_enums_and_helpers.sql'`,
+      [existing.checksum],
+    );
+  });
+
+  it('requires lawyer email, firm, address, city, and type, and omits a publication source', async () => {
+    const columns = await pool.query<{ column_name: string; is_nullable: string; is_generated: string }>(
+      `SELECT column_name, is_nullable, is_generated
+       FROM information_schema.columns
+       WHERE table_schema = 'public' AND table_name = 'properties'`,
+    );
+    const byName = new Map(columns.rows.map((column) => [column.column_name, column]));
+
+    for (const required of ['lawyer_email', 'law_firm', 'address', 'city', 'property_type', 'scanned_at']) {
+      assert.equal(byName.get(required)?.is_nullable, 'NO', required);
+    }
+    for (const absent of ['source', 'source_url', 'ad_image_url']) {
+      assert.equal(byName.has(absent), false, absent);
+    }
+    assert.equal(byName.get('image_url')?.is_nullable, 'YES');
+    assert.equal(byName.get('image_source')?.is_nullable, 'YES');
+    assert.equal(byName.get('image_captured_at')?.is_nullable, 'YES');
+    assert.equal(byName.get('image_is_illustrative')?.is_nullable, 'NO');
+    assert.equal(byName.get('expires_at')?.is_generated, 'ALWAYS');
+
+    await expectPgCode(
+      () => pool.query(
+        `INSERT INTO properties (law_firm, address, city, property_type)
+         VALUES ('Firm', 'Herzl 1', 'חיפה', 'apartment')`,
+      ),
+      '23502',
+    );
+  });
+
+  it('sets expires_at to scanned_at plus 30 days and exposes days_left on a view', async () => {
+    const freshId = await insertProperty({ address: 'Fresh 1' });
+    const expiredId = await insertProperty({ address: 'Old 1' });
+    await pool.query(
+      `UPDATE properties SET scanned_at = now() - interval '40 days' WHERE id = $1`,
+      [expiredId],
+    );
+
+    const fresh = await one<{ scanned_at: Date; expires_at: Date; days_left: number; matches: boolean; exact: boolean }>(
+      `SELECT scanned_at, expires_at, days_left,
+              days_left = FLOOR(EXTRACT(EPOCH FROM (expires_at - now())) / 86400)::integer AS matches,
+              expires_at = ((scanned_at AT TIME ZONE 'UTC') + interval '30 days') AT TIME ZONE 'UTC' AS exact
+       FROM properties_with_days_left
+       WHERE id = $1`,
+      [freshId],
+    );
+    assert.equal(fresh.exact, true);
+    assert.equal(fresh.expires_at.getTime() - fresh.scanned_at.getTime(), 30 * 24 * 60 * 60 * 1000);
+    assert.equal(fresh.matches, true);
+    assert.ok(fresh.days_left >= 29 && fresh.days_left <= 30);
+
+    const expired = await one<{ days_left: number; matches: boolean }>(
+      `SELECT days_left,
+              days_left = FLOOR(EXTRACT(EPOCH FROM (expires_at - now())) / 86400)::integer AS matches
+       FROM properties_with_days_left
+       WHERE id = $1`,
+      [expiredId],
+    );
+    assert.equal(expired.matches, true);
+    assert.ok(expired.days_left <= -10);
+  });
+
+  it('archives expired or closed properties and leaves the others', async () => {
+    const expired = await insertProperty({ address: 'Expired street 1', status: 'active' });
+    const closed = await insertProperty({ address: 'Closed street 2', status: 'closed' });
+    const active = await insertProperty({ address: 'Active street 3', status: 'active' });
+    const notRelevant = await insertProperty({ address: 'Skip street 4', status: 'not_relevant' });
+    const expiredIrrelevant = await insertProperty({ address: 'Old skip 5', status: 'not_relevant' });
+    const already = await insertProperty({
+      address: 'Already archived 6',
+      status: 'active',
+      isArchived: true,
+      archivedAt: '2020-01-01T00:00:00Z',
+    });
+
+    await pool.query(
+      `UPDATE properties SET scanned_at = now() - interval '31 days'
+       WHERE id = ANY($1::uuid[])`,
+      [[expired, expiredIrrelevant, already]],
+    );
+
+    const archived = await archiveExpired(url);
+    assert.equal(archived, 3);
+
+    const rows = await pool.query<{ id: string; is_archived: boolean; archived_at: Date | null }>(
+      `SELECT id, is_archived, archived_at FROM properties`,
+    );
+    const byId = new Map(rows.rows.map((row) => [row.id, row]));
+
+    for (const id of [expired, closed, expiredIrrelevant]) {
+      assert.equal(byId.get(id)?.is_archived, true, id);
+      assert.ok(byId.get(id)?.archived_at);
+    }
+    assert.equal(byId.get(active)?.is_archived, false);
+    assert.equal(byId.get(notRelevant)?.is_archived, false);
+    assert.equal(byId.get(already)?.archived_at?.toISOString(), '2020-01-01T00:00:00.000Z');
+  });
+
+  it('refuses DELETE and keeps the property', async () => {
+    const id = await insertProperty({ address: 'Do not delete 9' });
+    await expectPgCode(() => pool.query('DELETE FROM properties WHERE id = $1', [id]), '23001');
+    await expectPgCode(() => pool.query('DELETE FROM properties'), '23001');
+    const remaining = await one<{ id: string }>('SELECT id FROM properties WHERE id = $1', [id]);
+    assert.equal(remaining.id, id);
+  });
+
+  it('dedupes on normalized address plus the auction date in Asia/Jerusalem', async () => {
+    await insertProperty({
+      address: 'Herzl 10, Tel Aviv',
+      auctionAt: '2026-06-01T22:30:00Z',
+    });
+
+    await expectPgCode(
+      () => insertProperty({
+        address: '  HERZL   10,   tel aviv ',
+        auctionAt: '2026-06-02T01:00:00+03',
+        propertyType: 'house',
+      }),
+      '23505',
+    );
+
+    const otherNight = await insertProperty({
+      address: 'Herzl 10, Tel Aviv',
+      auctionAt: '2026-06-01T20:00:00Z',
+    });
+    const otherPlace = await insertProperty({
+      address: 'Herzl 11, Tel Aviv',
+      auctionAt: '2026-06-01T22:30:00Z',
+    });
+    assert.ok(otherNight);
+    assert.ok(otherPlace);
+
+    const keys = await pool.query<{ dedup_key: string }>(
+      `SELECT dedup_key FROM properties ORDER BY dedup_key`,
+    );
+    assert.deepEqual(
+      keys.rows.map((row) => row.dedup_key),
+      ['herzl 10 tel aviv|2026-06-01', 'herzl 10 tel aviv|2026-06-02', 'herzl 11 tel aviv|2026-06-02'],
+    );
+  });
+
+  it('bumps updated_at on change and does not keep a caller-supplied value', async () => {
+    const id = await insertProperty({ address: 'Timestamp street 1' });
+    const before = await one<{ created_at: Date }>('SELECT created_at FROM properties WHERE id = $1', [id]);
+    await pool.query(
+      `UPDATE properties SET name = 'renamed', updated_at = '2000-01-01' WHERE id = $1`,
+      [id],
+    );
+    const afterUpdate = await one<{ name: string; created_at: Date; updated_at: Date }>(
+      'SELECT name, created_at, updated_at FROM properties WHERE id = $1',
+      [id],
+    );
+    assert.equal(afterUpdate.name, 'renamed');
+    assert.equal(afterUpdate.created_at.getTime(), before.created_at.getTime());
+    assert.ok(afterUpdate.updated_at.getTime() > new Date('2020-01-01').getTime());
+  });
+
+  it('creates one alert when a property becomes active for each matching subscriber', async () => {
+    const telAviv = await insertArea('תל אביב-יפו');
+    const florentin = await insertArea('תל אביב-יפו', 'פלורנטין');
+    const oldNorth = await insertArea('תל אביב-יפו', 'הצפון הישן');
+    const haifa = await insertArea('חיפה');
+
+    const cityBuyer = await insertSubscriber({
+      name: 'Michal',
+      email: 'michal@example.com',
+      channel: 'email',
+    });
+    await pool.query(
+      `INSERT INTO subscriber_preferences (subscriber_id, area_id, property_type, max_price)
+       VALUES ($1, $2, 'apartment', 2000000)`,
+      [cityBuyer, telAviv],
+    );
+
+    const neighborhoodBuyer = await insertSubscriber({
+      name: 'Avi',
+      email: 'avi@example.com',
+      channel: 'sms',
+    });
+    await pool.query(
+      `INSERT INTO subscriber_preferences (subscriber_id, area_id) VALUES ($1, $2)`,
+      [neighborhoodBuyer, florentin],
+    );
+
+    const paused = await insertSubscriber({
+      name: 'Noa',
+      email: 'noa@example.com',
+      status: 'paused',
+    });
+    await pool.query(
+      `INSERT INTO subscriber_preferences (subscriber_id, area_id) VALUES ($1, $2)`,
+      [paused, telAviv],
+    );
+
+    const tooLow = await insertSubscriber({ name: 'Low', email: 'low@example.com' });
+    await pool.query(
+      `INSERT INTO subscriber_preferences (subscriber_id, area_id, max_price) VALUES ($1, $2, 100000)`,
+      [tooLow, telAviv],
+    );
+
+    const housesOnly = await insertSubscriber({ name: 'Houses', email: 'houses@example.com' });
+    await pool.query(
+      `INSERT INTO subscriber_preferences (subscriber_id, area_id, property_type) VALUES ($1, $2, 'house')`,
+      [housesOnly, telAviv],
+    );
+
+    const addressBuyer = await insertSubscriber({
+      name: 'Yonatan',
+      email: 'yonatan@example.com',
+      channel: 'whatsapp',
+    });
+    await pool.query(
+      `INSERT INTO subscriber_preferences (subscriber_id, area_id) VALUES ($1, $2)`,
+      [addressBuyer, haifa],
+    );
+    await pool.query(
+      `INSERT INTO subscriber_preferences (subscriber_id, address) VALUES ($1, $2)`,
+      [addressBuyer, 'הרצל 15, חיפה'],
+    );
+
+    const propertyId = await insertProperty({
+      address: 'הרצל 12, פלורנטין',
+      city: 'תל אביב-יפו',
+      areaId: florentin,
+      minPrice: 1450000,
+      status: 'new',
+    });
+
+    assert.equal((await pool.query('SELECT id FROM alerts')).rowCount, 0);
+
+    await pool.query(`UPDATE properties SET status = 'pending_approval' WHERE id = $1`, [propertyId]);
+    assert.equal((await pool.query('SELECT id FROM alerts')).rowCount, 0);
+
+    await pool.query(`UPDATE properties SET status = 'active' WHERE id = $1`, [propertyId]);
+
+    const alerts = await pool.query<{ subscriber_id: string; channel: string; status: string; sent_at: Date | null }>(
+      `SELECT subscriber_id, channel, status, sent_at FROM alerts ORDER BY channel`,
+    );
+    assert.deepEqual(
+      alerts.rows.map((row) => row.subscriber_id).sort(),
+      [cityBuyer, neighborhoodBuyer].sort(),
+    );
+    const cityAlert = alerts.rows.find((row) => row.subscriber_id === cityBuyer);
+    assert.equal(cityAlert?.channel, 'email');
+    assert.equal(cityAlert?.status, 'pending');
+    assert.equal(cityAlert?.sent_at, null);
+
+    await pool.query(`UPDATE subscribers SET preferred_channel = 'sms' WHERE id = $1`, [cityBuyer]);
+    const unchanged = await one<{ channel: string }>(
+      'SELECT channel FROM alerts WHERE subscriber_id = $1',
+      [cityBuyer],
+    );
+    assert.equal(unchanged.channel, 'email');
+
+    await pool.query(`UPDATE properties SET status = 'pending_approval' WHERE id = $1`, [propertyId]);
+    await pool.query(`UPDATE properties SET status = 'active' WHERE id = $1`, [propertyId]);
+    assert.equal((await pool.query('SELECT id FROM alerts')).rowCount, 2);
+
+    const elsewhere = await insertProperty({
+      address: 'דיזנגוף 100',
+      city: 'תל אביב-יפו',
+      areaId: oldNorth,
+      minPrice: 1500000,
+      status: 'active',
+    });
+    const elsewhereAlerts = await pool.query(
+      'SELECT subscriber_id FROM alerts WHERE property_id = $1',
+      [elsewhere],
+    );
+    assert.deepEqual(elsewhereAlerts.rows.map((row) => row.subscriber_id), [cityBuyer]);
+
+    const byAddress = await insertProperty({
+      address: 'הרצל 15, חיפה',
+      city: 'חיפה',
+      areaId: haifa,
+      propertyType: 'house',
+      status: 'active',
+    });
+    const addressAlerts = await pool.query<{ subscriber_id: string; channel: string }>(
+      'SELECT subscriber_id, channel FROM alerts WHERE property_id = $1',
+      [byAddress],
+    );
+    assert.equal(addressAlerts.rowCount, 1);
+    assert.equal(addressAlerts.rows[0]?.subscriber_id, addressBuyer);
+    assert.equal(addressAlerts.rows[0]?.channel, 'whatsapp');
+
+    const unknownPrice = await insertProperty({
+      address: 'אלנבי 3',
+      city: 'תל אביב-יפו',
+      areaId: telAviv,
+      minPrice: null,
+      status: 'active',
+    });
+    const priceAlerts = await pool.query(
+      'SELECT subscriber_id FROM alerts WHERE property_id = $1',
+      [unknownPrice],
+    );
+    assert.ok(priceAlerts.rows.some((row) => row.subscriber_id === tooLow));
+    assert.ok(priceAlerts.rows.some((row) => row.subscriber_id === cityBuyer));
+  });
+
+  it('matches a preference that sets both area and address only when both hit', async () => {
+    const haifa = await insertArea('חיפה');
+    const buyer = await insertSubscriber({ name: 'Both', email: 'both@example.com' });
+    await pool.query(
+      `INSERT INTO subscriber_preferences (subscriber_id, area_id, address)
+       VALUES ($1, $2, 'הרצל 15, חיפה')`,
+      [buyer, haifa],
+    );
+
+    const wrongAddress = await insertProperty({
+      address: 'הנשיא 40, חיפה',
+      city: 'חיפה',
+      areaId: haifa,
+      status: 'active',
+    });
+    assert.equal(
+      (await pool.query('SELECT id FROM alerts WHERE property_id = $1', [wrongAddress])).rowCount,
+      0,
+    );
+
+    const both = await insertProperty({
+      address: 'הרצל 15, חיפה',
+      city: 'חיפה',
+      areaId: haifa,
+      status: 'active',
+    });
+    const alerts = await pool.query('SELECT subscriber_id FROM alerts WHERE property_id = $1', [both]);
+    assert.deepEqual(alerts.rows.map((row) => row.subscriber_id), [buyer]);
+  });
+
+  it('backfills alerts for subscribers added after the property was already active', async () => {
+    const haifa = await insertArea('חיפה');
+    const propertyId = await insertProperty({
+      address: 'הנשיא 40, חיפה',
+      city: 'חיפה',
+      areaId: haifa,
+      propertyType: 'house',
+      status: 'active',
+    });
+    assert.equal((await pool.query('SELECT id FROM alerts')).rowCount, 0);
+
+    const created = await one<{ create_alerts_for_property: number }>(
+      'SELECT create_alerts_for_property($1)',
+      [propertyId],
+    );
+    assert.equal(created.create_alerts_for_property, 0);
+
+    const buyer = await insertSubscriber({ name: 'Late', email: 'late@example.com', channel: 'sms' });
+    await pool.query(
+      `INSERT INTO subscriber_preferences (subscriber_id, area_id, property_type) VALUES ($1, $2, 'house')`,
+      [buyer, haifa],
+    );
+
+    const backfill = await one<{ create_alerts_for_property: number }>(
+      'SELECT create_alerts_for_property($1)',
+      [propertyId],
+    );
+    assert.equal(backfill.create_alerts_for_property, 1);
+    const alert = await one<{ subscriber_id: string; channel: string; status: string }>(
+      'SELECT subscriber_id, channel, status FROM alerts WHERE property_id = $1',
+      [propertyId],
+    );
+    assert.equal(alert.subscriber_id, buyer);
+    assert.equal(alert.channel, 'sms');
+    assert.equal(alert.status, 'pending');
+  });
+
+  it('loads the seed once and does not duplicate it', async () => {
+    await seed(url);
+    await seed(url);
+
+    const counts = await one<{
+      areas: string;
+      receivers: string;
+      subscribers: string;
+      preferences: string;
+      properties: string;
+      alerts: string;
+    }>(`
+      SELECT
+        (SELECT count(*) FROM areas) AS areas,
+        (SELECT count(*) FROM receivers) AS receivers,
+        (SELECT count(*) FROM subscribers) AS subscribers,
+        (SELECT count(*) FROM subscriber_preferences) AS preferences,
+        (SELECT count(*) FROM properties) AS properties,
+        (SELECT count(*) FROM alerts) AS alerts
+    `);
+    assert.equal(Number(counts.areas), 5);
+    assert.equal(Number(counts.receivers), 2);
+    assert.equal(Number(counts.subscribers), 3);
+    assert.equal(Number(counts.preferences), 4);
+    assert.equal(Number(counts.properties), 4);
+    assert.equal(Number(counts.alerts), 1);
+
+    const alert = await one<{ email: string; channel: string; status: string; lawyer_email: string; is_archived: boolean }>(`
+      SELECT s.email, a.channel, a.status, p.lawyer_email, p.is_archived
+      FROM alerts a
+      JOIN subscribers s ON s.id = a.subscriber_id
+      JOIN properties p ON p.id = a.property_id
+    `);
+    assert.equal(alert.email, 'michal@example.com');
+    assert.equal(alert.channel, 'email');
+    assert.equal(alert.status, 'pending');
+    assert.equal(alert.lawyer_email, 'dana@levi-law.example');
+    assert.equal(alert.is_archived, false);
+
+    const closed = await one<{ is_archived: boolean; status: string }>(
+      `SELECT is_archived, status::text AS status
+       FROM properties
+       WHERE id = '50000000-0000-4000-8000-000000000004'`,
+    );
+    assert.equal(closed.status, 'closed');
+    assert.equal(closed.is_archived, false);
+  });
+
+  it('enables row level security and security_invoker on the public property view', async () => {
+    const tables = await pool.query<{ relname: string }>(`
+      SELECT c.relname
+      FROM pg_class c
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'public' AND c.relkind = 'r' AND NOT c.relrowsecurity
+      ORDER BY c.relname
+    `);
+    assert.deepEqual(tables.rows, []);
+
+    const view = await one<{ reloptions: string[] | null }>(`
+      SELECT c.reloptions
+      FROM pg_class c
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'public' AND c.relname = 'properties_with_days_left'
+    `);
+    assert.ok(view.reloptions?.includes('security_invoker=true'));
+  });
+
+  it('lets anon read active listings, areas, and receiver names, and insert a signup', async () => {
+    const areaId = await insertArea('חיפה');
+    await pool.query(
+      `INSERT INTO receivers (name, law_firm, email, phone)
+       VALUES ('Dana Levi', 'Levi Law', 'dana@levi-law.example', '03-1111111')`,
+    );
+    const activeId = await insertProperty({
+      address: 'Public street 1',
+      city: 'חיפה',
+      areaId,
+      status: 'active',
+    });
+    const pendingId = await insertProperty({
+      address: 'Hidden pending 2',
+      city: 'חיפה',
+      status: 'pending_approval',
+    });
+    const archivedId = await insertProperty({
+      address: 'Hidden archived 3',
+      city: 'חיפה',
+      status: 'active',
+      isArchived: true,
+      archivedAt: '2020-01-01T00:00:00Z',
+    });
+
+    await withRole('anon', async (client) => {
+      const session = await client.query<{ user: string; role: string }>(
+        `SELECT current_user AS user,
+                current_setting('request.jwt.claims', true)::jsonb ->> 'role' AS role`,
+      );
+      assert.equal(session.rows[0]?.user, 'anon');
+      assert.equal(session.rows[0]?.role, 'anon');
+
+      const visible = await client.query<{ id: string }>(
+        'SELECT id FROM properties',
+      );
+      assert.deepEqual(visible.rows.map((row) => row.id), [activeId]);
+
+      const hidden = await client.query(
+        'SELECT id FROM properties WHERE id = ANY($1::uuid[])',
+        [[pendingId, archivedId]],
+      );
+      assert.equal(hidden.rowCount, 0);
+
+      const listed = await client.query<{ id: string; days_left: number }>(
+        'SELECT id, days_left FROM properties_with_days_left',
+      );
+      assert.equal(listed.rowCount, 1);
+      assert.equal(listed.rows[0]?.id, activeId);
+      assert.equal(typeof listed.rows[0]?.days_left, 'number');
+
+      const areas = await client.query('SELECT id FROM areas');
+      assert.deepEqual(areas.rows.map((row) => row.id), [areaId]);
+
+      const directory = await client.query<{ name: string; law_firm: string }>(
+        'SELECT name, law_firm FROM receivers_public',
+      );
+      assert.deepEqual(directory.rows, [{ name: 'Dana Levi', law_firm: 'Levi Law' }]);
+
+      const named = await client.query<{ name: string }>(
+        'SELECT name FROM receivers',
+      );
+      assert.equal(named.rows[0]?.name, 'Dana Levi');
+    });
+
+    await withRole('service_role', async (client) => {
+      const listings = await client.query('SELECT id FROM properties');
+      assert.equal(listings.rowCount, 3);
+      const contact = await client.query<{ email: string; phone: string }>(
+        'SELECT email, phone FROM receivers',
+      );
+      assert.equal(contact.rows[0]?.email, 'dana@levi-law.example');
+      assert.equal(contact.rows[0]?.phone, '03-1111111');
+    });
+
+    await expectRoleDenied('anon', 'SELECT email, phone FROM receivers');
+    await expectRoleDenied('anon', 'SELECT * FROM subscribers');
+    await expectRoleDenied('anon', 'SELECT * FROM subscriber_preferences');
+    await expectRoleDenied('anon', 'UPDATE subscribers SET name = $1', ['nope']);
+    await expectRoleDenied('anon', 'DELETE FROM subscriber_preferences');
+    await expectRoleDenied(
+      'anon',
+      `INSERT INTO properties (lawyer_email, law_firm, address, city, property_type)
+       VALUES ('a@b.co', 'Firm', 'Secret 9', 'חיפה', 'apartment')`,
+    );
+
+    const subscriberId = '30000000-0000-4000-8000-000000000099';
+    const preferenceId = '40000000-0000-4000-8000-000000000099';
+    await withRole('anon', async (client) => {
+      await client.query(
+        `INSERT INTO subscribers (id, name, email) VALUES ($1, 'Michal', 'michal-rls@example.com')`,
+        [subscriberId],
+      );
+      await client.query(
+        `INSERT INTO subscriber_preferences (id, subscriber_id, area_id) VALUES ($1, $2, $3)`,
+        [preferenceId, subscriberId, areaId],
+      );
+      await client.query('RESET ROLE');
+      const saved = await client.query(
+        'SELECT email FROM subscribers WHERE id = $1',
+        [subscriberId],
+      );
+      assert.equal(saved.rows[0]?.email, 'michal-rls@example.com');
+      const preference = await client.query(
+        'SELECT area_id FROM subscriber_preferences WHERE id = $1',
+        [preferenceId],
+      );
+      assert.equal(preference.rows[0]?.area_id, areaId);
+    });
+  });
+
+  it('hides alerts and schema_migrations from anon and leaves them open to service_role', async () => {
+    const propertyId = await insertProperty({ address: 'Alert street 1', status: 'active' });
+    await pool.query(
+      `INSERT INTO subscribers (id, name, email)
+       VALUES ('30000000-0000-4000-8000-000000000088', 'Noa', 'noa-rls@example.com')`,
+    );
+    await pool.query(
+      `INSERT INTO alerts (property_id, subscriber_id, channel)
+       VALUES ($1, '30000000-0000-4000-8000-000000000088', 'email')`,
+      [propertyId],
+    );
+    await insertProperty({ address: 'Draft street 2', status: 'new' });
+
+    await expectRoleDenied('anon', 'SELECT id FROM alerts');
+    await expectRoleDenied(
+      'anon',
+      `INSERT INTO alerts (property_id, subscriber_id, channel)
+       VALUES ($1, '30000000-0000-4000-8000-000000000088', 'sms')`,
+      [propertyId],
+    );
+    await expectRoleDenied('anon', 'SELECT version FROM schema_migrations');
+
+    await withRole('service_role', async (client) => {
+      const session = await client.query<{ user: string; role: string }>(
+        `SELECT current_user AS user,
+                current_setting('request.jwt.claims', true)::jsonb ->> 'role' AS role`,
+      );
+      assert.equal(session.rows[0]?.user, 'service_role');
+      assert.equal(session.rows[0]?.role, 'service_role');
+
+      const alerts = await client.query('SELECT id FROM alerts');
+      assert.equal(alerts.rowCount, 1);
+      const properties = await client.query('SELECT id FROM properties');
+      assert.equal(properties.rowCount, 2);
+      const versions = await client.query('SELECT version FROM schema_migrations');
+      assert.ok((versions.rowCount ?? 0) >= 7);
+    });
+  });
+
+  it('stores a real photograph and days until auction, separate from record expiry', async () => {
+    const illustrativeId = await insertProperty({
+      address: 'Photo street 1',
+      status: 'active',
+    });
+    await pool.query(
+      `UPDATE properties
+       SET image_url = 'https://example.com/property-images/photo-1.jpg',
+           image_source = 'street_view',
+           image_is_illustrative = true,
+           image_captured_at = '2024-05-12',
+           auction_at = now() + interval '10 days'
+       WHERE id = $1`,
+      [illustrativeId],
+    );
+    const plainId = await insertProperty({ address: 'No photo street 2', status: 'active' });
+    const hiddenId = await insertProperty({ address: 'Hidden photo street 3', status: 'new' });
+    await pool.query(
+      `UPDATE properties
+       SET image_url = 'https://example.com/property-images/hidden.jpg',
+           image_source = 'aerial'
+       WHERE id = $1`,
+      [hiddenId],
+    );
+
+    const labels = await pool.query<{ enumlabel: string }>(`
+      SELECT e.enumlabel
+      FROM pg_enum e
+      JOIN pg_type t ON t.oid = e.enumtypid
+      WHERE t.typname = 'image_source'
+      ORDER BY e.enumsortorder
+    `);
+    assert.deepEqual(labels.rows.map((row) => row.enumlabel), [
+      'street_view',
+      'aerial',
+      'area_photo',
+      'uploaded',
+    ]);
+
+    const comment = await one<{ description: string }>(`
+      SELECT col_description('properties'::regclass, attnum) AS description
+      FROM pg_attribute
+      WHERE attrelid = 'properties'::regclass AND attname = 'image_source'
+    `);
+    assert.match(comment.description, /AI-generated images are not allowed/i);
+
+    const plain = await one<{ image_is_illustrative: boolean; days_to_auction: number | null }>(
+      `SELECT image_is_illustrative, days_to_auction
+       FROM properties_with_days_left
+       WHERE id = $1`,
+      [plainId],
+    );
+    assert.equal(plain.image_is_illustrative, false);
+    assert.equal(plain.days_to_auction, null);
+
+    const photo = await one<{
+      image_url: string;
+      image_source: string;
+      image_is_illustrative: boolean;
+      captured: boolean;
+      days_left: number;
+      days_to_auction: number;
+      left_matches: boolean;
+      auction_matches: boolean;
+    }>(
+      `SELECT image_url, image_source::text AS image_source, image_is_illustrative,
+              image_captured_at = DATE '2024-05-12' AS captured,
+              days_left, days_to_auction,
+              days_left = FLOOR(EXTRACT(EPOCH FROM (expires_at - now())) / 86400)::integer AS left_matches,
+              days_to_auction = FLOOR(EXTRACT(EPOCH FROM (auction_at - now())) / 86400)::integer AS auction_matches
+       FROM properties_with_days_left
+       WHERE id = $1`,
+      [illustrativeId],
+    );
+    assert.equal(photo.image_url, 'https://example.com/property-images/photo-1.jpg');
+    assert.equal(photo.image_source, 'street_view');
+    assert.equal(photo.image_is_illustrative, true);
+    assert.equal(photo.captured, true);
+    assert.equal(photo.left_matches, true);
+    assert.equal(photo.auction_matches, true);
+    assert.ok(photo.days_left >= 29 && photo.days_left <= 30);
+    assert.ok(photo.days_to_auction >= 9 && photo.days_to_auction <= 10);
+    assert.notEqual(photo.days_left, photo.days_to_auction);
+
+    await expectPgCode(
+      () => pool.query(
+        `UPDATE properties SET image_source = 'ai_generated' WHERE id = $1`,
+        [plainId],
+      ),
+      '22P02',
+    );
+
+    await withRole('anon', async (client) => {
+      const visible = await client.query<{
+        image_url: string;
+        image_source: string;
+        image_is_illustrative: boolean;
+        days_to_auction: number;
+      }>(
+        `SELECT image_url, image_source::text AS image_source, image_is_illustrative, days_to_auction
+         FROM properties_with_days_left
+         WHERE id = $1`,
+        [illustrativeId],
+      );
+      assert.equal(visible.rowCount, 1);
+      assert.equal(visible.rows[0]?.image_is_illustrative, true);
+      assert.equal(visible.rows[0]?.image_source, 'street_view');
+      assert.equal(typeof visible.rows[0]?.days_to_auction, 'number');
+
+      const hidden = await client.query(
+        'SELECT image_url FROM properties WHERE id = $1',
+        [hiddenId],
+      );
+      assert.equal(hidden.rowCount, 0);
+    });
+
+    const bucket = await one<{ id: string; public: boolean }>(
+      `SELECT id, public FROM storage.buckets WHERE id = 'property-images'`,
+    );
+    assert.equal(bucket.public, true);
+
+    const policies = await pool.query<{ policyname: string; cmd: string; roles: string[] | string }>(`
+      SELECT policyname, cmd, roles
+      FROM pg_policies
+      WHERE schemaname = 'storage'
+        AND tablename = 'objects'
+        AND policyname LIKE 'property_images_%'
+      ORDER BY policyname
+    `);
+    const byName = new Map(policies.rows.map((row) => [row.policyname, row]));
+    const read = byName.get('property_images_public_read');
+    const write = byName.get('property_images_service_write');
+    assert.equal(read?.cmd, 'SELECT');
+    assert.match(String(read?.roles), /anon/);
+    assert.equal(write?.cmd, 'ALL');
+    assert.match(String(write?.roles), /service_role/);
+    assert.equal(
+      policies.rows.some((row) => row.cmd !== 'SELECT' && String(row.roles).includes('anon')),
+      false,
+    );
+  });
+});

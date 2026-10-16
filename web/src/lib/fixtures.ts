@@ -1,0 +1,286 @@
+/**
+ * Typed copy of `db/seed.sql`.
+ *
+ * The SQL defaults `scanned_at`, `created_at`, and `signed_up_at` to `now()` and
+ * a trigger fills `normalized_address`, `dedup_key`, `expires_at`, and `archived_at`.
+ * Here `scanned_at` is fixed at 1 Oct 2026 06:00 UTC so `expires_at` (plus 30 days)
+ * and `days_left` stay reproducible. Auction timestamps match the seed.
+ *
+ * Only the Florentin apartment is `active`. The feed hides the rest.
+ */
+
+import { expiresAtFromScanned } from "@/lib/days";
+import { dedupKey, normalizeAddress } from "@/lib/normalize";
+import type {
+  Area,
+  Property,
+  PropertyStatus,
+  PropertyType,
+  Receiver,
+  Subscriber,
+  SubscriberPreference,
+} from "@/lib/types";
+
+export const SEED_TIMESTAMP = "2026-10-01T06:00:00.000Z";
+const EXPIRES_AT = expiresAtFromScanned(SEED_TIMESTAMP);
+
+export const fixtureAreas = [
+  area("10000000-0000-4000-8000-000000000001", "תל אביב-יפו", null),
+  area("10000000-0000-4000-8000-000000000002", "תל אביב-יפו", "פלורנטין"),
+  area("10000000-0000-4000-8000-000000000003", "ירושלים", null),
+  area("10000000-0000-4000-8000-000000000004", "חיפה", null),
+  area("10000000-0000-4000-8000-000000000005", "באר שבע", null),
+] as const satisfies readonly Area[];
+
+export const fixtureReceivers = [
+  receiver(
+    "20000000-0000-4000-8000-000000000001",
+    'עו"ד דנה לוי',
+    "לוי, חדד ושות'",
+    "dana@levi-law.example",
+    "03-1234567",
+  ),
+  receiver(
+    "20000000-0000-4000-8000-000000000002",
+    'עו"ד אמיר חדד',
+    "חדד ושות'",
+    "amir@hadad-law.example",
+    "04-7654321",
+  ),
+] as const satisfies readonly Receiver[];
+
+export const fixtureSubscribers = [
+  subscriber(
+    "30000000-0000-4000-8000-000000000001",
+    "מיכל אברהם",
+    "michal@example.com",
+    "052-1111111",
+    "email",
+    "active",
+  ),
+  subscriber(
+    "30000000-0000-4000-8000-000000000002",
+    "יונתן מזרחי",
+    "yonatan@example.com",
+    "054-2222222",
+    "whatsapp",
+    "active",
+  ),
+  subscriber(
+    "30000000-0000-4000-8000-000000000003",
+    "נועה ברק",
+    "noa@example.com",
+    "050-3333333",
+    "sms",
+    "paused",
+  ),
+] as const satisfies readonly Subscriber[];
+
+export const fixturePreferences = [
+  preference({
+    id: "40000000-0000-4000-8000-000000000001",
+    subscriber_id: "30000000-0000-4000-8000-000000000001",
+    area_id: "10000000-0000-4000-8000-000000000001",
+    address: null,
+    property_type: "apartment",
+    min_price: null,
+    max_price: 2_000_000,
+  }),
+  preference({
+    id: "40000000-0000-4000-8000-000000000002",
+    subscriber_id: "30000000-0000-4000-8000-000000000002",
+    area_id: "10000000-0000-4000-8000-000000000004",
+    address: null,
+    property_type: null,
+    min_price: null,
+    max_price: null,
+  }),
+  preference({
+    id: "40000000-0000-4000-8000-000000000003",
+    subscriber_id: "30000000-0000-4000-8000-000000000002",
+    area_id: null,
+    address: "הרצל 15, חיפה",
+    property_type: null,
+    min_price: null,
+    max_price: null,
+  }),
+  preference({
+    id: "40000000-0000-4000-8000-000000000004",
+    subscriber_id: "30000000-0000-4000-8000-000000000003",
+    area_id: "10000000-0000-4000-8000-000000000003",
+    address: null,
+    property_type: null,
+    min_price: null,
+    max_price: null,
+  }),
+] as const satisfies readonly SubscriberPreference[];
+
+export const fixtureProperties = [
+  property({
+    id: "50000000-0000-4000-8000-000000000001",
+    lawyer_email: "dana@levi-law.example",
+    law_firm: "לוי, חדד ושות'",
+    name: "דירת 3 חדרים בפלורנטין",
+    address: "הרצל 12, פלורנטין, תל אביב-יפו",
+    city: "תל אביב-יפו",
+    property_type: "apartment",
+    area_id: "10000000-0000-4000-8000-000000000002",
+    size_sqm: 78,
+    min_price: 1_450_000,
+    auction_at: "2026-11-15T11:00:00+02:00",
+    market_comparison: "עסקאות דומות בפלורנטין נסגרו ב-1.6 עד 1.9 מיליון ש״ח",
+    avg_price_per_sqm: 20_500,
+    recommended_bid: 1_500_000,
+    receiver_id: "20000000-0000-4000-8000-000000000001",
+    document_url: "https://example.com/docs/florentin-herzl-12.pdf",
+    status: "active",
+  }),
+  property({
+    id: "50000000-0000-4000-8000-000000000002",
+    lawyer_email: "amir@hadad-law.example",
+    law_firm: "חדד ושות'",
+    name: "בית פרטי על הכרמל",
+    address: "הנשיא 40, חיפה",
+    city: "חיפה",
+    property_type: "house",
+    area_id: "10000000-0000-4000-8000-000000000004",
+    size_sqm: 160,
+    min_price: 2_300_000,
+    auction_at: "2026-11-20T10:00:00+02:00",
+    market_comparison: null,
+    avg_price_per_sqm: 18_000,
+    recommended_bid: 2_200_000,
+    receiver_id: "20000000-0000-4000-8000-000000000002",
+    document_url: "https://example.com/docs/haifa-hanasi-40.pdf",
+    status: "new",
+  }),
+  property({
+    id: "50000000-0000-4000-8000-000000000003",
+    lawyer_email: "dana@levi-law.example",
+    law_firm: "לוי, חדד ושות'",
+    name: "חנות ברחוב יפו",
+    address: "יפו 20, ירושלים",
+    city: "ירושלים",
+    property_type: "commercial",
+    area_id: "10000000-0000-4000-8000-000000000003",
+    size_sqm: 55,
+    min_price: 980_000,
+    auction_at: "2026-12-01T12:00:00+02:00",
+    market_comparison: null,
+    avg_price_per_sqm: null,
+    recommended_bid: null,
+    receiver_id: "20000000-0000-4000-8000-000000000001",
+    document_url: null,
+    status: "pending_approval",
+  }),
+  property({
+    id: "50000000-0000-4000-8000-000000000004",
+    lawyer_email: "amir@hadad-law.example",
+    law_firm: "חדד ושות'",
+    name: "מגרש בשכונה ד",
+    address: "רחוב הכלניות, באר שבע",
+    city: "באר שבע",
+    property_type: "plot",
+    area_id: "10000000-0000-4000-8000-000000000005",
+    size_sqm: 420,
+    min_price: 640_000,
+    auction_at: "2026-10-01T09:00:00+03:00",
+    market_comparison: null,
+    avg_price_per_sqm: null,
+    recommended_bid: null,
+    receiver_id: "20000000-0000-4000-8000-000000000002",
+    document_url: null,
+    status: "closed",
+  }),
+] as const satisfies readonly Property[];
+
+function area(id: string, city: string, neighborhood: string | null): Area {
+  return { id, city, neighborhood, created_at: SEED_TIMESTAMP };
+}
+
+function receiver(
+  id: string,
+  name: string,
+  lawFirm: string,
+  email: string,
+  phone: string | null,
+): Receiver {
+  return {
+    id,
+    name,
+    law_firm: lawFirm,
+    email,
+    phone,
+    created_at: SEED_TIMESTAMP,
+    updated_at: SEED_TIMESTAMP,
+  };
+}
+
+function subscriber(
+  id: string,
+  name: string,
+  email: string,
+  phone: string | null,
+  preferredChannel: Subscriber["preferred_channel"],
+  subscriptionStatus: Subscriber["subscription_status"],
+): Subscriber {
+  return {
+    id,
+    name,
+    email,
+    phone,
+    preferred_channel: preferredChannel,
+    signed_up_at: SEED_TIMESTAMP,
+    subscription_status: subscriptionStatus,
+    created_at: SEED_TIMESTAMP,
+    updated_at: SEED_TIMESTAMP,
+  };
+}
+
+function preference(row: Omit<SubscriberPreference, "created_at">): SubscriberPreference {
+  return { ...row, created_at: SEED_TIMESTAMP };
+}
+
+function property(
+  row: Omit<
+    Property,
+    | "normalized_address"
+    | "dedup_key"
+    | "scanned_at"
+    | "expires_at"
+    | "is_archived"
+    | "archived_at"
+    | "created_at"
+    | "updated_at"
+    | "image_url"
+    | "image_source"
+    | "image_is_illustrative"
+    | "image_captured_at"
+  > & {
+    address: string;
+    property_type: PropertyType;
+    status: PropertyStatus;
+    image_url?: string | null;
+    image_source?: Property["image_source"];
+    image_is_illustrative?: boolean;
+    image_captured_at?: string | null;
+  },
+): Property {
+  const normalized = normalizeAddress(row.address);
+  if (!normalized) throw new Error(`Blank address on ${row.id}`);
+  return {
+    ...row,
+    image_url: row.image_url ?? null,
+    image_source: row.image_source ?? null,
+    image_is_illustrative: row.image_is_illustrative ?? false,
+    image_captured_at: row.image_captured_at ?? null,
+    normalized_address: normalized,
+    dedup_key: dedupKey(row.address, row.auction_at),
+    scanned_at: SEED_TIMESTAMP,
+    expires_at: EXPIRES_AT,
+    is_archived: false,
+    archived_at: null,
+    created_at: SEED_TIMESTAMP,
+    updated_at: SEED_TIMESTAMP,
+  };
+}

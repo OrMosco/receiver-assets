@@ -1,2 +1,215 @@
-# receiver-ascent
-Receiver of assets (כונס נסים)
+# receiver-assets
+
+מסד נתונים לנכסים בכינוס (כונס נכסים): עורכי דין, אזורים, נכסים, מנויים, והתראות. אין כאן סורק ואין ממשק — רק סכמה ומיגרציות על Supabase Postgres.
+
+PostgreSQL schema for a site that lists properties sold by court receivers. Buyers subscribe to cities, neighborhoods, or addresses and get an alert when a matching listing becomes active. Listings are collected elsewhere; this repository is only the database, connected to Supabase.
+
+## Setup
+
+Requires Node.js 20+.
+
+1. Create a project at [supabase.com/dashboard](https://supabase.com/dashboard).
+2. Open **Project Settings → Database → Connection string** and choose **URI**.
+3. Copy `.env.example` to `.env` and paste that URI into `DATABASE_URL`.
+
+Use the **direct** connection or the **session pooler**. Both listen on port **5432**:
+
+| Connection | Host | Use for |
+| --- | --- | --- |
+| Direct | `db.<project-ref>.supabase.co` | Migrations, seed, archive, tests. Needs IPv6, or the IPv4 add-on. |
+| Session pooler | `aws-0-<region>.pooler.supabase.com` port **5432** | The same commands, over IPv4. User is `postgres.<project-ref>`. |
+| Transaction pooler | same pooler host, port **6543** | Short application queries only. `npm run migrate` and `npm test` reject this port. |
+
+Supabase requires SSL. Keep `?sslmode=require` on the URI. That encrypts the session. If the database password contains `@`, `:`, `/`, `?`, or `#`, percent-encode it before pasting.
+
+```bash
+cp .env.example .env   # then paste the Supabase URI
+npm install
+npm run setup          # migrate, then seed, against DATABASE_URL
+```
+
+| Command | What it does |
+| --- | --- |
+| `npm run setup` | Apply migrations and load sample data |
+| `npm run migrate` | Apply SQL files in `migrations/` |
+| `npm run seed` | Load the sample rows in `db/seed.sql` (safe to repeat) |
+| `npm run archive` | Archive expired or closed properties |
+| `npm test` | Reset schema `public` on `TEST_DATABASE_URL`, migrate, and run the checks |
+
+The Supabase database is already named `postgres`. These commands do not create a database.
+
+## Frontend
+
+The website uses the anon key. Create the client with these public variables (Project Settings → API):
+
+```bash
+NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=<anon key>
+```
+
+The service role key bypasses these policies. Keep it on the server. Do not put it in a `NEXT_PUBLIC_` variable.
+
+With the anon key the site can:
+
+- Read `areas`.
+- Read `properties` and `properties_with_days_left` only when `status` is `active` and the row is not archived. That includes `image_url`, `image_source`, `image_is_illustrative`, `image_captured_at`, `days_left`, and `days_to_auction`. The view runs as the caller, so the same filter applies. When `image_is_illustrative` is true, the UI must say the photo is of the area, not of the property.
+- Read a receiver's `id`, `name`, and `law_firm` from `receivers_public` (or those columns on `receivers`). Email and phone are not granted. The public contact for a listing is `properties.lawyer_email`.
+- Insert into `subscribers` and `subscriber_preferences` for the signup form.
+
+Generate both UUIDs in the browser and send them on the insert. Anon cannot read those tables back, so `.insert().select()` fails and a preference row needs the subscriber id the client already chose.
+
+Anon cannot:
+
+- Read, update, or delete subscribers, preferences, alerts, or `schema_migrations`.
+- Insert, update, or delete properties, areas, or receivers.
+- See listings that are still `new`, `pending_approval`, `closed`, `not_relevant`, or archived.
+
+`authenticated` (a logged-in Supabase user) has no policies on these tables. Browsing and signup use the anon key. Server jobs that must see every row, including uploading photographs, use the service role.
+
+### Property images
+
+On Supabase, migration `007_property_images` creates a public Storage bucket named `property-images` when `storage.buckets` is available and the migration role can write it. Anyone can read objects in that bucket. Only `service_role` can upload, replace, or delete them. There is no anon write policy.
+
+If Storage is missing, or the role cannot change it, the migration still adds the columns and leaves a notice. In that case create the bucket in the dashboard with the same name, mark it public, add a select policy for `anon`, and do not add a write policy for `anon`.
+
+Uploads are real photographs only. Do not generate images with AI, and do not add an AI value to `image_source`.
+
+Migrations are plain SQL, applied in filename order inside a transaction, and recorded in `schema_migrations` with a checksum. Do not edit a file after it has been applied. There are no down migrations.
+
+## Schema
+
+```mermaid
+erDiagram
+  receivers ||--o{ properties : "optional receiver_id"
+  areas ||--o{ properties : "optional area_id"
+  areas ||--o{ subscriber_preferences : "optional area_id"
+  subscribers ||--o{ subscriber_preferences : has
+  subscribers ||--o{ alerts : receives
+  properties ||--o{ alerts : raises
+```
+
+### Receivers
+
+Lawyers who run the sale: `name`, `law_firm`, `email` (unique), optional `phone`.
+
+### Areas
+
+A normalized city / neighborhood list. `neighborhood` NULL means the whole city. One city-wide row and one row per neighborhood, compared case-insensitively.
+
+### Properties
+
+Court-receiver listings. Required: `lawyer_email` (the contact that matters on every row), `law_firm`, `address`, `city`, `property_type` (`apartment`, `house`, `plot`, `commercial`, `other`).
+
+Optional: `name`, `normalized_address`, `area_id`, `size_sqm`, `min_price`, `auction_at`, `market_comparison`, `avg_price_per_sqm`, `recommended_bid`, `receiver_id`, `document_url` (the lawyer's document), and a photograph (`image_url`, `image_source`, `image_captured_at`, `image_is_illustrative`).
+
+There is no publication-source column (which newspaper the listing was scanned from) and no advertisement creative. Photographs are real pictures only. **AI-generated images are not allowed**, and `image_source` must not gain a generated or AI value. The allowed sources are `street_view`, `aerial`, `area_photo`, and `uploaded`.
+
+`image_is_illustrative` defaults to false. Set it true when the picture shows the surrounding area rather than the property itself. The UI must label those images as illustrative.
+
+`image_captured_at` is the calendar date the photo was taken, for example the Street View capture date.
+
+`status` is `new`, `pending_approval`, `active`, `closed`, or `not_relevant` (default `new`).
+
+`scanned_at` defaults to `now()`. `expires_at` is a generated column: `scanned_at` plus 30 days, added in UTC so a daylight-saving change does not move the deadline. Changing `scanned_at` moves the expiry.
+
+`properties_with_days_left` adds two clocks, both whole days from `now()` and negative after that instant:
+
+- `days_left` counts down to `expires_at` (when the record expires, 30 days after it was scanned).
+- `days_to_auction` counts down to `auction_at`. It is null when the listing has no auction time.
+
+Neither is stored, because both depend on the clock. The view uses `security_invoker`, so row security on `properties` applies.
+
+`created_at` / `updated_at` are set automatically. `updated_at` moves on every update.
+
+### Soft archive, no deletes
+
+`is_archived` and `archived_at` hide a listing without removing it. A `BEFORE DELETE` trigger rejects every `DELETE` with SQLSTATE `23001`. `DELETE` is also revoked from `PUBLIC`. Superusers can still `TRUNCATE` or disable the trigger; application code should not.
+
+The listing's `law_firm` and `lawyer_email` are stored on the property even when `receiver_id` is set, so the row keeps the contact details as published.
+
+### Dedup
+
+Before each insert or update, a trigger writes:
+
+- `normalized_address` — lowercased, commas and periods removed, whitespace collapsed. An omitted value is derived from `address`.
+- `dedup_key` — `normalized_address`, a pipe, and the auction calendar date in `Asia/Jerusalem`. If `auction_at` is null the date part is empty, so undated scans of the same address collapse to one row.
+
+`dedup_key` is unique. The same sale scanned twice is one row; the same address on a different Jerusalem date is a new row (a later auction).
+
+### Subscribers and preferences
+
+`subscribers`: `name`, `email` (unique), optional `phone`, `preferred_channel` (`email`, `sms`, `whatsapp`), `signed_up_at`, `subscription_status` (`active`, `paused`, `cancelled`).
+
+`subscriber_preferences`: many rows per subscriber. Each row needs an `area_id` and/or an `address`. `property_type`, `min_price`, and `max_price` are optional filters. A row with both area and address must match both.
+
+### Alerts
+
+`alerts`: `property_id`, `subscriber_id`, `channel`, `status` (`pending`, `sent`, `failed`), `sent_at`. Unique on `(property_id, subscriber_id)`.
+
+When a property is inserted as `active`, or its status changes to `active`, and it is not archived, `create_alerts_for_property` inserts one pending alert per matching **active** subscriber. `channel` is a snapshot of `preferred_channel` at that moment. Activating the same property again does not create a second alert.
+
+A preference matches when:
+
+- **Area.** The property's `area_id` equals the preference, or the preference is city-wide (`neighborhood` is null) and that city equals the property's area city (or `properties.city` when `area_id` is null). A neighborhood preference does not match other neighborhoods in the city.
+- **Address.** If set, `normalize_address(address)` equals the property's normalized address.
+- **Type.** If set, it equals `property_type`.
+- **Price.** If the property has `min_price`, it must sit inside the preference range (inclusive). A property with no price still matches, so a missing minimum bid does not hide the listing.
+
+Subscribers added later are not backfilled automatically. Run `SELECT create_alerts_for_property('<id>');` for listings that are already active.
+
+## Indexes
+
+- `properties (auction_at)`
+- `properties (status)`
+- `properties (area_id)`
+- `properties (expires_at) WHERE NOT is_archived` — used by the archive job
+- `properties (lawyer_email)`, `properties (receiver_id)`
+- `subscriber_preferences (subscriber_id)`, `subscriber_preferences (area_id)`
+- `alerts (status)`, plus the unique `(property_id, subscriber_id)` index
+
+## Daily archive
+
+`archive_expired_properties(timestamptz default now())` sets `is_archived` and `archived_at` on rows that are not yet archived and either:
+
+- `expires_at <= p_now`, or
+- `status = 'closed'`
+
+`not_relevant` listings are archived only once they expire. Rows already archived are left as they are, including their original `archived_at`. The function returns how many rows it archived.
+
+Schedule it once a day. Supabase includes **pg_cron**.
+
+1. In the dashboard open **Database → Extensions** and enable **pg_cron**.
+2. In the SQL editor, run `db/schedule_archive_pg_cron.sql`.
+
+That registers `archive-expired-properties` at 03:15 UTC every day. The job runs inside the project database. Run the file with the direct connection or the SQL editor, not the transaction pooler. Running it again replaces the previous job of the same name.
+
+`npm run archive` calls the same function over `DATABASE_URL` if you would rather trigger it from outside Supabase.
+
+## Sample data
+
+`npm run seed` inserts five areas (Tel Aviv and Florentin, Jerusalem, Haifa, Beer Sheva), two law firms, three subscribers, and four listings:
+
+| Listing | Status | What happens |
+| --- | --- | --- |
+| Florentin apartment, auction 15 Nov 2026 | `active` | Alert for michal@example.com (Tel Aviv apartments up to 2,000,000) |
+| Haifa house | `new` | No alert until it becomes active |
+| Jerusalem shop | `pending_approval` | No alert |
+| Beer Sheva plot | `closed` | Still visible until `npm run archive` |
+
+Auction timestamps on the sample rows are fixed in 2026 so running the seed twice does not create new listings. `scanned_at` is `now()` on the first insert, so expiry is 30 days from the first seed.
+
+## Tests
+
+Create a **second** Supabase project for tests and paste its direct (or session-pooler) URI into `TEST_DATABASE_URL`. `npm test` drops and recreates schema `public` on that database, migrates it, and checks:
+
+- expiry is `scanned_at + 30 days`, and `days_left` follows `now()`
+- `days_to_auction` follows `auction_at` and stays null when there is no auction
+- photographs use the closed `image_source` list, and AI-generated images are rejected
+- the `property-images` bucket is public-read, with writes only for `service_role`, when Storage exists
+- the archive job archives expired and closed rows only
+- `DELETE` on `properties` fails and the row remains
+- dedup uses the normalized address and the Jerusalem auction date
+- becoming `active` creates one alert per matching subscriber, and a second activation does not duplicate it
+- anon, simulated with `SET ROLE` and `request.jwt.claims`, can only read active listings and can insert a signup; `service_role` can read alerts and hidden listings
+
+Tests do not connect to `DATABASE_URL` for that reset. They refuse to start when `TEST_DATABASE_URL` is missing, or when it is the same database — or the same Supabase project — as `DATABASE_URL`. A direct URL and a pooler URL for one project count as the same project. Other schemas (`auth`, `storage`, `extensions`) are left in place.
