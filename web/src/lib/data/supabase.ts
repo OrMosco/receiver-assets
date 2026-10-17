@@ -221,6 +221,8 @@ function mapProperty(row: Record<string, unknown>): PropertyWithDaysLeft {
     normalized_address: requiredString(row.normalized_address, "normalized_address"),
     area_id: nullableString(row.area_id),
     size_sqm: asNumber(row.size_sqm),
+    gush: optionalNumber(row, "gush"),
+    helka: optionalNumber(row, "helka"),
     min_price: asNumber(row.min_price),
     auction_at: nullableString(row.auction_at),
     market_comparison: nullableString(row.market_comparison),
@@ -284,6 +286,12 @@ function optionalDaysToAuction(row: Record<string, unknown>): number | null {
     return days !== null && Number.isInteger(days) ? days : null;
   }
   return daysToAuction(nullableString(row.auction_at));
+}
+
+/** Missing column and SQL null both become null. */
+function optionalNumber(row: Record<string, unknown>, key: string): number | null {
+  if (!hasOwn(row, key)) return null;
+  return asNumber(row[key]);
 }
 
 function asNumber(value: unknown): number | null {

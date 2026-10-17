@@ -6,7 +6,9 @@
  * Here `scanned_at` is fixed at 1 Oct 2026 06:00 UTC so `expires_at` (plus 30 days)
  * and `days_left` stay reproducible. Auction timestamps match the seed.
  *
- * Only the Florentin apartment is `active`. The feed hides the rest.
+ * The Florentin apartment is `active`, plus two web-only active listings used to
+ * check that grid cards stay the same height. Those two are not in `db/seed.sql`.
+ * The Haifa house, Jerusalem shop, and Beer Sheva plot stay out of the feed.
  */
 
 import { expiresAtFromScanned } from "@/lib/days";
@@ -126,6 +128,8 @@ export const fixtureProperties = [
     property_type: "apartment",
     area_id: "10000000-0000-4000-8000-000000000002",
     size_sqm: 78,
+    gush: 6904,
+    helka: 12,
     min_price: 1_450_000,
     auction_at: "2026-11-15T11:00:00+02:00",
     market_comparison: "עסקאות דומות בפלורנטין נסגרו ב-1.6 עד 1.9 מיליון ש״ח",
@@ -191,6 +195,46 @@ export const fixtureProperties = [
     receiver_id: "20000000-0000-4000-8000-000000000002",
     document_url: null,
     status: "closed",
+  }),
+  property({
+    id: "50000000-0000-4000-8000-000000000005",
+    lawyer_email: "amir@hadad-law.example",
+    law_firm: "חדד ושות'",
+    name: "מחסן",
+    address: "הנמל 3, חיפה",
+    city: "חיפה",
+    property_type: "commercial",
+    area_id: "10000000-0000-4000-8000-000000000004",
+    size_sqm: 40,
+    min_price: null,
+    auction_at: "2026-11-22T10:00:00+02:00",
+    market_comparison: null,
+    avg_price_per_sqm: null,
+    recommended_bid: null,
+    receiver_id: "20000000-0000-4000-8000-000000000002",
+    document_url: null,
+    status: "active",
+  }),
+  property({
+    id: "50000000-0000-4000-8000-000000000006",
+    lawyer_email: "dana@levi-law.example",
+    law_firm: "משרד עורכי הדין כהן, לוי, חדד, מזרחי, ברק ושות' — כונסי נכסים",
+    name: "דירת 5 חדרים עם מרפסת שמש",
+    address: "שדרות ירושלים 128, כניסה ב, קומה 4, דירה 17, ליד גן העיר, שכונת נווה דוד המורחבת",
+    city: "קריית מוצקין והסביבה המורחבת לאורך מישור החוף",
+    property_type: "apartment",
+    area_id: null,
+    size_sqm: 132,
+    gush: 7012,
+    helka: 4,
+    min_price: 2_100_000,
+    auction_at: "2026-12-02T09:30:00+02:00",
+    market_comparison: null,
+    avg_price_per_sqm: null,
+    recommended_bid: null,
+    receiver_id: "20000000-0000-4000-8000-000000000001",
+    document_url: null,
+    status: "active",
   }),
 ] as const satisfies readonly Property[];
 
@@ -264,6 +308,8 @@ function property(
     image_source?: Property["image_source"];
     image_is_illustrative?: boolean;
     image_captured_at?: string | null;
+    gush?: number | null;
+    helka?: number | null;
   },
 ): Property {
   const normalized = normalizeAddress(row.address);
@@ -274,6 +320,8 @@ function property(
     image_source: row.image_source ?? null,
     image_is_illustrative: row.image_is_illustrative ?? false,
     image_captured_at: row.image_captured_at ?? null,
+    gush: row.gush ?? null,
+    helka: row.helka ?? null,
     normalized_address: normalized,
     dedup_key: dedupKey(row.address, row.auction_at),
     scanned_at: SEED_TIMESTAMP,

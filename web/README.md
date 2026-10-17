@@ -58,7 +58,7 @@ The live project currently has one active listing, the Florentin apartment, so t
 
 ### What the mock feed shows
 
-The seed has four listings. Only the Florentin apartment is `active`, so the feed shows that one card and both chip groups stay hidden (one city, one type). The Haifa house (`new`), the Jerusalem shop (`pending_approval`), and the Beer Sheva plot (`closed`) stay out of the feed. Opening their ids returns 404. `?city=תל אביב-יפו` still includes Florentin; `?city=חיפה`, `?type=house`, or any other mismatch shows the empty state. A city-wide Tel Aviv `area` id still includes Florentin.
+The SQL seed has four listings, and only the Florentin apartment is `active` there. The web mock adds two more active listings so the feed can show cards with different optional fields at the same height: a Haifa warehouse with no price, no גוש/חלקה, and no rooms, and an apartment with a long city, address, and law firm. The Haifa house (`new`), the Jerusalem shop (`pending_approval`), and the Beer Sheva plot (`closed`) stay out of the feed. Opening their ids returns 404. `?city=תל אביב-יפו` still includes Florentin; `?type=house` or any other mismatch shows the empty state. A city-wide Tel Aviv `area` id still includes Florentin.
 
 ### Alert sign-up
 

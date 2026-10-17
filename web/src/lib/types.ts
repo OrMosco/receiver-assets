@@ -65,6 +65,12 @@ export type Property = {
   normalized_address: string;
   area_id: string | null;
   size_sqm: number | null;
+  /**
+   * Land-registry block (גוש) and parcel (חלקה). Not columns yet.
+   * Optional so listings without them, and the live mapper before a migration, stay valid.
+   */
+  gush?: number | null;
+  helka?: number | null;
   min_price: number | null;
   auction_at: string | null;
   market_comparison: string | null;

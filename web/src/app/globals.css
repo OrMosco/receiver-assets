@@ -185,6 +185,15 @@
   max-width: 78%;
 }
 
+/* Product-card media. Dark teal into the existing tint, no new color. */
+@utility bg-media-gradient {
+  background-image: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--color-title) 78%, var(--color-tint)) 0%,
+    var(--color-tint) 72%
+  );
+}
+
 @layer base {
   html {
     background: var(--color-surface);

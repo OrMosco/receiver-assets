@@ -1,7 +1,8 @@
 import Link from "next/link";
+import { buttonClass } from "@/components/button";
 import { CardMenu, type CardMenuItem } from "@/components/card-menu";
 import { AuctionCountdownBadge } from "@/components/days-left-badge";
-import { ChevronIcon, MapPinIcon, MaximizeIcon } from "@/components/icons";
+import { ChevronIcon, HeartIcon, MapPinIcon, MaximizeIcon } from "@/components/icons";
 import { PropertyMedia } from "@/components/property-media";
 import { formatRelative, formatShekel, formatShortDateTime, formatSqm, mailtoHref, safeHttpUrl } from "@/lib/format";
 import { auctionCountdownLabel, propertyTypeLabel } from "@/lib/labels";
@@ -20,39 +21,88 @@ export function PropertyCard({
 
 function PropertyGridCard({ property }: { property: PropertyListItem }) {
   const title = property.name ?? property.address;
+  const rooms = roomsFromName(property.name);
+  const parcel = parcelLine(property.gush, property.helka);
+  const auctionLine = property.auction_at
+    ? `המכרז ב-${formatShortDateTime(property.auction_at)}`
+    : "טרם נקבע מועד מכרז";
+  const priceLabel = property.min_price !== null ? `מחיר מינימום ${formatShekel(property.min_price)}` : null;
   return (
-    <article className="group relative mx-auto flex h-105 w-full max-w-93 flex-col">
-      <div className="flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
-        <div className="relative h-48 w-full shrink-0 overflow-hidden">
-          <PropertyMedia
-            imageUrl={property.image_url}
-            illustrative={property.image_is_illustrative}
-            propertyType={property.property_type}
-            alt={title}
-            variant="card"
-          />
-          {property.size_sqm ? (
-            <div className={`pointer-events-none absolute z-10 ltr:right-3 rtl:left-3 ${property.image_url && property.image_is_illustrative ? "bottom-10" : "bottom-3"}`}>
-              <AreaPill value={formatSqm(property.size_sqm)} />
-            </div>
-          ) : null}
-          <div className="pointer-events-none absolute top-3 z-10 ltr:left-3 rtl:right-3">
-            <AuctionCountdownBadge days={property.days_to_auction} />
-          </div>
+    <article className="relative flex h-full w-full flex-col overflow-hidden rounded-3xl bg-card text-card-foreground shadow-lg">
+      <div className="relative h-72 w-full shrink-0 bg-media-gradient">
+        <PropertyMedia
+          imageUrl={property.image_url}
+          illustrative={property.image_is_illustrative}
+          propertyType={property.property_type}
+          alt={title}
+          variant="showcase"
+        />
+        <div className="pointer-events-none absolute top-4 z-20 ltr:left-4 rtl:right-4">
+          <AuctionCountdownBadge days={property.days_to_auction} />
         </div>
-        <div className="flex flex-1 flex-col px-4 pb-3.5 pt-4">
-          <Identity property={property} />
-          <Location city={property.city} address={property.address} />
-          <MetaChips property={property} />
-          <Footer property={property} />
-        </div>
+        <button
+          type="button"
+          aria-label="שמירה"
+          className="absolute top-4 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-card/80 text-title shadow-sm backdrop-blur-sm ltr:right-4 rtl:left-4"
+        >
+          <HeartIcon className="h-4 w-4" />
+        </button>
       </div>
-      <CardLink property={property} title={title} />
-      <div className="absolute top-3 z-20 opacity-100 ltr:right-3 rtl:left-3 md:opacity-0 md:transition-opacity md:duration-200 md:group-hover:opacity-100 md:focus-within:opacity-100">
-        <CardMenu items={menuItems(property, title)} />
+      <div className="relative z-10 -mt-10 flex flex-1 flex-col rounded-t-3xl bg-card px-6 pt-6 pb-6">
+        <h2 className="h-9 truncate text-display tracking-tight text-foreground">{property.city}</h2>
+        <p className="mt-1 h-6 truncate text-meta leading-6 text-muted">{property.address}</p>
+        <div className="mt-4 flex h-16 flex-wrap content-start gap-2 overflow-hidden">
+          <OutlineChip label={propertyTypeLabel(property.property_type)} />
+          {property.size_sqm ? <OutlineChip label={formatSqm(property.size_sqm)} /> : null}
+          {rooms ? <OutlineChip label={rooms} /> : null}
+          {priceLabel ? <OutlineChip label={priceLabel} /> : null}
+        </div>
+        <div className="mt-3 h-18 text-body leading-6 text-muted">
+          <p className="h-6 truncate">{auctionLine}</p>
+          <p className={`h-6 truncate ${parcel ? "" : "invisible"}`} aria-hidden={parcel ? undefined : true}>
+            {parcel ?? "גוש"}
+          </p>
+          <p className="h-6 truncate">כונס הנכסים: {property.law_firm}</p>
+        </div>
+        <div className="mt-auto pt-6">
+          <Link
+            href={`/properties/${property.id}`}
+            aria-label={`לפרטים, ${property.city}, ${property.address}`}
+            className={buttonClass("primary", "w-full px-4")}
+          >
+            לפרטים
+          </Link>
+        </div>
       </div>
     </article>
   );
+}
+
+function OutlineChip({ label }: { label: string }) {
+  return (
+    <span className="inline-flex max-w-full min-w-0 items-center rounded-full border border-border px-3 py-1 text-chip text-foreground">
+      <span className="truncate">{label}</span>
+    </span>
+  );
+}
+
+/** Rooms are not a column. The chip appears only when the listing name already says "N חדרים". */
+function roomsFromName(name: string | null): string | null {
+  const match = name?.match(/(\d+)\s*חדרים/);
+  return match ? `${match[1]} חדרים` : null;
+}
+
+/** Hide the words when both are absent. The description slot stays, so the card height does not change. */
+function parcelLine(gush: number | null | undefined, helka: number | null | undefined): string | null {
+  const parts = [
+    gush != null ? `גוש ${formatParcel(gush)}` : null,
+    helka != null ? `חלקה ${formatParcel(helka)}` : null,
+  ].filter((part) => part !== null);
+  return parts.length > 0 ? parts.join(" · ") : null;
+}
+
+function formatParcel(value: number): string {
+  return Number.isInteger(value) ? String(value) : String(value);
 }
 
 function PropertyListRow({ property }: { property: PropertyListItem }) {
