@@ -167,10 +167,11 @@ before(async () => {
     '006_rls_public_access.sql',
     '007_property_images.sql',
     '008_lawyer_phone.sql',
+    '009_parcel_rooms_and_grants.sql',
   ]);
   const second = await migrate(url);
   assert.deepEqual(second.applied, []);
-  assert.equal(second.skipped.length, 8);
+  assert.equal(second.skipped.length, 9);
   pool = new pg.Pool({
     ...pgConfig(url),
     options: '-c search_path=public',
@@ -216,6 +217,9 @@ describe('receiver-sale schema', { concurrency: 1 }, () => {
     }
     assert.equal(byName.get('lawyer_email')?.is_nullable, 'YES');
     assert.equal(byName.get('lawyer_phone')?.is_nullable, 'YES');
+    for (const optional of ['gush', 'helka', 'sub_helka', 'rooms']) {
+      assert.equal(byName.get(optional)?.is_nullable, 'YES', optional);
+    }
     for (const absent of ['source', 'source_url', 'ad_image_url']) {
       assert.equal(byName.has(absent), false, absent);
     }
@@ -302,6 +306,159 @@ describe('receiver-sale schema', { concurrency: 1 }, () => {
       ),
       '23514',
     );
+  });
+
+  it('stores parcel numbers and rooms, exposes them on the view, and leaves anon with select only', async () => {
+    const columns = await pool.query<{
+      column_name: string;
+      data_type: string;
+      numeric_precision: number | null;
+      numeric_scale: number | null;
+    }>(
+      `SELECT column_name, data_type, numeric_precision, numeric_scale
+       FROM information_schema.columns
+       WHERE table_schema = 'public'
+         AND table_name = 'properties'
+         AND column_name IN ('gush', 'helka', 'sub_helka', 'rooms')`,
+    );
+    const byName = new Map(columns.rows.map((column) => [column.column_name, column]));
+    for (const name of ['gush', 'helka', 'sub_helka']) {
+      assert.equal(byName.get(name)?.data_type, 'integer', name);
+    }
+    assert.equal(byName.get('rooms')?.data_type, 'numeric');
+    assert.equal(byName.get('rooms')?.numeric_precision, 3);
+    assert.equal(byName.get('rooms')?.numeric_scale, 1);
+
+    const index = await one<{ indexdef: string }>(
+      `SELECT indexdef FROM pg_indexes WHERE schemaname = 'public' AND indexname = 'properties_gush_helka_idx'`,
+    );
+    assert.match(index.indexdef, /\(gush, helka\)/);
+    assert.match(index.indexdef, /gush IS NOT NULL/);
+    assert.match(index.indexdef, /helka IS NOT NULL/);
+
+    const id = await insertProperty({ address: 'Parcel street 1' });
+    await pool.query(
+      `UPDATE properties
+       SET gush = 6214, helka = 22, sub_helka = 5, rooms = 3.5, name = 'keep me'
+       WHERE id = $1`,
+      [id],
+    );
+    const listed = await one<{
+      gush: number;
+      helka: number;
+      sub_helka: number;
+      rooms: string;
+      lawyer_phone: string | null;
+      days_left: number;
+      days_to_auction: number | null;
+    }>(
+      `SELECT gush, helka, sub_helka, rooms::text AS rooms, lawyer_phone, days_left, days_to_auction
+       FROM properties_with_days_left
+       WHERE id = $1`,
+      [id],
+    );
+    assert.equal(listed.gush, 6214);
+    assert.equal(listed.helka, 22);
+    assert.equal(listed.sub_helka, 5);
+    assert.equal(listed.rooms, '3.5');
+    assert.equal(listed.lawyer_phone, null);
+    assert.equal(typeof listed.days_left, 'number');
+    assert.equal(listed.days_to_auction, null);
+
+    const view = await one<{ reloptions: string[] | null }>(
+      `SELECT reloptions
+       FROM pg_class
+       WHERE oid = 'properties_with_days_left'::regclass`,
+    );
+    assert.ok(view.reloptions?.includes('security_invoker=true'));
+
+    for (const [column, value] of [
+      ['gush', 0],
+      ['helka', 0],
+      ['sub_helka', -1],
+      ['rooms', 0],
+      ['rooms', 50.1],
+    ] as const) {
+      await expectPgCode(
+        () => pool.query(`UPDATE properties SET ${column} = $1 WHERE id = $2`, [value, id]),
+        '23514',
+      );
+    }
+    await pool.query(`UPDATE properties SET rooms = 50 WHERE id = $1`, [id]);
+
+    const fromName = await insertProperty({ address: 'Rooms from name 1' });
+    const alreadySet = await insertProperty({ address: 'Rooms already set 1' });
+    const outOfRange = await insertProperty({ address: 'Rooms out of range 1' });
+    await pool.query(
+      `UPDATE properties AS p
+       SET name = v.name, rooms = v.rooms
+       FROM (VALUES
+         ($1::uuid, 'דירת 3.5 חדרים', NULL::numeric),
+         ($2::uuid, '5 חדרים', 2::numeric),
+         ($3::uuid, '99 חדרים', NULL::numeric)
+       ) AS v(id, name, rooms)
+       WHERE p.id = v.id`,
+      [fromName, alreadySet, outOfRange],
+    );
+    await pool.query(`
+      UPDATE properties
+      SET rooms = captured.rooms
+      FROM (
+        SELECT
+          id,
+          substring(name FROM '(\\d+(\\.\\d)?) חדרים')::numeric AS rooms
+        FROM properties
+        WHERE rooms IS NULL
+          AND name ~ '(\\d+(\\.\\d)?) חדרים'
+      ) AS captured
+      WHERE properties.id = captured.id
+        AND captured.rooms > 0
+        AND captured.rooms <= 50
+    `);
+    const filled = await one<{ rooms: string }>(
+      `SELECT rooms::text AS rooms FROM properties WHERE id = $1`,
+      [fromName],
+    );
+    assert.equal(filled.rooms, '3.5');
+    const kept = await one<{ rooms: string }>(
+      `SELECT rooms::text AS rooms FROM properties WHERE id = $1`,
+      [alreadySet],
+    );
+    assert.equal(kept.rooms, '2.0');
+    const skipped = await one<{ rooms: string | null }>(
+      `SELECT rooms::text AS rooms FROM properties WHERE id = $1`,
+      [outOfRange],
+    );
+    assert.equal(skipped.rooms, null);
+
+    const writePrivileges = ['INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'];
+    for (const relation of ['properties_with_days_left', 'receivers_public']) {
+      const select = await one<{ ok: boolean }>(
+        `SELECT has_table_privilege('anon', $1, 'SELECT') AS ok`,
+        [`public.${relation}`],
+      );
+      assert.equal(select.ok, true, `${relation} anon SELECT`);
+      for (const privilege of writePrivileges) {
+        const allowed = await one<{ ok: boolean }>(
+          `SELECT has_table_privilege('anon', $1, $2) AS ok`,
+          [`public.${relation}`, privilege],
+        );
+        assert.equal(allowed.ok, false, `${relation} anon ${privilege}`);
+      }
+    }
+
+    const authenticatedRead = await one<{ ok: boolean }>(
+      `SELECT has_table_privilege('authenticated', 'public.properties_with_days_left', 'SELECT') AS ok`,
+    );
+    assert.equal(authenticatedRead.ok, true);
+    const authenticatedWrite = await one<{ ok: boolean }>(
+      `SELECT has_table_privilege('authenticated', 'public.properties_with_days_left', 'INSERT') AS ok`,
+    );
+    assert.equal(authenticatedWrite.ok, false);
+    const authenticatedDirectory = await one<{ ok: boolean }>(
+      `SELECT has_table_privilege('authenticated', 'public.receivers_public', 'SELECT') AS ok`,
+    );
+    assert.equal(authenticatedDirectory.ok, false);
   });
 
   it('sets expires_at to scanned_at plus 30 days and exposes days_left on a view', async () => {
@@ -870,7 +1027,7 @@ describe('receiver-sale schema', { concurrency: 1 }, () => {
       const properties = await client.query('SELECT id FROM properties');
       assert.equal(properties.rowCount, 2);
       const versions = await client.query('SELECT version FROM schema_migrations');
-      assert.ok((versions.rowCount ?? 0) >= 8);
+      assert.ok((versions.rowCount ?? 0) >= 9);
     });
   });
 

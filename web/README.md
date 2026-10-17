@@ -49,7 +49,7 @@ Both values must be non-empty. If either is missing, the app stays on the mock. 
 Anon access follows migration `006_rls_public_access.sql`:
 
 - Read `areas`.
-- Read `properties` and `properties_with_days_left` only when `status` is `active` and the row is not archived. The feed still filters and sorts in the app.
+- Read `properties` and `properties_with_days_left` only when `status` is `active` and the row is not archived. The view includes `gush`, `helka`, `sub_helka`, and `rooms`. Anon has `SELECT` only on that view and on `receivers_public`. The feed still filters and sorts in the app.
 - Read `receivers_public` (`id`, `name`, `law_firm`). Email and phone on `receivers` are not granted. The contact on a listing is `properties.lawyer_email` or `properties.lawyer_phone` (at least one). Anon can read the listing phone the same way it reads the listing email.
 - Insert into `subscribers` and `subscriber_preferences`. Anon cannot read those tables back, so the client generates both UUIDs and does not chain `.select()` (or `.delete()`) after the insert. A duplicate email comes back as unique violation `23505`.
 - Alerts are not readable.
