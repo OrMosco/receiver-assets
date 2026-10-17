@@ -2,10 +2,11 @@ import Link from "next/link";
 import { buttonClass } from "@/components/button";
 import { CardMenu, type CardMenuItem } from "@/components/card-menu";
 import { AuctionCountdownBadge } from "@/components/days-left-badge";
-import { ChevronIcon, HeartIcon, MapPinIcon, MaximizeIcon } from "@/components/icons";
+import { ChevronIcon, MapPinIcon, MaximizeIcon } from "@/components/icons";
 import { PropertyMedia } from "@/components/property-media";
 import { formatRelative, formatShekel, formatShortDateTime, formatSqm, mailtoHref, safeHttpUrl, telHref } from "@/lib/format";
 import { auctionCountdownLabel, propertyTypeLabel } from "@/lib/labels";
+import { roomsFromName } from "@/lib/rooms";
 import type { PropertyListItem } from "@/lib/data/repository";
 
 export function PropertyCard({
@@ -40,13 +41,6 @@ function PropertyGridCard({ property }: { property: PropertyListItem }) {
         <div className="pointer-events-none absolute top-4 z-20 ltr:left-4 rtl:right-4">
           <AuctionCountdownBadge days={property.days_to_auction} />
         </div>
-        <button
-          type="button"
-          aria-label="שמירה"
-          className="absolute top-4 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-card/80 text-title shadow-sm backdrop-blur-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ltr:right-4 rtl:left-4"
-        >
-          <HeartIcon className="h-4 w-4" />
-        </button>
       </div>
       <div className="relative z-10 -mt-10 flex flex-1 flex-col rounded-t-3xl bg-card px-6 pt-6 pb-6">
         <h2 className="h-9 truncate text-display tracking-tight text-foreground">{property.city}</h2>
@@ -99,11 +93,6 @@ function roomsLabel(rooms: number | null | undefined, name: string | null): stri
   return roomsFromName(name);
 }
 
-function roomsFromName(name: string | null): string | null {
-  const match = name?.match(/(\d+)\s*חדרים/);
-  return match ? `${match[1]} חדרים` : null;
-}
-
 /** Keep the description slot either way. Hide the words unless both גוש and חלקה are present. */
 function parcelLine(
   gush: number | null | undefined,
@@ -131,8 +120,8 @@ function PropertyListRow({ property }: { property: PropertyListItem }) {
         </div>
         <div className="relative flex min-w-0 flex-1 flex-col justify-center gap-2 py-2.5 pe-11 ps-3 sm:px-4 sm:py-3 md:flex-row md:items-center md:gap-6 md:pe-12">
           <div className="min-w-0 md:flex-lead">
-            <Identity property={property} compact />
-            <Location city={property.city} address={property.address} compact />
+            <Identity property={property} />
+            <Location city={property.city} address={property.address} />
           </div>
           <div className="min-w-0 md:flex-1">
             <MetaChips property={property} />
@@ -141,7 +130,7 @@ function PropertyListRow({ property }: { property: PropertyListItem }) {
             <AuctionCountdownBadge days={property.days_to_auction} />
             {property.size_sqm ? <AreaPill value={formatSqm(property.size_sqm)} /> : null}
           </div>
-          <Footer property={property} inline />
+          <Footer property={property} />
         </div>
       </div>
       <CardLink property={property} title={title} />
@@ -165,10 +154,10 @@ function CardLink({ property, title }: { property: PropertyListItem; title: stri
   );
 }
 
-function Identity({ property, compact = false }: { property: PropertyListItem; compact?: boolean }) {
+function Identity({ property }: { property: PropertyListItem }) {
   return (
     <div className="flex items-baseline gap-2">
-      <span className={`truncate tabular-nums ${compact ? "text-meta" : "text-compact"}`}>
+      <span className="truncate text-meta tabular-nums">
         <span className="text-caption font-normal text-muted">סוג: </span>
         <span className="font-medium text-foreground">{propertyTypeLabel(property.property_type)}</span>
         {property.min_price !== null ? (
@@ -182,15 +171,15 @@ function Identity({ property, compact = false }: { property: PropertyListItem; c
   );
 }
 
-function Location({ city, address, compact = false }: { city: string; address: string; compact?: boolean }) {
+function Location({ city, address }: { city: string; address: string }) {
   return (
-    <div className={`flex items-start gap-1.5 ${compact ? "mt-1" : "mt-2"}`}>
-      <MapPinIcon className={`mt-0.5 shrink-0 text-muted ${compact ? "h-3.5 w-3.5" : "size-3.75"}`} />
+    <div className="mt-1 flex items-start gap-1.5">
+      <MapPinIcon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted" />
       <div className="flex min-w-0 flex-col gap-0.5">
-        <span className={`truncate font-semibold leading-snug text-foreground ${compact ? "text-sm sm:text-lead" : "text-lead"}`}>
+        <span className="truncate text-sm font-semibold leading-snug text-foreground sm:text-lead">
           {city}
         </span>
-        <span className={`truncate text-muted ${compact ? "text-small sm:text-meta" : "text-meta"}`}>
+        <span className="truncate text-small text-muted sm:text-meta">
           {address}
         </span>
       </div>
@@ -216,16 +205,10 @@ function MetaChips({ property }: { property: PropertyListItem }) {
   );
 }
 
-function Footer({ property, inline = false }: { property: PropertyListItem; inline?: boolean }) {
+function Footer({ property }: { property: PropertyListItem }) {
   const when = formatRelative(property.scanned_at);
   return (
-    <div
-      className={
-        inline
-          ? "flex min-w-0 items-center gap-2 md:w-28 md:shrink-0 lg:w-32"
-          : "mt-auto flex items-center justify-between gap-2 border-t border-border pt-3.5"
-      }
-    >
+    <div className="flex min-w-0 items-center gap-2 md:w-28 md:shrink-0 lg:w-32">
       <div className="flex min-w-0 items-center gap-2">
         <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-secondary text-label text-muted">
           {initials(property.law_firm)}
