@@ -28,8 +28,8 @@ function PropertyGridCard({ property }: { property: PropertyListItem }) {
     : "טרם נקבע מועד מכרז";
   const priceLabel = property.min_price !== null ? `מחיר מינימום ${formatShekel(property.min_price)}` : null;
   return (
-    <article className="relative flex h-full w-full flex-col overflow-hidden rounded-3xl bg-card text-card-foreground shadow-lg">
-      <div className="relative h-72 w-full shrink-0 bg-media-gradient">
+    <article className="group relative flex h-full w-full flex-col overflow-hidden rounded-3xl bg-card text-card-foreground shadow-lg transition duration-300 ease-out hover:-translate-y-1 hover:shadow-xl has-focus-visible:-translate-y-1 has-focus-visible:shadow-xl motion-reduce:translate-none motion-reduce:transform-none motion-reduce:transition-none motion-reduce:hover:translate-none motion-reduce:has-focus-visible:translate-none">
+      <div className="relative h-72 w-full shrink-0 overflow-hidden bg-media-gradient">
         <PropertyMedia
           imageUrl={property.image_url}
           illustrative={property.image_is_illustrative}
@@ -43,7 +43,7 @@ function PropertyGridCard({ property }: { property: PropertyListItem }) {
         <button
           type="button"
           aria-label="שמירה"
-          className="absolute top-4 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-card/80 text-title shadow-sm backdrop-blur-sm ltr:right-4 rtl:left-4"
+          className="absolute top-4 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-card/80 text-title shadow-sm backdrop-blur-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ltr:right-4 rtl:left-4"
         >
           <HeartIcon className="h-4 w-4" />
         </button>
@@ -68,7 +68,10 @@ function PropertyGridCard({ property }: { property: PropertyListItem }) {
           <Link
             href={`/properties/${property.id}`}
             aria-label={`לפרטים, ${property.city}, ${property.address}`}
-            className={buttonClass("primary", "w-full px-4")}
+            className={buttonClass(
+              "primary",
+              "w-full px-4 duration-200 ease-out group-hover:bg-primary-hover group-has-focus-visible:bg-primary-hover focus-visible:bg-primary-hover motion-reduce:transition-none",
+            )}
           >
             לפרטים
           </Link>

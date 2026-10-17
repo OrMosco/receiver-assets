@@ -23,7 +23,11 @@ export function PropertyMedia({
   const showcase = variant === "showcase";
 
   return (
-    <div className={`absolute inset-0 ${showcase ? "pb-10" : "bg-tint"}`}>
+    <div
+      className={`absolute inset-0 origin-center transition duration-300 ease-out motion-reduce:scale-100 motion-reduce:transform-none motion-reduce:transition-none motion-reduce:group-hover:scale-100 motion-reduce:group-has-focus-visible:scale-100 ${
+        showcase ? "pb-10 group-hover:scale-105 group-has-focus-visible:scale-105" : "bg-tint"
+      }`}
+    >
       {showImage ? (
         showcase ? (
           <div className="flex h-full w-full items-center justify-center">
