@@ -150,7 +150,14 @@ function PropertyArticle({ property }: { property: PropertyDetail }) {
               </a>
             ) : null}
             {tel ? (
-              <a href={tel} className={buttonClass(mailto ? "secondary" : "primary")}>
+              <a
+                href={tel}
+                className={
+                  mailto
+                    ? "inline-flex h-9 items-center justify-center rounded-md border border-input bg-transparent px-4 text-sm font-medium hover:bg-accent"
+                    : "inline-flex h-9 items-center justify-center rounded-md bg-brand px-4 text-sm font-medium text-white shadow hover:bg-brand-hover"
+                }
+              >
                 חיוג לעורך הדין
               </a>
             ) : null}
