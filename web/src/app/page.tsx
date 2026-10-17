@@ -91,7 +91,7 @@ function FilterBar({
     <div className="mb-6 flex flex-col gap-4 py-4 lg:flex-row lg:items-start lg:gap-8">
       {showTypes ? (
         <nav aria-label="סוג נכס" className="min-w-0 shrink-0">
-          <p className="mb-2 text-xs font-medium tracking-wide text-muted uppercase">סוג נכס</p>
+          <p className="mb-2 text-label tracking-wide text-muted uppercase">סוג נכס</p>
           <div className="flex flex-wrap gap-2">
             <FilterChip
               href={feedHref({ areaId: filters.areaId, city: filters.city, view })}
@@ -118,7 +118,7 @@ function FilterBar({
       ) : null}
       {showCities ? (
         <nav aria-label="אזור" className="min-w-0 lg:flex-1">
-          <p className="mb-2 text-xs font-medium tracking-wide text-muted uppercase">אזור</p>
+          <p className="mb-2 text-label tracking-wide text-muted uppercase">אזור</p>
           <div className="flex flex-wrap gap-2">
             <FilterChip
               href={feedHref({ areaId: filters.areaId, propertyType: filters.propertyType, view })}
@@ -164,7 +164,7 @@ function FilterChip({
     <Link
       href={href}
       aria-current={current ? "true" : undefined}
-      className={`inline-flex h-9 shrink-0 items-center rounded-lg border px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+      className={`inline-flex h-9 shrink-0 items-center rounded-lg border px-3 text-button transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
         current
           ? "border-primary bg-primary text-primary-foreground shadow hover:bg-primary-hover"
           : "border-border bg-surface text-foreground hover:border-primary/40 hover:bg-tint hover:text-title"
@@ -178,7 +178,7 @@ function FilterChip({
 function EmptyFeed({ filtered }: { filtered: boolean }) {
   return (
     <div className="rounded-2xl border border-dashed border-border bg-card px-4 py-10 text-center">
-      <p className="text-lg font-semibold text-title">אין מכרזים פעילים</p>
+      <p className="text-h2 text-title">אין מכרזים פעילים</p>
       <p className="mt-2 text-sm leading-6 text-muted">
         {filtered
           ? "אין נכסים פעילים התואמים את הסינון."

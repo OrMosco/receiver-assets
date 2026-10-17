@@ -37,18 +37,45 @@ White text on `title` (the illustrative-photo label) is the same 9.70:1 pair as 
 
 ## Typography
 
-Font is Heebo (`font-sans`), with Arial Hebrew and Noto Sans Hebrew as fallbacks. Weights in use: 400 regular, 500 medium, 600 semibold, 700 bold.
+Three Google Fonts, each under the SIL Open Font License 1.1, loaded with `next/font/google` (`display: "swap"`) and exposed as CSS variables on `<html>`. Heebo, Assistant, and Rubik are variable fonts, so the loader takes the whole weight axis and no static weight list.
 
-| Role | Utility | Size | Weight |
+| Family | CSS variable | Weight axis | Subsets |
 | --- | --- | --- | --- |
-| small | `text-small` | 12px / 0.75rem | 400 or 500 |
-| body | `text-body` | 14px / 0.875rem | 400 or 500 |
-| heading | `text-heading` | 24px / 1.5rem | 700 |
-| display | `text-display` | 30px / 1.875rem | 700 |
+| Heebo (primary) | `--font-heebo` | 100–900 | hebrew, latin, latin-ext |
+| Assistant | `--font-assistant` | 200–800 | hebrew, latin |
+| Rubik | `--font-rubik` | 300–900 | hebrew, latin |
 
-`text-xs`, `text-sm`, `text-base`, `text-lg`, and `text-2xl` are the same Tailwind scale and may stay where they already match a role. Line height uses `leading-tight`, `leading-snug`, `leading-5`, or `leading-6`.
+`font-sans` is Heebo, Assistant, Rubik, system-ui, sans-serif. `next/font` also names a size-adjusted local fallback beside each family so glyphs do not jump while the file swaps in. The requested subsets are preloaded; other subsets stay in the font CSS and download only if the page uses those characters.
 
-Display is reserved. Nothing uses it yet.
+### Roles
+
+The scale below is a proposal. Mobile and desktop start at the pixel size already on screen, so nothing shifts until those variables change. Mobile is the default. Desktop replaces the size at the `md` breakpoint (48rem).
+
+`text-title` is the title **color**. The title type role is `text-type-title`.
+
+| Role | Utility | Mobile variable | Desktop variable | Size now | Line height | Weight |
+| --- | --- | --- | --- | --- | --- | --- |
+| display | `text-display` | `--text-display-mobile` | `--text-display-desktop` | 30px / 1.875rem | `--leading-display` 1.2 | `--font-weight-display` 700 |
+| h1 | `text-h1` | `--text-h1-mobile` | `--text-h1-desktop` | 24px / 1.5rem | `--leading-h1` 1.25 | `--font-weight-h1` 700 |
+| h2 | `text-h2` | `--text-h2-mobile` | `--text-h2-desktop` | 18px / 1.125rem | `--leading-h2` calc(1.75 / 1.125) | `--font-weight-h2` 600 |
+| h3 | `text-h3` | `--text-h3-mobile` | `--text-h3-desktop` | 15px / 0.9375rem | `--leading-h3` 1.375 | `--font-weight-h3` 600 |
+| title | `text-type-title` | `--text-type-title-mobile` | `--text-type-title-desktop` | 16px / 1rem | `--leading-type-title` 1.25 | `--font-weight-type-title` 700 |
+| body-lg | `text-body-lg` | `--text-body-lg-mobile` | `--text-body-lg-desktop` | 15px / 0.9375rem | `--leading-body-lg` 1.5 | `--font-weight-body-lg` 400 |
+| body | `text-body` | `--text-body-mobile` | `--text-body-desktop` | 14px / 0.875rem | `--leading-body` calc(1.25 / 0.875) | `--font-weight-body` 400 |
+| body-sm | `text-body-sm` | `--text-body-sm-mobile` | `--text-body-sm-desktop` | 13.5px / 0.84375rem | `--leading-body-sm` 1.5 | `--font-weight-body-sm` 500 |
+| caption | `text-caption` | `--text-caption-mobile` | `--text-caption-desktop` | 11.5px / 0.71875rem | `--leading-caption` 1.4 | `--font-weight-caption` 400 |
+| micro | `text-micro` | `--text-micro-mobile` | `--text-micro-desktop` | 10px / 0.625rem | `--leading-micro` 1.25 | `--font-weight-micro` 500 |
+| label | `text-label` | `--text-label-mobile` | `--text-label-desktop` | 12px / 0.75rem | `--leading-label` calc(1 / 0.75) | `--font-weight-label` 500 |
+| button | `text-button` | `--text-button-mobile` | `--text-button-desktop` | 14px / 0.875rem | `--leading-button` calc(1.25 / 0.875) | `--font-weight-button` 500 |
+| badge | `text-badge` | `--text-badge-mobile` | `--text-badge-desktop` | 12px / 0.75rem | `--leading-badge` calc(1 / 0.75) | `--font-weight-badge` 500 |
+| chip | `text-chip` | `--text-chip-mobile` | `--text-chip-desktop` | 12px / 0.75rem | `--leading-chip` calc(1 / 0.75) | `--font-weight-chip` 500 |
+| meta | `text-meta` | `--text-meta-mobile` | `--text-meta-desktop` | 13px / 0.8125rem | `--leading-meta` 1.5 | `--font-weight-meta` 400 |
+
+`text-display`, `text-h1`, `text-h2`, `text-h3`, `text-type-title`, `text-body-lg`, `text-label`, `text-button`, `text-badge`, and `text-chip` apply that line-height and weight. `text-body`, `text-body-sm`, `text-caption`, `text-micro`, and `text-meta` set size only, because those call sites still mix `font-medium`, `font-normal`, `leading-tight`, and `leading-6`. Their line-height and weight variables are the proposed pairing.
+
+Display and body-lg are reserved. Nothing uses them yet.
+
+Where a screen still says `leading-tight`, `leading-snug`, `leading-5`, or `leading-6`, that class is the line-height.
 
 ## Spacing and radius
 
@@ -89,7 +116,7 @@ Two radii:
 - A native `<button>` or a link styled as a button without `Button` / `buttonClass`.
 - AI-generated property images, stock photos, or a second illustration style. Missing photos use `PropertyMedia`'s type placeholder.
 - A sidebar, a new nav location, or a left-to-right page.
-- A third radius, a new font, or a type size outside the scale and the interim sizes below.
+- A third radius, a font outside Heebo, Assistant, and Rubik, or a type size that is not one of the roles above.
 
 ## Accessibility
 
@@ -98,16 +125,22 @@ Two radii:
 - Every `<img>` has an `alt`. Decorative illustrations are `aria-hidden`.
 - Respect `prefers-reduced-motion`. Transitions and pulses collapse in `globals.css`.
 
-## Interim sizes
+## Legacy size names
 
-These named sizes match the UI that shipped before this file existed. They are not a license to add more. Prefer `text-small` and `text-body` for new text.
+These utilities read a role's size variable and set nothing else, so the screens that already use them stay put. Prefer the role utility for new text.
 
-| Utility | Size | Where it still appears |
+| Legacy utility | Reads | Where it still appears |
 | --- | --- | --- |
-| `text-micro` | 10px | Illustrative label on the list thumbnail |
-| `text-caption` | 11.5px | "סוג" label on the card |
-| `text-meta` | 13px | Address, fact labels |
-| `text-compact` | 13.5px | Card type and price line |
-| `text-lead` | 15px | City name, section headings inside a card |
+| `text-display` | display | Reserved |
+| `text-heading` | h1 | Success heading on the alerts form (24px, without the h1 line-height) |
+| `text-lead` | h3 | City name, section headings inside a card (15px) |
+| `text-body` | body | Fact values |
+| `text-compact` | body-sm | Card type and price line (13.5px) |
+| `text-meta` | meta | Address, fact labels (13px) |
+| `text-small` | label | List-row address on a phone (12px) |
+| `text-caption` | caption | "סוג" label on the card (11.5px) |
+| `text-micro` | micro | Illustrative label on the list thumbnail (10px) |
+
+`text-xs`, `text-sm`, `text-base`, `text-lg`, and `text-2xl` keep Tailwind's line-heights and follow the label, body, title, h2, and h1 sizes. Filter chips use `text-button` (14px / 500), the same metrics as buttons. The chip role is the 12px meta chip.
 
 Named layout utilities that are not spacing steps: `flex-lead` (list identity column, `flex: 1.4`), `min-h-page`, and the placeholder drawing `h-art` (68%) / `max-w-art` (78%).

@@ -15,7 +15,7 @@ export function PageHeader({
         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-title/15 text-title">
           {icon}
         </div>
-        <h1 className="truncate text-heading font-bold leading-tight text-title">{title}</h1>
+        <h1 className="truncate text-h1 text-title">{title}</h1>
       </div>
       {actions}
     </div>

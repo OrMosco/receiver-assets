@@ -141,15 +141,15 @@ function Location({ city, address, compact = false }: { city: string; address: s
 function MetaChips({ property }: { property: PropertyListItem }) {
   return (
     <div className="mt-3 flex flex-wrap gap-1.5">
-      <span className="inline-flex max-w-full items-center rounded-lg border border-border bg-secondary px-2.5 py-0.5 text-xs font-medium text-muted">
+      <span className="inline-flex max-w-full items-center rounded-lg border border-border bg-secondary px-2.5 py-0.5 text-chip text-muted">
         <span className="truncate">{propertyTypeLabel(property.property_type)}</span>
       </span>
       {property.auction_at ? (
-        <span className="inline-flex max-w-full items-center rounded-lg border border-border bg-secondary px-2.5 py-0.5 text-xs font-medium text-muted">
+        <span className="inline-flex max-w-full items-center rounded-lg border border-border bg-secondary px-2.5 py-0.5 text-chip text-muted">
           <span className="truncate">{formatShortDateTime(property.auction_at)}</span>
         </span>
       ) : null}
-      <span className="inline-flex max-w-full items-center rounded-lg border border-border bg-secondary px-2.5 py-0.5 text-xs font-medium text-muted">
+      <span className="inline-flex max-w-full items-center rounded-lg border border-border bg-secondary px-2.5 py-0.5 text-chip text-muted">
         <span className="truncate">{property.law_firm}</span>
       </span>
     </div>
@@ -167,7 +167,7 @@ function Footer({ property, inline = false }: { property: PropertyListItem; inli
       }
     >
       <div className="flex min-w-0 items-center gap-2">
-        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-medium text-muted">
+        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-secondary text-label text-muted">
           {initials(property.law_firm)}
         </span>
         <span className="truncate text-xs text-muted" title={`${property.law_firm} · ${when}`}>

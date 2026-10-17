@@ -19,7 +19,7 @@ export function AuctionCountdownBadge({
   return (
     <span
       title={label}
-      className={`inline-flex h-6 max-w-full items-center gap-1.5 rounded-full border border-border/50 bg-card/95 px-2.5 text-xs font-medium text-foreground shadow-sm backdrop-blur-sm ${className}`}
+      className={`inline-flex h-6 max-w-full items-center gap-1.5 rounded-full border border-border/50 bg-card/95 px-2.5 text-badge text-foreground shadow-sm backdrop-blur-sm ${className}`}
     >
       <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotClass(days)}`} aria-hidden />
       <span className="max-w-37.5 truncate">{label}</span>

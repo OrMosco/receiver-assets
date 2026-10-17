@@ -1,7 +1,7 @@
 import type { ButtonHTMLAttributes } from "react";
 
 const base =
-  "inline-flex h-9 items-center justify-center gap-2 rounded-lg text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60";
+  "inline-flex h-9 items-center justify-center gap-2 rounded-lg text-button transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60";
 
 const variants = {
   primary: "bg-primary text-primary-foreground shadow hover:bg-primary-hover",

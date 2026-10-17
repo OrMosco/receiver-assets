@@ -11,7 +11,7 @@ export function SiteHeader() {
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-title/15 text-title">
             <BuildingIcon />
           </span>
-          <span className="truncate text-base font-bold leading-tight text-title">נכסים בכינוס</span>
+          <span className="truncate text-type-title text-title">נכסים בכינוס</span>
         </Link>
         <Suspense fallback={<SiteNavFallback />}>
           <SiteNav />

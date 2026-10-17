@@ -1,14 +1,26 @@
 import type { Metadata } from "next";
-import { Heebo } from "next/font/google";
+import { Assistant, Heebo, Rubik } from "next/font/google";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import "./globals.css";
 
+/* Variable fonts, so the whole weight axis ships and no static cut list is needed. */
 const heebo = Heebo({
-  subsets: ["hebrew", "latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-heebo",
+  subsets: ["hebrew", "latin", "latin-ext"],
   display: "swap",
+  variable: "--font-heebo",
+});
+
+const assistant = Assistant({
+  subsets: ["hebrew", "latin"],
+  display: "swap",
+  variable: "--font-assistant",
+});
+
+const rubik = Rubik({
+  subsets: ["hebrew", "latin"],
+  display: "swap",
+  variable: "--font-rubik",
 });
 
 export const metadata: Metadata = {
@@ -22,7 +34,11 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="he" dir="rtl" className={`${heebo.variable} h-full antialiased`}>
+    <html
+      lang="he"
+      dir="rtl"
+      className={`${heebo.variable} ${assistant.variable} ${rubik.variable} h-full antialiased`}
+    >
       <body className="min-h-full bg-background font-sans text-foreground">
         <SiteHeader />
         <div className="flex min-h-page flex-col">

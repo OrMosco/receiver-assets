@@ -69,7 +69,7 @@ function NavChrome({ pathname, search }: { pathname: string | null; search: stri
               key={link.href}
               href={link.href}
               aria-current={current ? "page" : undefined}
-              className={`inline-flex h-9 items-center px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+              className={`inline-flex h-9 items-center px-3 text-button transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                 current
                   ? "bg-primary text-primary-foreground hover:bg-primary-hover"
                   : "text-muted hover:bg-tint hover:text-title"

@@ -94,7 +94,7 @@ export function AlertForm({ areas }: { areas: Area[] }) {
       </Field>
 
       <fieldset>
-        <legend className="text-xs font-medium tracking-wide text-muted uppercase">אזורים</legend>
+        <legend className="text-label tracking-wide text-muted uppercase">אזורים</legend>
         <p className="mt-1 text-xs leading-5 text-muted">אפשר לבחור יותר מאזור אחד.</p>
         <div className="mt-2 rounded-lg border border-border px-3 py-1.5">
           {sortedAreas.map((area) => (
@@ -131,7 +131,7 @@ export function AlertForm({ areas }: { areas: Area[] }) {
       </Field>
 
       <fieldset>
-        <legend className="text-xs font-medium tracking-wide text-muted uppercase">טווח מחיר</legend>
+        <legend className="text-label tracking-wide text-muted uppercase">טווח מחיר</legend>
         <p className="mt-1 text-xs leading-5 text-muted">
           רשות. הסינון הוא לפי מחיר המינימום של המכרז, בשקלים.
         </p>

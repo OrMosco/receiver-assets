@@ -6,7 +6,7 @@
   Contrast on white: primary 5.62:1, primary-hover 7.71:1, title 9.70:1, muted 5.22:1.
 */
 @theme inline {
-  --font-sans: var(--font-heebo), "Heebo", "Arial Hebrew", "Noto Sans Hebrew", sans-serif;
+  --font-sans: var(--font-heebo), var(--font-assistant), var(--font-rubik), system-ui, sans-serif;
 
   --color-surface: #ffffff;
   --color-background: #ffffff;
@@ -31,22 +31,139 @@
   --color-ring: #81868f;
   --color-success: #00852c;
   --color-warning: #f59e0b;
+}
 
-  /* Official type scale. Line height stays with leading-* so existing rhythm holds. */
-  --text-small: 0.75rem;
-  --text-body: 0.875rem;
-  --text-heading: 1.5rem;
-  --text-display: 1.875rem;
+/*
+  Type roles. Sizes are a proposal: mobile and desktop both start at the
+  pixel size already on screen, so editing a variable is what changes the UI.
+  Mobile is the default. Desktop takes over at md (48rem), below.
+  Legacy names (text-heading, text-lead, …) read the role size only, so
+  existing leading-* and font-* classes keep the current rhythm.
+  text-title stays the title color; the title role utility is text-type-title.
+*/
+@theme {
+  --text-display-mobile: 1.875rem; /* 30px */
+  --text-display-desktop: 1.875rem;
+  --text-display: var(--text-display-mobile);
+  --leading-display: 1.2;
+  --font-weight-display: 700;
+  --text-display--line-height: var(--leading-display);
+  --text-display--font-weight: var(--font-weight-display);
 
-  /*
-    Interim sizes that match the shipped UI. Collapse into small/body
-    when the full system lands. See web/DESIGN.md.
-  */
-  --text-micro: 0.625rem;
-  --text-caption: 0.71875rem;
-  --text-meta: 0.8125rem;
-  --text-compact: 0.84375rem;
-  --text-lead: 0.9375rem;
+  --text-h1-mobile: 1.5rem; /* 24px, was text-heading */
+  --text-h1-desktop: 1.5rem;
+  --text-h1: var(--text-h1-mobile);
+  --leading-h1: 1.25;
+  --font-weight-h1: 700;
+  --text-h1--line-height: var(--leading-h1);
+  --text-h1--font-weight: var(--font-weight-h1);
+  --text-heading: var(--text-h1);
+
+  --text-h2-mobile: 1.125rem; /* 18px, was text-lg */
+  --text-h2-desktop: 1.125rem;
+  --text-h2: var(--text-h2-mobile);
+  --leading-h2: calc(1.75 / 1.125);
+  --font-weight-h2: 600;
+  --text-h2--line-height: var(--leading-h2);
+  --text-h2--font-weight: var(--font-weight-h2);
+
+  --text-h3-mobile: 0.9375rem; /* 15px, was text-lead */
+  --text-h3-desktop: 0.9375rem;
+  --text-h3: var(--text-h3-mobile);
+  --leading-h3: 1.375;
+  --font-weight-h3: 600;
+  --text-h3--line-height: var(--leading-h3);
+  --text-h3--font-weight: var(--font-weight-h3);
+  --text-lead: var(--text-h3);
+
+  --text-type-title-mobile: 1rem; /* 16px, wordmark */
+  --text-type-title-desktop: 1rem;
+  --text-type-title: var(--text-type-title-mobile);
+  --leading-type-title: 1.25;
+  --font-weight-type-title: 700;
+  --text-type-title--line-height: var(--leading-type-title);
+  --text-type-title--font-weight: var(--font-weight-type-title);
+
+  --text-body-lg-mobile: 0.9375rem; /* 15px */
+  --text-body-lg-desktop: 0.9375rem;
+  --text-body-lg: var(--text-body-lg-mobile);
+  --leading-body-lg: 1.5;
+  --font-weight-body-lg: 400;
+  --text-body-lg--line-height: var(--leading-body-lg);
+  --text-body-lg--font-weight: var(--font-weight-body-lg);
+
+  /* Size only. Call sites mix weight 400 and 500, and some set leading-6. */
+  --text-body-mobile: 0.875rem; /* 14px */
+  --text-body-desktop: 0.875rem;
+  --text-body: var(--text-body-mobile);
+  --leading-body: calc(1.25 / 0.875);
+  --font-weight-body: 400;
+
+  /* Size only. text-compact wraps both regular and medium spans. */
+  --text-body-sm-mobile: 0.84375rem; /* 13.5px, was text-compact */
+  --text-body-sm-desktop: 0.84375rem;
+  --text-body-sm: var(--text-body-sm-mobile);
+  --leading-body-sm: 1.5;
+  --font-weight-body-sm: 500;
+  --text-compact: var(--text-body-sm);
+
+  --text-caption-mobile: 0.71875rem; /* 11.5px */
+  --text-caption-desktop: 0.71875rem;
+  --text-caption: var(--text-caption-mobile);
+  --leading-caption: 1.4;
+  --font-weight-caption: 400;
+
+  --text-micro-mobile: 0.625rem; /* 10px */
+  --text-micro-desktop: 0.625rem;
+  --text-micro: var(--text-micro-mobile);
+  --leading-micro: 1.25;
+  --font-weight-micro: 500;
+
+  --text-label-mobile: 0.75rem; /* 12px, was text-small / text-xs */
+  --text-label-desktop: 0.75rem;
+  --text-label: var(--text-label-mobile);
+  --leading-label: calc(1 / 0.75);
+  --font-weight-label: 500;
+  --text-label--line-height: var(--leading-label);
+  --text-label--font-weight: var(--font-weight-label);
+  --text-small: var(--text-label);
+
+  --text-button-mobile: 0.875rem; /* 14px, was text-sm font-medium */
+  --text-button-desktop: 0.875rem;
+  --text-button: var(--text-button-mobile);
+  --leading-button: calc(1.25 / 0.875);
+  --font-weight-button: 500;
+  --text-button--line-height: var(--leading-button);
+  --text-button--font-weight: var(--font-weight-button);
+
+  --text-badge-mobile: 0.75rem; /* 12px */
+  --text-badge-desktop: 0.75rem;
+  --text-badge: var(--text-badge-mobile);
+  --leading-badge: calc(1 / 0.75);
+  --font-weight-badge: 500;
+  --text-badge--line-height: var(--leading-badge);
+  --text-badge--font-weight: var(--font-weight-badge);
+
+  --text-chip-mobile: 0.75rem; /* 12px */
+  --text-chip-desktop: 0.75rem;
+  --text-chip: var(--text-chip-mobile);
+  --leading-chip: calc(1 / 0.75);
+  --font-weight-chip: 500;
+  --text-chip--line-height: var(--leading-chip);
+  --text-chip--font-weight: var(--font-weight-chip);
+
+  --text-meta-mobile: 0.8125rem; /* 13px */
+  --text-meta-desktop: 0.8125rem;
+  --text-meta: var(--text-meta-mobile);
+  --leading-meta: 1.5;
+  --font-weight-meta: 400;
+
+  /* Tailwind steps still in markup. Size follows the role; their line-heights stay. */
+  --text-xs: var(--text-label);
+  --text-sm: var(--text-body);
+  --text-base: var(--text-type-title);
+  --text-lg: var(--text-h2);
+  --text-2xl: var(--text-h1);
 }
 
 /* List identity column. flex: 1.4 keeps it wider than the meta column. */
@@ -93,5 +210,26 @@
       transition-duration: 0.01ms !important;
       scroll-behavior: auto !important;
     }
+  }
+}
+
+/* Desktop sizes. Same as mobile until the scale is approved. */
+@media (width >= theme(--breakpoint-md)) {
+  :root {
+    --text-display: var(--text-display-desktop);
+    --text-h1: var(--text-h1-desktop);
+    --text-h2: var(--text-h2-desktop);
+    --text-h3: var(--text-h3-desktop);
+    --text-type-title: var(--text-type-title-desktop);
+    --text-body-lg: var(--text-body-lg-desktop);
+    --text-body: var(--text-body-desktop);
+    --text-body-sm: var(--text-body-sm-desktop);
+    --text-caption: var(--text-caption-desktop);
+    --text-micro: var(--text-micro-desktop);
+    --text-label: var(--text-label-desktop);
+    --text-button: var(--text-button-desktop);
+    --text-badge: var(--text-badge-desktop);
+    --text-chip: var(--text-chip-desktop);
+    --text-meta: var(--text-meta-desktop);
   }
 }

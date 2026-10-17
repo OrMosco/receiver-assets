@@ -117,10 +117,10 @@ function PropertyArticle({ property }: { property: PropertyDetail }) {
           <div className="min-w-0">
             <p className="text-sm text-muted">{property.address}</p>
             <div className="mt-3 flex flex-wrap items-center gap-2">
-              <span className="inline-flex h-6 items-center rounded-full border border-border bg-card px-2.5 text-xs font-medium">
+              <span className="inline-flex h-6 items-center rounded-full border border-border bg-card px-2.5 text-badge">
                 {place}
               </span>
-              <span className="inline-flex h-6 items-center rounded-lg border border-border bg-secondary px-2.5 text-xs font-medium text-muted">
+              <span className="inline-flex h-6 items-center rounded-lg border border-border bg-secondary px-2.5 text-chip text-muted">
                 {propertyTypeLabel(property.property_type)}
               </span>
               <AuctionCountdownBadge days={property.days_to_auction} />

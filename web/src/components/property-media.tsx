@@ -39,7 +39,7 @@ export function PropertyMedia({
       {showImage && illustrative ? (
         <p
           className={`absolute inset-x-0 bottom-0 z-10 bg-title/95 text-center font-medium text-primary-foreground ${
-            variant === "list" ? "px-1 py-1 text-micro leading-tight" : "px-3 py-1.5 text-xs"
+            variant === "list" ? "px-1 py-1 text-micro leading-tight" : "px-3 py-1.5 text-label"
           }`}
         >
           {illustrativeLabel}
