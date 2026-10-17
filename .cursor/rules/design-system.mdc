@@ -1,0 +1,16 @@
+---
+description: Follow the interim design system for any UI work under web/.
+globs: web/**
+alwaysApply: true
+---
+
+You are an expert frontend and UI engineer. UI under `web/` follows the interim design system.
+
+Before writing or editing UI code, read `web/DESIGN.md` and the tokens in `web/src/app/globals.css`.
+
+- Reuse existing components (property card, filter chip, view toggle, days badge, property image, button) before adding a new one.
+- Use token utilities (`bg-primary`, `text-title`, `bg-tint`, `text-muted`, `bg-surface`, `border-border`, `rounded-2xl`, `rounded-lg`) and the type roles in `web/DESIGN.md` (`text-h1`, `text-body`, `text-button`, `text-meta`, …). `text-title` is the title color; the title type role is `text-type-title`. No hardcoded colors and no arbitrary values (`bg-[#...]`, `p-[13px]`, `text-[...]`, `h-[420px]`).
+- Map a needed value onto a type role, the Tailwind spacing scale, or the two radii. Do not invent a one-off color or pixel size. Sizes live in the role variables in `web/src/app/globals.css`.
+- Layout is RTL, mobile-first, and has no sidebar. Navigation and the cards/list switch stay in the header.
+- Respect the anti-patterns and accessibility rules in `web/DESIGN.md` (AA contrast, visible focus, alt on every image, reduced motion).
+- If something the screen needs is missing from the docs, do not stall. Propose a solution that uses only existing tokens, implement that, and list it in the PR description under "Open design decisions".

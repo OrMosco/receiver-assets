@@ -27,7 +27,7 @@ export function BellIcon({ className = "h-5 w-5" }: IconProps) {
   );
 }
 
-export function MapPinIcon({ className = "h-[15px] w-[15px]" }: IconProps) {
+export function MapPinIcon({ className = "size-3.75" }: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
       <path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0" />
@@ -65,7 +65,7 @@ export function ChevronIcon({ className = "h-4 w-4" }: IconProps) {
   );
 }
 
-export function GridIcon({ className = "h-[18px] w-[18px]" }: IconProps) {
+export function GridIcon({ className = "size-4.5" }: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
       <path d="M12 3v18" />
@@ -75,7 +75,7 @@ export function GridIcon({ className = "h-[18px] w-[18px]" }: IconProps) {
   );
 }
 
-export function ListIcon({ className = "h-[18px] w-[18px]" }: IconProps) {
+export function ListIcon({ className = "size-4.5" }: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
       <path d="M3 12h.01" />

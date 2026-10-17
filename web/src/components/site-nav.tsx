@@ -44,7 +44,7 @@ function NavChrome({ pathname, search }: { pathname: string | null; search: stri
   return (
     <div className="flex shrink-0 items-center gap-2">
       {onFeed ? (
-        <div className="flex overflow-hidden rounded-md border border-border" role="group" aria-label="תצוגה">
+        <div className="flex overflow-hidden rounded-lg border border-border" role="group" aria-label="תצוגה">
           <ViewLink
             href={feedHref({ areaId, city, propertyType, view: "cards" })}
             pressed={view === "cards"}
@@ -61,7 +61,7 @@ function NavChrome({ pathname, search }: { pathname: string | null; search: stri
           </ViewLink>
         </div>
       ) : null}
-      <nav className="flex overflow-hidden rounded-md border border-border" aria-label="ראשי">
+      <nav className="flex overflow-hidden rounded-lg border border-border" aria-label="ראשי">
         {links.map((link) => {
           const current = pathname ? link.isCurrent(pathname) : false;
           return (
@@ -69,10 +69,10 @@ function NavChrome({ pathname, search }: { pathname: string | null; search: stri
               key={link.href}
               href={link.href}
               aria-current={current ? "page" : undefined}
-              className={`inline-flex h-9 items-center px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+              className={`inline-flex h-9 items-center px-3 text-button transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                 current
-                  ? "bg-brand text-white hover:bg-brand-hover"
-                  : "text-muted-foreground hover:bg-brand-tint hover:text-brand-strong"
+                  ? "bg-primary text-primary-foreground hover:bg-primary-hover"
+                  : "text-muted hover:bg-tint hover:text-title"
               }`}
             >
               {link.label}
@@ -102,8 +102,8 @@ function ViewLink({
       aria-pressed={pressed}
       className={`inline-flex h-9 w-9 items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
         pressed
-          ? "bg-brand text-white hover:bg-brand-hover"
-          : "text-muted-foreground hover:bg-brand-tint hover:text-brand-strong"
+          ? "bg-primary text-primary-foreground hover:bg-primary-hover"
+          : "text-muted hover:bg-tint hover:text-title"
       }`}
     >
       {children}

@@ -21,9 +21,9 @@ export function PropertyCard({
 function PropertyGridCard({ property }: { property: PropertyListItem }) {
   const title = property.name ?? property.address;
   return (
-    <article className="group relative mx-auto flex h-[420px] w-full max-w-[372px] flex-col">
+    <article className="group relative mx-auto flex h-105 w-full max-w-93 flex-col">
       <div className="flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
-        <div className="relative h-48 w-full overflow-hidden">
+        <div className="relative h-48 w-full shrink-0 overflow-hidden">
           <PropertyMedia
             imageUrl={property.image_url}
             illustrative={property.image_is_illustrative}
@@ -60,7 +60,7 @@ function PropertyListRow({ property }: { property: PropertyListItem }) {
   return (
     <article className="group relative">
       <div className="flex w-full flex-row overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-sm transition-shadow duration-200 hover:shadow-md">
-        <div className="relative h-24 w-24 shrink-0 overflow-hidden sm:h-28 sm:w-36 md:h-[7.25rem] md:w-40">
+        <div className="relative h-24 w-24 shrink-0 overflow-hidden sm:h-28 sm:w-36 md:h-29 md:w-40">
           <PropertyMedia
             imageUrl={property.image_url}
             illustrative={property.image_is_illustrative}
@@ -70,7 +70,7 @@ function PropertyListRow({ property }: { property: PropertyListItem }) {
           />
         </div>
         <div className="relative flex min-w-0 flex-1 flex-col justify-center gap-2 py-2.5 pe-11 ps-3 sm:px-4 sm:py-3 md:flex-row md:items-center md:gap-6 md:pe-12">
-          <div className="min-w-0 md:flex-[1.4]">
+          <div className="min-w-0 md:flex-lead">
             <Identity property={property} compact />
             <Location city={property.city} address={property.address} compact />
           </div>
@@ -108,12 +108,12 @@ function CardLink({ property, title }: { property: PropertyListItem; title: stri
 function Identity({ property, compact = false }: { property: PropertyListItem; compact?: boolean }) {
   return (
     <div className="flex items-baseline gap-2">
-      <span className={`truncate tabular-nums ${compact ? "text-[13px]" : "text-[13.5px]"}`}>
-        <span className="text-[11.5px] font-normal text-muted-foreground">סוג: </span>
+      <span className={`truncate tabular-nums ${compact ? "text-meta" : "text-compact"}`}>
+        <span className="text-caption font-normal text-muted">סוג: </span>
         <span className="font-medium text-foreground">{propertyTypeLabel(property.property_type)}</span>
         {property.min_price !== null ? (
           <>
-            <span className="text-[11.5px] font-normal text-muted-foreground"> · </span>
+            <span className="text-caption font-normal text-muted"> · </span>
             <span className="font-medium text-foreground">{formatShekel(property.min_price)}</span>
           </>
         ) : null}
@@ -125,12 +125,12 @@ function Identity({ property, compact = false }: { property: PropertyListItem; c
 function Location({ city, address, compact = false }: { city: string; address: string; compact?: boolean }) {
   return (
     <div className={`flex items-start gap-1.5 ${compact ? "mt-1" : "mt-2"}`}>
-      <MapPinIcon className={`mt-0.5 shrink-0 text-muted-foreground ${compact ? "h-3.5 w-3.5" : "h-[15px] w-[15px]"}`} />
+      <MapPinIcon className={`mt-0.5 shrink-0 text-muted ${compact ? "h-3.5 w-3.5" : "size-3.75"}`} />
       <div className="flex min-w-0 flex-col gap-0.5">
-        <span className={`truncate font-semibold leading-snug text-foreground ${compact ? "text-sm sm:text-[15px]" : "text-[15px]"}`}>
+        <span className={`truncate font-semibold leading-snug text-foreground ${compact ? "text-sm sm:text-lead" : "text-lead"}`}>
           {city}
         </span>
-        <span className={`truncate text-muted-foreground ${compact ? "text-[12px] sm:text-[13px]" : "text-[13px]"}`}>
+        <span className={`truncate text-muted ${compact ? "text-small sm:text-meta" : "text-meta"}`}>
           {address}
         </span>
       </div>
@@ -141,15 +141,15 @@ function Location({ city, address, compact = false }: { city: string; address: s
 function MetaChips({ property }: { property: PropertyListItem }) {
   return (
     <div className="mt-3 flex flex-wrap gap-1.5">
-      <span className="inline-flex max-w-full items-center rounded-md border border-border bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+      <span className="inline-flex max-w-full items-center rounded-lg border border-border bg-secondary px-2.5 py-0.5 text-chip text-muted">
         <span className="truncate">{propertyTypeLabel(property.property_type)}</span>
       </span>
       {property.auction_at ? (
-        <span className="inline-flex max-w-full items-center rounded-md border border-border bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+        <span className="inline-flex max-w-full items-center rounded-lg border border-border bg-secondary px-2.5 py-0.5 text-chip text-muted">
           <span className="truncate">{formatShortDateTime(property.auction_at)}</span>
         </span>
       ) : null}
-      <span className="inline-flex max-w-full items-center rounded-md border border-border bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+      <span className="inline-flex max-w-full items-center rounded-lg border border-border bg-secondary px-2.5 py-0.5 text-chip text-muted">
         <span className="truncate">{property.law_firm}</span>
       </span>
     </div>
@@ -167,14 +167,14 @@ function Footer({ property, inline = false }: { property: PropertyListItem; inli
       }
     >
       <div className="flex min-w-0 items-center gap-2">
-        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium text-muted-foreground">
+        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-secondary text-label text-muted">
           {initials(property.law_firm)}
         </span>
-        <span className="truncate text-xs text-muted-foreground" title={`${property.law_firm} · ${when}`}>
+        <span className="truncate text-xs text-muted" title={`${property.law_firm} · ${when}`}>
           {when}
         </span>
       </div>
-      <ChevronIcon className="shrink-0 text-muted-foreground opacity-0 transition-opacity duration-200 group-hover:opacity-100 rtl:-scale-x-100" />
+      <ChevronIcon className="h-4 w-4 shrink-0 text-muted opacity-0 transition-opacity duration-200 group-hover:opacity-100 rtl:-scale-x-100" />
     </div>
   );
 }
@@ -182,7 +182,7 @@ function Footer({ property, inline = false }: { property: PropertyListItem; inli
 function AreaPill({ value }: { value: string }) {
   return (
     <span className="inline-flex h-6 items-center gap-1 rounded-full border border-border/50 bg-card/95 px-2.5 text-xs font-semibold text-foreground tabular-nums shadow-sm backdrop-blur-sm">
-      <MaximizeIcon className="shrink-0 text-muted-foreground" />
+      <MaximizeIcon className="h-3 w-3 shrink-0 text-muted" />
       <span>{value}</span>
     </span>
   );

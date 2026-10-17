@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { useActionState, type ReactNode } from "react";
 import { subscribeAction } from "@/app/alerts/actions";
+import { Button, buttonClass } from "@/components/button";
 import { areaOptionLabel, propertyTypeLabel } from "@/lib/labels";
 import { compareAreas } from "@/lib/query";
 import { propertyTypes, type Area } from "@/lib/types";
 import { initialSubscribeState, type SubscribeField } from "@/lib/validate";
 
 const fieldClass =
-  "h-9 w-full rounded-md border bg-background px-3 text-sm text-foreground outline-none focus:border-primary focus:ring-1 focus:ring-primary/20";
+  "h-9 w-full rounded-lg border bg-surface px-3 text-sm text-foreground outline-none focus:border-primary focus:ring-1 focus:ring-primary/20";
 
 export function AlertForm({ areas }: { areas: Area[] }) {
   const [state, formAction, pending] = useActionState(subscribeAction, initialSubscribeState);
@@ -19,13 +20,13 @@ export function AlertForm({ areas }: { areas: Area[] }) {
     const areasLabel = state.areaCount === 1 ? "אזור אחד" : `${state.areaCount ?? 0} אזורים`;
     return (
       <div className="rounded-2xl border border-border bg-card p-5 shadow-sm" role="status">
-        <h2 className="text-2xl font-bold text-brand-strong">נרשמת להתראות</h2>
-        <p className="mt-3 text-sm leading-6 text-muted-foreground">
+        <h2 className="text-heading font-bold text-title">נרשמת להתראות</h2>
+        <p className="mt-3 text-sm leading-6 text-muted">
           {state.name}, נשלח עדכון אל {state.email} כשמכרז מתאים יפורסם. ההרשמה כוללת {areasLabel}.
         </p>
         <Link
           href="/"
-          className="mt-5 inline-flex h-9 w-full items-center justify-center rounded-md bg-brand text-sm font-medium text-white shadow hover:bg-brand-hover"
+          className={`mt-5 ${buttonClass("primary", "w-full px-4")}`}
         >
           למכרזים הפעילים
         </Link>
@@ -43,7 +44,7 @@ export function AlertForm({ areas }: { areas: Area[] }) {
       noValidate
     >
       {state.message ? (
-        <p role="alert" className="rounded-md border border-destructive/30 bg-background px-3 py-2 text-sm text-destructive">
+        <p role="alert" className="rounded-lg border border-destructive/30 bg-surface px-3 py-2 text-sm text-destructive">
           {state.message}
         </p>
       ) : null}
@@ -93,8 +94,8 @@ export function AlertForm({ areas }: { areas: Area[] }) {
       </Field>
 
       <fieldset>
-        <legend className="text-xs font-medium tracking-wide text-muted-foreground uppercase">אזורים</legend>
-        <p className="mt-1 text-xs leading-5 text-muted-foreground">אפשר לבחור יותר מאזור אחד.</p>
+        <legend className="text-label tracking-wide text-muted uppercase">אזורים</legend>
+        <p className="mt-1 text-xs leading-5 text-muted">אפשר לבחור יותר מאזור אחד.</p>
         <div className="mt-2 rounded-lg border border-border px-3 py-1.5">
           {sortedAreas.map((area) => (
             <label key={area.id} className="flex items-center gap-3 py-2 text-sm">
@@ -102,7 +103,7 @@ export function AlertForm({ areas }: { areas: Area[] }) {
                 type="checkbox"
                 name="areaIds"
                 value={area.id}
-                className="h-4 w-4 shrink-0 rounded-sm border border-input accent-brand"
+                className="h-4 w-4 shrink-0 rounded-md border border-input accent-primary"
               />
               <span>{areaOptionLabel(area)}</span>
             </label>
@@ -130,12 +131,12 @@ export function AlertForm({ areas }: { areas: Area[] }) {
       </Field>
 
       <fieldset>
-        <legend className="text-xs font-medium tracking-wide text-muted-foreground uppercase">טווח מחיר</legend>
-        <p className="mt-1 text-xs leading-5 text-muted-foreground">
+        <legend className="text-label tracking-wide text-muted uppercase">טווח מחיר</legend>
+        <p className="mt-1 text-xs leading-5 text-muted">
           רשות. הסינון הוא לפי מחיר המינימום של המכרז, בשקלים.
         </p>
         <div className="mt-2 grid grid-cols-2 gap-3">
-          <label className="block text-xs text-muted-foreground" htmlFor="minPrice">
+          <label className="block text-xs text-muted" htmlFor="minPrice">
             ממחיר
             <input
               id="minPrice"
@@ -147,7 +148,7 @@ export function AlertForm({ areas }: { areas: Area[] }) {
               className={`${controlClass(Boolean(errors.minPrice))} mt-1 text-start`}
             />
           </label>
-          <label className="block text-xs text-muted-foreground" htmlFor="maxPrice">
+          <label className="block text-xs text-muted" htmlFor="maxPrice">
             עד מחיר
             <input
               id="maxPrice"
@@ -164,13 +165,9 @@ export function AlertForm({ areas }: { areas: Area[] }) {
         <FieldError name="maxPrice" error={errors.maxPrice} />
       </fieldset>
 
-      <button
-        type="submit"
-        disabled={pending}
-        className="inline-flex h-9 w-full items-center justify-center rounded-md bg-brand text-sm font-medium text-white shadow hover:bg-brand-hover disabled:opacity-60"
-      >
+      <Button type="submit" disabled={pending} className="w-full px-4">
         {pending ? "שולחים…" : "הרשמה להתראות"}
-      </button>
+      </Button>
     </form>
   );
 }
@@ -197,7 +194,7 @@ function Field({
       <label htmlFor={name} className="block text-sm font-medium text-foreground">
         {label}
       </label>
-      {hint ? <p className="mt-1 text-xs leading-5 text-muted-foreground">{hint}</p> : null}
+      {hint ? <p className="mt-1 text-xs leading-5 text-muted">{hint}</p> : null}
       <div className="mt-2">{children}</div>
       <FieldError name={name} error={error} />
     </div>
