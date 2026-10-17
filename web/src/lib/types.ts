@@ -67,6 +67,14 @@ export type Property = {
   normalized_address: string;
   area_id: string | null;
   size_sqm: number | null;
+  /**
+   * Land registry from migration 009: integer גוש, חלקה, and תת-חלקה, plus
+   * rooms numeric(3,1). All nullable. A missing key still maps to null.
+   */
+  gush?: number | null;
+  helka?: number | null;
+  sub_helka?: number | null;
+  rooms?: number | null;
   min_price: number | null;
   auction_at: string | null;
   market_comparison: string | null;

@@ -60,7 +60,7 @@ async function PropertyFeed({
       ) : (
         <ul className="grid grid-cols-1 gap-6 pb-6 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {properties.map((property) => (
-            <li key={property.id}>
+            <li key={property.id} className="h-full">
               <PropertyCard property={property} layout="cards" />
             </li>
           ))}

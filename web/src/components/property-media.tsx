@@ -16,30 +16,53 @@ export function PropertyMedia({
   illustrative: boolean;
   propertyType: PropertyType;
   alt: string;
-  variant: "card" | "list" | "hero";
+  variant: "card" | "list" | "hero" | "showcase";
 }) {
   const [failed, setFailed] = useState(false);
   const showImage = Boolean(imageUrl) && !failed;
+  const showcase = variant === "showcase";
 
   return (
-    <div className="absolute inset-0 bg-tint">
+    <div
+      className={`absolute inset-0 origin-center transition duration-300 ease-out motion-reduce:scale-100 motion-reduce:transform-none motion-reduce:transition-none motion-reduce:group-hover:scale-100 motion-reduce:group-has-focus-visible:scale-100 ${
+        showcase ? "pb-10 group-hover:scale-105 group-has-focus-visible:scale-105" : "bg-tint"
+      }`}
+    >
       {showImage ? (
-        // eslint-disable-next-line @next/next/no-img-element -- listing photos are remote and optional; next/image would require a host allowlist before migration 007.
-        <img
-          src={imageUrl ?? undefined}
-          alt={illustrative ? `${alt}. ${illustrativeLabel}` : alt}
-          loading="lazy"
-          decoding="async"
-          onError={() => setFailed(true)}
-          className="h-full w-full object-cover"
-        />
+        showcase ? (
+          <div className="flex h-full w-full items-center justify-center">
+            {/* eslint-disable-next-line @next/next/no-img-element -- listing photos are remote and optional; next/image would require a host allowlist before migration 007. */}
+            <img
+              src={imageUrl ?? undefined}
+              alt={illustrative ? `${alt}. ${illustrativeLabel}` : alt}
+              loading="lazy"
+              decoding="async"
+              onError={() => setFailed(true)}
+              className="h-art w-auto max-w-art object-contain drop-shadow-md"
+            />
+          </div>
+        ) : (
+          // eslint-disable-next-line @next/next/no-img-element -- listing photos are remote and optional; next/image would require a host allowlist before migration 007.
+          <img
+            src={imageUrl ?? undefined}
+            alt={illustrative ? `${alt}. ${illustrativeLabel}` : alt}
+            loading="lazy"
+            decoding="async"
+            onError={() => setFailed(true)}
+            className="h-full w-full object-cover"
+          />
+        )
       ) : (
-        <TypePlaceholder type={propertyType} />
+        <TypePlaceholder type={propertyType} floated={showcase} />
       )}
       {showImage && illustrative ? (
         <p
-          className={`absolute inset-x-0 bottom-0 z-10 bg-title/95 text-center font-medium text-primary-foreground ${
-            variant === "list" ? "px-1 py-1 text-micro leading-tight" : "px-3 py-1.5 text-label"
+          className={`absolute inset-x-0 z-10 bg-title/95 text-center font-medium text-primary-foreground ${
+            variant === "list"
+              ? "bottom-0 px-1 py-1 text-micro leading-tight"
+              : showcase
+                ? "bottom-14 px-3 py-1.5 text-label"
+                : "bottom-0 px-3 py-1.5 text-label"
           }`}
         >
           {illustrativeLabel}
@@ -49,10 +72,10 @@ export function PropertyMedia({
   );
 }
 
-function TypePlaceholder({ type }: { type: PropertyType }) {
+function TypePlaceholder({ type, floated = false }: { type: PropertyType; floated?: boolean }) {
   return (
     <div className="flex h-full w-full items-center justify-center text-primary" aria-hidden>
-      <svg viewBox="0 0 160 120" className="h-art w-auto max-w-art" fill="none">
+      <svg viewBox="0 0 160 120" className={`h-art w-auto max-w-art ${floated ? "drop-shadow-md" : ""}`} fill="none">
         {type === "house" ? <HouseArt /> : null}
         {type === "plot" ? <PlotArt /> : null}
         {type === "commercial" ? <CommercialArt /> : null}

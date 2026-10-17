@@ -1,10 +1,12 @@
 import Link from "next/link";
+import { buttonClass } from "@/components/button";
 import { CardMenu, type CardMenuItem } from "@/components/card-menu";
 import { AuctionCountdownBadge } from "@/components/days-left-badge";
 import { ChevronIcon, MapPinIcon, MaximizeIcon } from "@/components/icons";
 import { PropertyMedia } from "@/components/property-media";
 import { formatRelative, formatShekel, formatShortDateTime, formatSqm, mailtoHref, safeHttpUrl, telHref } from "@/lib/format";
 import { auctionCountdownLabel, propertyTypeLabel } from "@/lib/labels";
+import { roomsFromName } from "@/lib/rooms";
 import type { PropertyListItem } from "@/lib/data/repository";
 
 export function PropertyCard({
@@ -20,39 +22,86 @@ export function PropertyCard({
 
 function PropertyGridCard({ property }: { property: PropertyListItem }) {
   const title = property.name ?? property.address;
+  const rooms = roomsLabel(property.rooms, property.name);
+  const parcel = parcelLine(property.gush, property.helka, property.sub_helka);
+  const auctionLine = property.auction_at
+    ? `המכרז ב-${formatShortDateTime(property.auction_at)}`
+    : "טרם נקבע מועד מכרז";
+  const priceLabel = property.min_price !== null ? `מחיר מינימום ${formatShekel(property.min_price)}` : null;
   return (
-    <article className="group relative mx-auto flex h-105 w-full max-w-93 flex-col">
-      <div className="flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
-        <div className="relative h-48 w-full shrink-0 overflow-hidden">
-          <PropertyMedia
-            imageUrl={property.image_url}
-            illustrative={property.image_is_illustrative}
-            propertyType={property.property_type}
-            alt={title}
-            variant="card"
-          />
-          {property.size_sqm ? (
-            <div className={`pointer-events-none absolute z-10 ltr:right-3 rtl:left-3 ${property.image_url && property.image_is_illustrative ? "bottom-10" : "bottom-3"}`}>
-              <AreaPill value={formatSqm(property.size_sqm)} />
-            </div>
-          ) : null}
-          <div className="pointer-events-none absolute top-3 z-10 ltr:left-3 rtl:right-3">
-            <AuctionCountdownBadge days={property.days_to_auction} />
-          </div>
-        </div>
-        <div className="flex flex-1 flex-col px-4 pb-3.5 pt-4">
-          <Identity property={property} />
-          <Location city={property.city} address={property.address} />
-          <MetaChips property={property} />
-          <Footer property={property} />
+    <article className="group relative flex h-full w-full flex-col overflow-hidden rounded-3xl bg-card text-card-foreground shadow-lg transition duration-300 ease-out hover:-translate-y-1 hover:shadow-xl has-focus-visible:-translate-y-1 has-focus-visible:shadow-xl motion-reduce:translate-none motion-reduce:transform-none motion-reduce:transition-none motion-reduce:hover:translate-none motion-reduce:has-focus-visible:translate-none">
+      <div className="relative h-72 w-full shrink-0 overflow-hidden bg-media-gradient">
+        <PropertyMedia
+          imageUrl={property.image_url}
+          illustrative={property.image_is_illustrative}
+          propertyType={property.property_type}
+          alt={title}
+          variant="showcase"
+        />
+        <div className="pointer-events-none absolute top-4 z-20 ltr:left-4 rtl:right-4">
+          <AuctionCountdownBadge days={property.days_to_auction} />
         </div>
       </div>
-      <CardLink property={property} title={title} />
-      <div className="absolute top-3 z-20 opacity-100 ltr:right-3 rtl:left-3 md:opacity-0 md:transition-opacity md:duration-200 md:group-hover:opacity-100 md:focus-within:opacity-100">
-        <CardMenu items={menuItems(property, title)} />
+      <div className="relative z-10 -mt-10 flex flex-1 flex-col rounded-t-3xl bg-card px-6 pt-6 pb-6">
+        <h2 className="h-9 truncate text-display tracking-tight text-foreground">{property.city}</h2>
+        <p className="mt-1 h-6 truncate text-meta leading-6 text-muted">{property.address}</p>
+        <div className="mt-4 flex h-16 flex-wrap content-start gap-2 overflow-hidden">
+          <OutlineChip label={propertyTypeLabel(property.property_type)} />
+          {property.size_sqm ? <OutlineChip label={formatSqm(property.size_sqm)} /> : null}
+          {rooms ? <OutlineChip label={rooms} /> : null}
+          {priceLabel ? <OutlineChip label={priceLabel} /> : null}
+        </div>
+        <div className="mt-3 h-18 text-body leading-6 text-muted">
+          <p className="h-6 truncate">{auctionLine}</p>
+          <p className={`h-6 truncate ${parcel ? "" : "invisible"}`} aria-hidden={parcel ? undefined : true}>
+            {parcel ?? "גוש"}
+          </p>
+          <p className="h-6 truncate">כונס הנכסים: {property.law_firm}</p>
+        </div>
+        <div className="mt-auto pt-6">
+          <Link
+            href={`/properties/${property.id}`}
+            aria-label={`לפרטים, ${property.city}, ${property.address}`}
+            className={buttonClass(
+              "primary",
+              "w-full px-4 duration-200 ease-out group-hover:bg-primary-hover group-has-focus-visible:bg-primary-hover focus-visible:bg-primary-hover motion-reduce:transition-none",
+            )}
+          >
+            לפרטים
+          </Link>
+        </div>
       </div>
     </article>
   );
+}
+
+function OutlineChip({ label }: { label: string }) {
+  return (
+    <span className="inline-flex max-w-full min-w-0 items-center rounded-full border border-border px-3 py-1 text-chip text-foreground">
+      <span className="truncate">{label}</span>
+    </span>
+  );
+}
+
+/** Prefer the rooms column. 3.5 renders as "3.5 חדרים" and 3 as "3 חדרים". Otherwise parse the name. */
+function roomsLabel(rooms: number | null | undefined, name: string | null): string | null {
+  if (rooms != null && Number.isFinite(rooms)) {
+    const rounded = Math.round(rooms * 10) / 10;
+    const count = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+    return `${count} חדרים`;
+  }
+  return roomsFromName(name);
+}
+
+/** Keep the description slot either way. Hide the words unless both גוש and חלקה are present. */
+function parcelLine(
+  gush: number | null | undefined,
+  helka: number | null | undefined,
+  subHelka: number | null | undefined,
+): string | null {
+  if (gush == null || helka == null) return null;
+  const line = `גוש ${gush} חלקה ${helka}`;
+  return subHelka != null ? `${line} תת-חלקה ${subHelka}` : line;
 }
 
 function PropertyListRow({ property }: { property: PropertyListItem }) {
@@ -71,8 +120,8 @@ function PropertyListRow({ property }: { property: PropertyListItem }) {
         </div>
         <div className="relative flex min-w-0 flex-1 flex-col justify-center gap-2 py-2.5 pe-11 ps-3 sm:px-4 sm:py-3 md:flex-row md:items-center md:gap-6 md:pe-12">
           <div className="min-w-0 md:flex-lead">
-            <Identity property={property} compact />
-            <Location city={property.city} address={property.address} compact />
+            <Identity property={property} />
+            <Location city={property.city} address={property.address} />
           </div>
           <div className="min-w-0 md:flex-1">
             <MetaChips property={property} />
@@ -81,7 +130,7 @@ function PropertyListRow({ property }: { property: PropertyListItem }) {
             <AuctionCountdownBadge days={property.days_to_auction} />
             {property.size_sqm ? <AreaPill value={formatSqm(property.size_sqm)} /> : null}
           </div>
-          <Footer property={property} inline />
+          <Footer property={property} />
         </div>
       </div>
       <CardLink property={property} title={title} />
@@ -105,10 +154,10 @@ function CardLink({ property, title }: { property: PropertyListItem; title: stri
   );
 }
 
-function Identity({ property, compact = false }: { property: PropertyListItem; compact?: boolean }) {
+function Identity({ property }: { property: PropertyListItem }) {
   return (
     <div className="flex items-baseline gap-2">
-      <span className={`truncate tabular-nums ${compact ? "text-meta" : "text-compact"}`}>
+      <span className="truncate text-meta tabular-nums">
         <span className="text-caption font-normal text-muted">סוג: </span>
         <span className="font-medium text-foreground">{propertyTypeLabel(property.property_type)}</span>
         {property.min_price !== null ? (
@@ -122,15 +171,15 @@ function Identity({ property, compact = false }: { property: PropertyListItem; c
   );
 }
 
-function Location({ city, address, compact = false }: { city: string; address: string; compact?: boolean }) {
+function Location({ city, address }: { city: string; address: string }) {
   return (
-    <div className={`flex items-start gap-1.5 ${compact ? "mt-1" : "mt-2"}`}>
-      <MapPinIcon className={`mt-0.5 shrink-0 text-muted ${compact ? "h-3.5 w-3.5" : "size-3.75"}`} />
+    <div className="mt-1 flex items-start gap-1.5">
+      <MapPinIcon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted" />
       <div className="flex min-w-0 flex-col gap-0.5">
-        <span className={`truncate font-semibold leading-snug text-foreground ${compact ? "text-sm sm:text-lead" : "text-lead"}`}>
+        <span className="truncate text-sm font-semibold leading-snug text-foreground sm:text-lead">
           {city}
         </span>
-        <span className={`truncate text-muted ${compact ? "text-small sm:text-meta" : "text-meta"}`}>
+        <span className="truncate text-small text-muted sm:text-meta">
           {address}
         </span>
       </div>
@@ -156,16 +205,10 @@ function MetaChips({ property }: { property: PropertyListItem }) {
   );
 }
 
-function Footer({ property, inline = false }: { property: PropertyListItem; inline?: boolean }) {
+function Footer({ property }: { property: PropertyListItem }) {
   const when = formatRelative(property.scanned_at);
   return (
-    <div
-      className={
-        inline
-          ? "flex min-w-0 items-center gap-2 md:w-28 md:shrink-0 lg:w-32"
-          : "mt-auto flex items-center justify-between gap-2 border-t border-border pt-3.5"
-      }
-    >
+    <div className="flex min-w-0 items-center gap-2 md:w-28 md:shrink-0 lg:w-32">
       <div className="flex min-w-0 items-center gap-2">
         <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-secondary text-label text-muted">
           {initials(property.law_firm)}
