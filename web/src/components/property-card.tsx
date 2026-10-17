@@ -3,7 +3,7 @@ import { CardMenu, type CardMenuItem } from "@/components/card-menu";
 import { AuctionCountdownBadge } from "@/components/days-left-badge";
 import { ChevronIcon, MapPinIcon, MaximizeIcon } from "@/components/icons";
 import { PropertyMedia } from "@/components/property-media";
-import { formatRelative, formatShekel, formatShortDateTime, formatSqm, mailtoHref, safeHttpUrl } from "@/lib/format";
+import { formatRelative, formatShekel, formatShortDateTime, formatSqm, mailtoHref, safeHttpUrl, telHref } from "@/lib/format";
 import { auctionCountdownLabel, propertyTypeLabel } from "@/lib/labels";
 import type { PropertyListItem } from "@/lib/data/repository";
 
@@ -199,6 +199,10 @@ function menuItems(property: PropertyListItem, title: string): CardMenuItem[] {
   const mailto = mailtoHref(property.lawyer_email, `פנייה לגבי ${title}`);
   if (mailto) {
     items.push({ kind: "link", label: "פנייה לעורך הדין", href: mailto, external: true });
+  }
+  const tel = telHref(property.lawyer_phone);
+  if (tel) {
+    items.push({ kind: "link", label: "חיוג לעורך הדין", href: tel, external: true });
   }
   items.push({ kind: "copy", label: "העתקת כתובת", value: `${property.address}, ${property.city}` });
   return items;
