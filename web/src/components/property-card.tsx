@@ -23,7 +23,7 @@ function PropertyGridCard({ property }: { property: PropertyListItem }) {
   return (
     <article className="group relative mx-auto flex h-105 w-full max-w-93 flex-col">
       <div className="flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
-        <div className="relative h-48 w-full overflow-hidden">
+        <div className="relative h-48 w-full shrink-0 overflow-hidden">
           <PropertyMedia
             imageUrl={property.image_url}
             illustrative={property.image_is_illustrative}
@@ -174,7 +174,7 @@ function Footer({ property, inline = false }: { property: PropertyListItem; inli
           {when}
         </span>
       </div>
-      <ChevronIcon className="shrink-0 text-muted opacity-0 transition-opacity duration-200 group-hover:opacity-100 rtl:-scale-x-100" />
+      <ChevronIcon className="h-4 w-4 shrink-0 text-muted opacity-0 transition-opacity duration-200 group-hover:opacity-100 rtl:-scale-x-100" />
     </div>
   );
 }
@@ -182,7 +182,7 @@ function Footer({ property, inline = false }: { property: PropertyListItem; inli
 function AreaPill({ value }: { value: string }) {
   return (
     <span className="inline-flex h-6 items-center gap-1 rounded-full border border-border/50 bg-card/95 px-2.5 text-xs font-semibold text-foreground tabular-nums shadow-sm backdrop-blur-sm">
-      <MaximizeIcon className="shrink-0 text-muted" />
+      <MaximizeIcon className="h-3 w-3 shrink-0 text-muted" />
       <span>{value}</span>
     </span>
   );
