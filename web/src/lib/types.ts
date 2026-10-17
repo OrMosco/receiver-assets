@@ -68,9 +68,8 @@ export type Property = {
   area_id: string | null;
   size_sqm: number | null;
   /**
-   * Land registry from migration 009, which is not live yet: integer גוש, חלקה,
-   * and תת-חלקה, plus rooms numeric(3,1). Optional so a row from before that
-   * migration still type-checks. Absent columns are null.
+   * Land registry from migration 009: integer גוש, חלקה, and תת-חלקה, plus
+   * rooms numeric(3,1). All nullable. A missing key still maps to null.
    */
   gush?: number | null;
   helka?: number | null;
