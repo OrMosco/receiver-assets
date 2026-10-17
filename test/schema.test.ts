@@ -166,10 +166,11 @@ before(async () => {
     '005_alerts_and_jobs.sql',
     '006_rls_public_access.sql',
     '007_property_images.sql',
+    '008_lawyer_phone.sql',
   ]);
   const second = await migrate(url);
   assert.deepEqual(second.applied, []);
-  assert.equal(second.skipped.length, 7);
+  assert.equal(second.skipped.length, 8);
   pool = new pg.Pool({
     ...pgConfig(url),
     options: '-c search_path=public',
@@ -202,7 +203,7 @@ describe('receiver-sale schema', { concurrency: 1 }, () => {
     );
   });
 
-  it('requires lawyer email, firm, address, city, and type, and omits a publication source', async () => {
+  it('requires firm, address, city, and type, and omits a publication source', async () => {
     const columns = await pool.query<{ column_name: string; is_nullable: string; is_generated: string }>(
       `SELECT column_name, is_nullable, is_generated
        FROM information_schema.columns
@@ -210,9 +211,11 @@ describe('receiver-sale schema', { concurrency: 1 }, () => {
     );
     const byName = new Map(columns.rows.map((column) => [column.column_name, column]));
 
-    for (const required of ['lawyer_email', 'law_firm', 'address', 'city', 'property_type', 'scanned_at']) {
+    for (const required of ['law_firm', 'address', 'city', 'property_type', 'scanned_at']) {
       assert.equal(byName.get(required)?.is_nullable, 'NO', required);
     }
+    assert.equal(byName.get('lawyer_email')?.is_nullable, 'YES');
+    assert.equal(byName.get('lawyer_phone')?.is_nullable, 'YES');
     for (const absent of ['source', 'source_url', 'ad_image_url']) {
       assert.equal(byName.has(absent), false, absent);
     }
@@ -227,7 +230,77 @@ describe('receiver-sale schema', { concurrency: 1 }, () => {
         `INSERT INTO properties (law_firm, address, city, property_type)
          VALUES ('Firm', 'Herzl 1', 'חיפה', 'apartment')`,
       ),
-      '23502',
+      '23514',
+    );
+  });
+
+  it('accepts a lawyer phone or email, and rejects a listing with neither or a bad email', async () => {
+    const phoneOnly = await one<{ lawyer_email: string | null; lawyer_phone: string }>(
+      `INSERT INTO properties (lawyer_phone, law_firm, address, city, property_type)
+       VALUES ('  054-123-4567  ', 'Phone Law', 'Phone only 1', 'חיפה', 'apartment')
+       RETURNING lawyer_email, lawyer_phone`,
+    );
+    assert.equal(phoneOnly.lawyer_email, null);
+    assert.equal(phoneOnly.lawyer_phone, '054-123-4567');
+
+    const parenthetical = await one<{ lawyer_phone: string }>(
+      `INSERT INTO properties (lawyer_phone, law_firm, address, city, property_type)
+       VALUES ('(03) 555-1234', 'Phone Law', 'Phone only 2', 'חיפה', 'house')
+       RETURNING lawyer_phone`,
+    );
+    assert.equal(parenthetical.lawyer_phone, '(03) 555-1234');
+
+    const emailOnly = await one<{ lawyer_email: string; lawyer_phone: string | null }>(
+      `INSERT INTO properties (lawyer_email, law_firm, address, city, property_type)
+       VALUES ('dana@levi-law.example', 'Email Law', 'Email only 1', 'חיפה', 'apartment')
+       RETURNING lawyer_email, lawyer_phone`,
+    );
+    assert.equal(emailOnly.lawyer_email, 'dana@levi-law.example');
+    assert.equal(emailOnly.lawyer_phone, null);
+
+    const listed = await one<{ lawyer_phone: string; days_left: number; days_to_auction: number | null }>(
+      `SELECT lawyer_phone, days_left, days_to_auction
+       FROM properties_with_days_left
+       WHERE address = 'Phone only 1'`,
+    );
+    assert.equal(listed.lawyer_phone, '054-123-4567');
+    assert.equal(typeof listed.days_left, 'number');
+    assert.equal(listed.days_to_auction, null);
+
+    await expectPgCode(
+      () => pool.query(
+        `INSERT INTO properties (law_firm, address, city, property_type)
+         VALUES ('Firm', 'Neither 1', 'חיפה', 'apartment')`,
+      ),
+      '23514',
+    );
+    await expectPgCode(
+      () => pool.query(
+        `INSERT INTO properties (lawyer_email, lawyer_phone, law_firm, address, city, property_type)
+         VALUES ('   ', '   ', 'Firm', 'Neither 2', 'חיפה', 'apartment')`,
+      ),
+      '23514',
+    );
+    await expectPgCode(
+      () => pool.query(
+        `INSERT INTO properties (lawyer_email, law_firm, address, city, property_type)
+         VALUES ('not-an-email', 'Firm', 'Bad email 1', 'חיפה', 'apartment')`,
+      ),
+      '23514',
+    );
+    await expectPgCode(
+      () => pool.query(
+        `INSERT INTO properties (lawyer_email, lawyer_phone, law_firm, address, city, property_type)
+         VALUES ('not-an-email', '054-123-4567', 'Firm', 'Bad email 2', 'חיפה', 'apartment')`,
+      ),
+      '23514',
+    );
+    await expectPgCode(
+      () => pool.query(
+        `INSERT INTO properties (lawyer_phone, law_firm, address, city, property_type)
+         VALUES ('call-me', 'Firm', 'Bad phone 1', 'חיפה', 'apartment')`,
+      ),
+      '23514',
     );
   });
 
@@ -661,6 +734,11 @@ describe('receiver-sale schema', { concurrency: 1 }, () => {
       archivedAt: '2020-01-01T00:00:00Z',
     });
 
+    await pool.query(
+      `UPDATE properties SET lawyer_phone = '+972 54 123 4567' WHERE id = $1`,
+      [activeId],
+    );
+
     await withRole('anon', async (client) => {
       const session = await client.query<{ user: string; role: string }>(
         `SELECT current_user AS user,
@@ -669,9 +747,11 @@ describe('receiver-sale schema', { concurrency: 1 }, () => {
       assert.equal(session.rows[0]?.user, 'anon');
       assert.equal(session.rows[0]?.role, 'anon');
 
-      const visible = await client.query<{ id: string }>(
-        'SELECT id FROM properties',
+      const visible = await client.query<{ id: string; lawyer_email: string; lawyer_phone: string }>(
+        'SELECT id, lawyer_email, lawyer_phone FROM properties',
       );
+      assert.equal(visible.rows[0]?.lawyer_email, 'lawyer@example.com');
+      assert.equal(visible.rows[0]?.lawyer_phone, '+972 54 123 4567');
       assert.deepEqual(visible.rows.map((row) => row.id), [activeId]);
 
       const hidden = await client.query(
@@ -694,6 +774,14 @@ describe('receiver-sale schema', { concurrency: 1 }, () => {
         'SELECT name, law_firm FROM receivers_public',
       );
       assert.deepEqual(directory.rows, [{ name: 'Dana Levi', law_firm: 'Levi Law' }]);
+      const directoryColumns = await client.query<{ column_name: string }>(
+        `SELECT column_name
+         FROM information_schema.columns
+         WHERE table_schema = 'public' AND table_name = 'receivers_public'`,
+      );
+      const directoryNames = directoryColumns.rows.map((row) => row.column_name);
+      assert.equal(directoryNames.includes('phone'), false);
+      assert.equal(directoryNames.includes('email'), false);
 
       const named = await client.query<{ name: string }>(
         'SELECT name FROM receivers',
@@ -782,7 +870,7 @@ describe('receiver-sale schema', { concurrency: 1 }, () => {
       const properties = await client.query('SELECT id FROM properties');
       assert.equal(properties.rowCount, 2);
       const versions = await client.query('SELECT version FROM schema_migrations');
-      assert.ok((versions.rowCount ?? 0) >= 7);
+      assert.ok((versions.rowCount ?? 0) >= 8);
     });
   });
 

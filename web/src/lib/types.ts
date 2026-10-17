@@ -56,7 +56,9 @@ export type ReceiverPublic = {
 
 export type Property = {
   id: string;
-  lawyer_email: string;
+  /** At least one of `lawyer_email` and `lawyer_phone` is set. */
+  lawyer_email: string | null;
+  lawyer_phone: string | null;
   law_firm: string;
   address: string;
   city: string;

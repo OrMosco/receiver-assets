@@ -17,6 +17,7 @@ import {
   formatSqm,
   mailtoHref,
   safeHttpUrl,
+  telHref,
 } from "@/lib/format";
 import { areaPlaceLabel, auctionCountdownLabel, daysLeftLabel, propertyStatusLabel, propertyTypeLabel } from "@/lib/labels";
 import { isUuid } from "@/lib/validate";
@@ -50,6 +51,7 @@ function PropertyArticle({ property }: { property: PropertyDetail }) {
   const place = areaPlaceLabel(property.area, property.city);
   const documentUrl = safeHttpUrl(property.document_url);
   const mailto = mailtoHref(property.lawyer_email, `פנייה לגבי ${title}`);
+  const tel = telHref(property.lawyer_phone);
 
   const priceRows = [
     property.min_price !== null
@@ -81,7 +83,12 @@ function PropertyArticle({ property }: { property: PropertyDetail }) {
   const contactRows: Fact[] = [
     { label: "משרד", value: property.law_firm },
     ...(property.receiver ? [{ label: "עורך דין", value: property.receiver.name }] : []),
-    { label: "אימייל", value: property.lawyer_email, dir: "ltr" as const },
+    ...(property.lawyer_email
+      ? [{ label: "אימייל", value: property.lawyer_email, dir: "ltr" as const }]
+      : []),
+    ...(property.lawyer_phone
+      ? [{ label: "טלפון", value: property.lawyer_phone, dir: "ltr" as const }]
+      : []),
   ];
 
   return (
@@ -141,6 +148,18 @@ function PropertyArticle({ property }: { property: PropertyDetail }) {
                 className={buttonClass("primary")}
               >
                 פנייה לעורך הדין
+              </a>
+            ) : null}
+            {tel ? (
+              <a
+                href={tel}
+                className={
+                  mailto
+                    ? "inline-flex h-9 items-center justify-center rounded-md border border-input bg-transparent px-4 text-sm font-medium hover:bg-accent"
+                    : "inline-flex h-9 items-center justify-center rounded-md bg-brand px-4 text-sm font-medium text-white shadow hover:bg-brand-hover"
+                }
+              >
+                חיוג לעורך הדין
               </a>
             ) : null}
             {documentUrl ? (

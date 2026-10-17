@@ -300,6 +300,7 @@ function property(
     | "image_source"
     | "image_is_illustrative"
     | "image_captured_at"
+    | "lawyer_phone"
   > & {
     address: string;
     property_type: PropertyType;
@@ -308,6 +309,7 @@ function property(
     image_source?: Property["image_source"];
     image_is_illustrative?: boolean;
     image_captured_at?: string | null;
+    lawyer_phone?: string | null;
     gush?: number | null;
     helka?: number | null;
   },
@@ -316,6 +318,7 @@ function property(
   if (!normalized) throw new Error(`Blank address on ${row.id}`);
   return {
     ...row,
+    lawyer_phone: row.lawyer_phone ?? null,
     image_url: row.image_url ?? null,
     image_source: row.image_source ?? null,
     image_is_illustrative: row.image_is_illustrative ?? false,
