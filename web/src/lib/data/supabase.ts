@@ -224,6 +224,8 @@ function mapProperty(row: Record<string, unknown>): PropertyWithDaysLeft {
     size_sqm: asNumber(row.size_sqm),
     gush: optionalNumber(row, "gush"),
     helka: optionalNumber(row, "helka"),
+    sub_helka: optionalNumber(row, "sub_helka"),
+    rooms: optionalNumber(row, "rooms"),
     min_price: asNumber(row.min_price),
     auction_at: nullableString(row.auction_at),
     market_comparison: nullableString(row.market_comparison),

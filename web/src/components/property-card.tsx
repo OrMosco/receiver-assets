@@ -21,8 +21,8 @@ export function PropertyCard({
 
 function PropertyGridCard({ property }: { property: PropertyListItem }) {
   const title = property.name ?? property.address;
-  const rooms = roomsFromName(property.name);
-  const parcel = parcelLine(property.gush, property.helka);
+  const rooms = roomsLabel(property.rooms, property.name);
+  const parcel = parcelLine(property.gush, property.helka, property.sub_helka);
   const auctionLine = property.auction_at
     ? `המכרז ב-${formatShortDateTime(property.auction_at)}`
     : "טרם נקבע מועד מכרז";
@@ -89,23 +89,30 @@ function OutlineChip({ label }: { label: string }) {
   );
 }
 
-/** Rooms are not a column. The chip appears only when the listing name already says "N חדרים". */
+/** Prefer the rooms column. 3.5 renders as "3.5 חדרים" and 3 as "3 חדרים". Otherwise parse the name. */
+function roomsLabel(rooms: number | null | undefined, name: string | null): string | null {
+  if (rooms != null && Number.isFinite(rooms)) {
+    const rounded = Math.round(rooms * 10) / 10;
+    const count = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+    return `${count} חדרים`;
+  }
+  return roomsFromName(name);
+}
+
 function roomsFromName(name: string | null): string | null {
   const match = name?.match(/(\d+)\s*חדרים/);
   return match ? `${match[1]} חדרים` : null;
 }
 
-/** Hide the words when both are absent. The description slot stays, so the card height does not change. */
-function parcelLine(gush: number | null | undefined, helka: number | null | undefined): string | null {
-  const parts = [
-    gush != null ? `גוש ${formatParcel(gush)}` : null,
-    helka != null ? `חלקה ${formatParcel(helka)}` : null,
-  ].filter((part) => part !== null);
-  return parts.length > 0 ? parts.join(" · ") : null;
-}
-
-function formatParcel(value: number): string {
-  return Number.isInteger(value) ? String(value) : String(value);
+/** Keep the description slot either way. Hide the words unless both גוש and חלקה are present. */
+function parcelLine(
+  gush: number | null | undefined,
+  helka: number | null | undefined,
+  subHelka: number | null | undefined,
+): string | null {
+  if (gush == null || helka == null) return null;
+  const line = `גוש ${gush} חלקה ${helka}`;
+  return subHelka != null ? `${line} תת-חלקה ${subHelka}` : line;
 }
 
 function PropertyListRow({ property }: { property: PropertyListItem }) {

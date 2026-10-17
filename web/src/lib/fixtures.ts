@@ -130,6 +130,8 @@ export const fixtureProperties = [
     size_sqm: 78,
     gush: 6904,
     helka: 12,
+    sub_helka: 2,
+    rooms: 3.5,
     min_price: 1_450_000,
     auction_at: "2026-11-15T11:00:00+02:00",
     market_comparison: "עסקאות דומות בפלורנטין נסגרו ב-1.6 עד 1.9 מיליון ש״ח",
@@ -312,6 +314,8 @@ function property(
     lawyer_phone?: string | null;
     gush?: number | null;
     helka?: number | null;
+    sub_helka?: number | null;
+    rooms?: number | null;
   },
 ): Property {
   const normalized = normalizeAddress(row.address);
@@ -325,6 +329,8 @@ function property(
     image_captured_at: row.image_captured_at ?? null,
     gush: row.gush ?? null,
     helka: row.helka ?? null,
+    sub_helka: row.sub_helka ?? null,
+    rooms: row.rooms ?? null,
     normalized_address: normalized,
     dedup_key: dedupKey(row.address, row.auction_at),
     scanned_at: SEED_TIMESTAMP,
