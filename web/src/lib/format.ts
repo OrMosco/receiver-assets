@@ -81,9 +81,20 @@ export function formatRelative(iso: string, now = Date.now()): string {
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export function mailtoHref(email: string, subject: string): string | null {
-  if (!EMAIL_PATTERN.test(email)) return null;
+export function mailtoHref(email: string | null, subject: string): string | null {
+  if (!email || !EMAIL_PATTERN.test(email)) return null;
   return `mailto:${email}?subject=${encodeURIComponent(subject)}`;
+}
+
+const PHONE_PATTERN = /^\+?[\d\s()\-]{6,23}\d$/;
+
+/** `tel:` link for a published lawyer phone. Returns null when the value is not dialable. */
+export function telHref(phone: string | null): string | null {
+  if (!phone || !PHONE_PATTERN.test(phone.trim())) return null;
+  const digits = phone.replace(/\D/g, "");
+  if (digits.length < 7 || digits.length > 15) return null;
+  const compact = phone.trim().replace(/[^\d+]/g, "");
+  return `tel:${compact}`;
 }
 
 export function safeHttpUrl(value: string | null): string | null {

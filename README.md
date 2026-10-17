@@ -53,7 +53,7 @@ With the anon key the site can:
 
 - Read `areas`.
 - Read `properties` and `properties_with_days_left` only when `status` is `active` and the row is not archived. That includes `image_url`, `image_source`, `image_is_illustrative`, `image_captured_at`, `days_left`, and `days_to_auction`. The view runs as the caller, so the same filter applies. When `image_is_illustrative` is true, the UI must say the photo is of the area, not of the property.
-- Read a receiver's `id`, `name`, and `law_firm` from `receivers_public` (or those columns on `receivers`). Email and phone are not granted. The public contact for a listing is `properties.lawyer_email`.
+- Read a receiver's `id`, `name`, and `law_firm` from `receivers_public` (or those columns on `receivers`). Email and phone on the receiver directory are not granted. The public contact for a listing is `properties.lawyer_email` and `properties.lawyer_phone`. Anon can read the phone the same way it can read the email.
 - Insert into `subscribers` and `subscriber_preferences` for the signup form.
 
 Generate both UUIDs in the browser and send them on the insert. Anon cannot read those tables back, so `.insert().select()` fails and a preference row needs the subscriber id the client already chose.
@@ -98,7 +98,7 @@ A normalized city / neighborhood list. `neighborhood` NULL means the whole city.
 
 ### Properties
 
-Court-receiver listings. Required: `lawyer_email` (the contact that matters on every row), `law_firm`, `address`, `city`, `property_type` (`apartment`, `house`, `plot`, `commercial`, `other`).
+Court-receiver listings. Required: `law_firm`, `address`, `city`, `property_type` (`apartment`, `house`, `plot`, `commercial`, `other`), and a lawyer contact. `lawyer_email` and `lawyer_phone` are each optional, and at least one must be present. A clipping that prints only a phone is a valid listing. When an email is present it still has to look like an email. A phone, when present, is digits with an optional leading `+`, spaces, hyphens, and parentheses (7–15 digits, at most 24 characters). The trigger stores both fields trimmed, and stores a blank as null. The phone is kept as published. Dedup and alerts do not use it, so there is no separate digits-only column.
 
 Optional: `name`, `normalized_address`, `area_id`, `size_sqm`, `min_price`, `auction_at`, `market_comparison`, `avg_price_per_sqm`, `recommended_bid`, `receiver_id`, `document_url` (the lawyer's document), and a photograph (`image_url`, `image_source`, `image_captured_at`, `image_is_illustrative`).
 
@@ -125,7 +125,7 @@ Neither is stored, because both depend on the clock. The view uses `security_inv
 
 `is_archived` and `archived_at` hide a listing without removing it. A `BEFORE DELETE` trigger rejects every `DELETE` with SQLSTATE `23001`. `DELETE` is also revoked from `PUBLIC`. Superusers can still `TRUNCATE` or disable the trigger; application code should not.
 
-The listing's `law_firm` and `lawyer_email` are stored on the property even when `receiver_id` is set, so the row keeps the contact details as published.
+The listing's `law_firm`, `lawyer_email`, and `lawyer_phone` are stored on the property even when `receiver_id` is set, so the row keeps the contact details as published. `receivers_public` still does not expose the receiver directory's email or phone.
 
 ### Dedup
 
@@ -163,7 +163,7 @@ Subscribers added later are not backfilled automatically. Run `SELECT create_ale
 - `properties (status)`
 - `properties (area_id)`
 - `properties (expires_at) WHERE NOT is_archived` — used by the archive job
-- `properties (lawyer_email)`, `properties (receiver_id)`
+- `properties (lawyer_email)`, `properties (lawyer_phone) WHERE lawyer_phone IS NOT NULL`, `properties (receiver_id)`
 - `subscriber_preferences (subscriber_id)`, `subscriber_preferences (area_id)`
 - `alerts (status)`, plus the unique `(property_id, subscriber_id)` index
 

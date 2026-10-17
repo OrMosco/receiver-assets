@@ -212,7 +212,8 @@ function mapProperty(row: Record<string, unknown>): PropertyWithDaysLeft {
 
   return {
     id: requiredString(row.id, "id"),
-    lawyer_email: requiredString(row.lawyer_email, "lawyer_email"),
+    lawyer_email: nullableString(row.lawyer_email),
+    lawyer_phone: optionalString(row, "lawyer_phone"),
     law_firm: requiredString(row.law_firm, "law_firm"),
     address: requiredString(row.address, "address"),
     city: requiredString(row.city, "city"),
