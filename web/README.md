@@ -28,23 +28,31 @@ Open [http://localhost:3000](http://localhost:3000).
 | `npm run build` | Production build |
 | `npm run start` | Serve the production build |
 | `npm run lint` | ESLint |
+| `npm run typecheck` | `tsc --noEmit` |
+| `npm run test` | Unit tests for room parsing and the data-source guard |
 
 ## Data source
 
 There is a small repository in `src/lib/data`. It has two implementations:
 
-- **Mock** (default). Typed fixtures in `src/lib/fixtures.ts`, converted from `db/seed.sql`. `normalized_address`, `dedup_key`, and `expires_at` follow the migration triggers: address normalization, the Jerusalem auction date, and `scanned_at` plus 30 days. In the fixture, `scanned_at` is fixed at 1 Oct 2026 06:00 UTC so `days_left` is reproducible. The SQL seed uses `now()` instead.
-- **Supabase**, via `@supabase/supabase-js`, when both env vars below are set.
+- **Supabase**, via `@supabase/supabase-js`, when both env vars below are set. A running production server requires both. `next build` does not call the database; CI passes dummy values.
+- **Mock**, typed fixtures in `src/lib/fixtures.ts`, converted from `db/dev/seed.sql`. `normalized_address`, `dedup_key`, and `expires_at` follow the migration triggers: address normalization, the Jerusalem auction date, and `scanned_at` plus 30 days. In the fixture, `scanned_at` is fixed at 1 Oct 2026 06:00 UTC so `days_left` is reproducible. The SQL seed uses `now()` instead. Mocks load only when `NODE_ENV=development` (what `next dev` sets) and `NEXT_PUBLIC_USE_MOCKS=1`.
 
-The server reads the env vars on each request (they are not inlined at build time). Restart `npm run dev` after changing them.
+The server reads the env vars on each request (the names are assembled so the bundler does not inline them). Restart `npm run dev` after changing them.
 
-`.env.example` already has the live project's publishable URL and anon key. Next.js does not load that file on its own:
+Next.js does not load `.env.example` on its own:
 
 ```bash
 cp .env.example .env.local
 ```
 
-Both values must be non-empty. If either is missing, the app stays on the mock. A configured project that rejects a call does **not** fall back to the mock.
+Both Supabase values must be non-empty. If either is missing outside the mock flag above, `getRepository()` throws and the page shows the error screen. A configured project that rejects a call does not fall back to the mock.
+
+Local fixtures:
+
+```bash
+NEXT_PUBLIC_USE_MOCKS=1 npm run dev
+```
 
 Anon access follows migration `006_rls_public_access.sql`:
 
@@ -54,7 +62,7 @@ Anon access follows migration `006_rls_public_access.sql`:
 - Insert into `subscribers` and `subscriber_preferences`. Anon cannot read those tables back, so the client generates both UUIDs and does not chain `.select()` (or `.delete()`) after the insert. A duplicate email comes back as unique violation `23505`.
 - Alerts are not readable.
 
-The live project currently has one active listing, the Florentin apartment, so the feed shows that card. Signup writes a real row.
+Until migration `011_seed_cleanup` is applied, the hosted project still has the Florentin demo listing, so the feed shows that card. After migrate, that listing and the other demo rows are gone. Signup writes a real row.
 
 ### What the mock feed shows
 

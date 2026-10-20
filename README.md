@@ -25,14 +25,20 @@ Supabase requires SSL. Keep `?sslmode=require` on the URI. That encrypts the ses
 ```bash
 cp .env.example .env   # then paste the Supabase URI
 npm install
-npm run setup          # migrate, then seed, against DATABASE_URL
+npm run migrate        # apply migrations, including demo-data cleanup. Does not seed.
+```
+
+Demo rows are not part of migrate. To load them into a development database only:
+
+```bash
+ALLOW_DEV_SEED=1 npm run seed
 ```
 
 | Command | What it does |
 | --- | --- |
-| `npm run setup` | Apply migrations and load sample data |
+| `npm run setup` | Apply migrations. Same as `npm run migrate`. Does not load demo data. |
 | `npm run migrate` | Apply SQL files in `migrations/` |
-| `npm run seed` | Load the sample rows in `db/seed.sql` (safe to repeat) |
+| `npm run seed` | Load `db/dev/seed.sql` when `ALLOW_DEV_SEED=1`. Refuses `NODE_ENV=production`. |
 | `npm run archive` | Archive expired or closed properties |
 | `npm test` | Reset schema `public` on `TEST_DATABASE_URL`, migrate, and run the checks |
 
@@ -190,7 +196,7 @@ That registers `archive-expired-properties` at 03:15 UTC every day. The job runs
 
 ## Sample data
 
-`npm run seed` inserts five areas (Tel Aviv and Florentin, Jerusalem, Haifa, Beer Sheva), two law firms, three subscribers, and four listings:
+`db/dev/seed.sql` is development-only. `npm run migrate` and `npm run setup` do not load it. `ALLOW_DEV_SEED=1 npm run seed` inserts five areas (Tel Aviv and Florentin, Jerusalem, Haifa, Beer Sheva), two law firms, three subscribers, and four listings. The command refuses to run when `NODE_ENV=production`, even if the flag is set. Do not point it at a production database.
 
 | Listing | Status | What happens |
 | --- | --- | --- |
@@ -200,6 +206,12 @@ That registers `archive-expired-properties` at 03:15 UTC every day. The job runs
 | Beer Sheva plot | `closed` | Still visible until `npm run archive` |
 
 Auction timestamps on the sample rows are fixed in 2026 so running the seed twice does not create new listings. `scanned_at` is `now()` on the first insert, so expiry is 30 days from the first seed.
+
+### Removing demo data
+
+Migration `011_seed_cleanup.sql` deletes the demo listings, their alerts, the demo subscribers and preferences, and the two demo receivers. It matches the fixed seed UUIDs from `db/dev/seed.sql` and a seed marker (an email ending in `.example`, a subscriber at `@example.com`, a document on `https://example.com/`, or one of the two demo law firms). A seed id whose contact was edited into a real listing is left in place, and a notice names that id. City rows in `areas` are kept. `010` is reserved and is not a migration in this repository.
+
+`npm run migrate` applies the file once, inside the migrator's transaction. Running it again is a no-op. To run the file by itself, open the Supabase SQL editor (or `psql` on the direct / session connection, port 5432) and execute `migrations/011_seed_cleanup.sql`. Do not use the transaction pooler for `npm run migrate`. The cleanup does not connect anywhere by itself; nothing in this repository runs it against a hosted database until you point `DATABASE_URL` at that database and run migrate.
 
 ## Tests
 
