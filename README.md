@@ -180,7 +180,7 @@ VALUES ('<auth.users.id>', 'you@example.com');
 
 Once `reviewed_at` is set, a `service_role` update — the Collec upsert — does not change the published row and does not reset `status` to `new` or clear the review columns. Changed fields are inserted into `property_change_proposals` with reason `reviewed_locked`, and the previous pending proposal for that property is marked `superseded`. The upsert still succeeds. Proposals are not applied by themselves. On a `legacy_unreviewed` row that has not been reviewed, `service_role` may still change listing content, but a change to `status`, `is_archived`, or `archived_at` is pinned and recorded with reason `legacy_status`. The daily archive job runs as the database owner, so it can still archive an expired or closed legacy row.
 
-Collec has to use `service_role`. A session whose `current_user` is the table owner does not take this path. `reviewed_by` is on `properties_with_days_left` because that view selects every property column, so the anon key can see the approving admin's id on a public listing.
+Collec has to use `service_role`. A session whose `current_user` is the table owner does not take this path. `properties_with_days_left` lists columns explicitly and omits `reviewed_at`, `reviewed_by`, and `legacy_unreviewed`. Those three columns are also revoked from `anon` and `authenticated` on `properties`, so the anon key cannot select them from the base table either. `property_change_proposals` is not granted to `anon`. `service_role` can still read the review columns.
 
 `db/verify_010_admin_review.sql` checks these rules and rolls the transaction back. Run it as the migration owner on a database that already has 010 applied. It is not part of `npm test`.
 

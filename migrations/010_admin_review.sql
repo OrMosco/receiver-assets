@@ -250,7 +250,7 @@ ALTER TABLE properties
 COMMENT ON COLUMN properties.reviewed_at IS
   'When an admin last approved this listing through approve_property(). Null means not reviewed, including legacy_unreviewed rows that are still active.';
 COMMENT ON COLUMN properties.reviewed_by IS
-  'auth.users id of the admin who last approved the listing. Not a foreign key, so deleting the user keeps the historical id. Visible on the public view because that view expands every property column.';
+  'auth.users id of the admin who last approved the listing. Not a foreign key, so deleting the user keeps the historical id. Not on properties_with_days_left. anon and authenticated have no SELECT on this column.';
 COMMENT ON COLUMN properties.legacy_unreviewed IS
   'True only for listings that were already active when review columns were added. They stay published. Or decides later whether to approve or unpublish them. Cleared by approve_property().';
 
@@ -601,6 +601,51 @@ CREATE POLICY property_change_proposals_service_select
   TO service_role
   USING (true);
 
+-- The public catalog must not carry the reviewer id or the review flags.
+-- An explicit list, not p.*, so a later column is not published by accident.
+-- proposals live on property_change_proposals and are not in this view.
+-- A table-level SELECT cannot be narrowed with REVOKE on a column, so replace
+-- anon's table grant with the public columns only. service_role keeps ALL
+-- from migration 006, including the review columns. authenticated had no
+-- table SELECT and still does not.
+REVOKE SELECT ON properties FROM PUBLIC, anon, authenticated;
+GRANT SELECT (
+  id,
+  lawyer_email,
+  law_firm,
+  address,
+  city,
+  property_type,
+  name,
+  normalized_address,
+  area_id,
+  size_sqm,
+  min_price,
+  auction_at,
+  market_comparison,
+  avg_price_per_sqm,
+  recommended_bid,
+  receiver_id,
+  document_url,
+  status,
+  scanned_at,
+  expires_at,
+  is_archived,
+  archived_at,
+  dedup_key,
+  created_at,
+  updated_at,
+  image_url,
+  image_source,
+  image_is_illustrative,
+  image_captured_at,
+  lawyer_phone,
+  gush,
+  helka,
+  sub_helka,
+  rooms
+) ON properties TO anon;
+
 -- The view from 009 expanded p.* before these columns existed.
 -- CREATE OR REPLACE cannot insert columns ahead of days_left, so drop and recreate.
 DROP VIEW properties_with_days_left;
@@ -608,7 +653,40 @@ DROP VIEW properties_with_days_left;
 CREATE VIEW properties_with_days_left
 WITH (security_invoker = true) AS
 SELECT
-  p.*,
+  p.id,
+  p.lawyer_email,
+  p.law_firm,
+  p.address,
+  p.city,
+  p.property_type,
+  p.name,
+  p.normalized_address,
+  p.area_id,
+  p.size_sqm,
+  p.min_price,
+  p.auction_at,
+  p.market_comparison,
+  p.avg_price_per_sqm,
+  p.recommended_bid,
+  p.receiver_id,
+  p.document_url,
+  p.status,
+  p.scanned_at,
+  p.expires_at,
+  p.is_archived,
+  p.archived_at,
+  p.dedup_key,
+  p.created_at,
+  p.updated_at,
+  p.image_url,
+  p.image_source,
+  p.image_is_illustrative,
+  p.image_captured_at,
+  p.lawyer_phone,
+  p.gush,
+  p.helka,
+  p.sub_helka,
+  p.rooms,
   FLOOR(EXTRACT(EPOCH FROM (p.expires_at - now())) / 86400)::integer AS days_left,
   CASE
     WHEN p.auction_at IS NULL THEN NULL
@@ -617,12 +695,12 @@ SELECT
 FROM properties p;
 
 COMMENT ON VIEW properties_with_days_left IS
-  'Properties plus days_left (whole days until expires_at, record expiry) and days_to_auction (whole days until auction_at, null when there is no auction). Both use now() and are negative after that instant. security_invoker so property row security applies. Includes lawyer_phone, gush, helka, sub_helka, rooms, reviewed_at, reviewed_by, and legacy_unreviewed. reviewed_by is the approving admin id and is readable wherever the row is readable. Photographs are never AI-generated.';
+  'Public listing columns plus days_left (whole days until expires_at) and days_to_auction (whole days until auction_at, null when there is no auction). Both use now() and are negative after that instant. security_invoker so property row security applies. Omits reviewed_at, reviewed_by, and legacy_unreviewed. Photographs are never AI-generated.';
 
 -- Recreating the view picks up Supabase default privileges, which grant anon and
 -- authenticated INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, and TRIGGER.
 -- anon and authenticated may only select this view.
-REVOKE ALL ON properties_with_days_left FROM anon, authenticated;
+REVOKE ALL ON properties_with_days_left FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON properties_with_days_left TO anon, authenticated, service_role;
 
 -- ---------------------------------------------------------------------------

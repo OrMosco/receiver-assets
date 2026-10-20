@@ -518,6 +518,65 @@ BEGIN
     RAISE EXCEPTION 'anon can no longer read the active reviewed listing';
   END IF;
 
+  IF EXISTS (
+    SELECT 1
+    FROM information_schema.columns
+    WHERE table_schema = 'public'
+      AND table_name = 'properties_with_days_left'
+      AND column_name IN ('reviewed_by', 'reviewed_at', 'legacy_unreviewed')
+  ) THEN
+    RAISE EXCEPTION 'properties_with_days_left exposes review columns';
+  END IF;
+
+  IF has_column_privilege('anon', 'public.properties', 'reviewed_by', 'SELECT')
+     OR has_column_privilege('anon', 'public.properties', 'reviewed_at', 'SELECT')
+     OR has_column_privilege('anon', 'public.properties', 'legacy_unreviewed', 'SELECT')
+     OR has_column_privilege('authenticated', 'public.properties', 'reviewed_by', 'SELECT')
+  THEN
+    RAISE EXCEPTION 'anon or authenticated can select a review column';
+  END IF;
+
+  IF NOT has_column_privilege('anon', 'public.properties', 'id', 'SELECT')
+     OR NOT has_column_privilege('anon', 'public.properties', 'status', 'SELECT')
+     OR NOT has_table_privilege('anon', 'public.properties_with_days_left', 'SELECT')
+     OR has_table_privilege('anon', 'public.properties_with_days_left', 'INSERT')
+     OR has_table_privilege('anon', 'public.properties_with_days_left', 'UPDATE')
+     OR has_table_privilege('anon', 'public.properties_with_days_left', 'DELETE')
+  THEN
+    RAISE EXCEPTION 'anon listing grants are no longer select-only';
+  END IF;
+
+  IF NOT has_column_privilege('service_role', 'public.properties', 'reviewed_by', 'SELECT') THEN
+    RAISE EXCEPTION 'service_role lost select on reviewed_by';
+  END IF;
+
+  BEGIN
+    EXECUTE 'SET LOCAL ROLE anon';
+    PERFORM reviewed_by FROM properties WHERE id = legacy_id;
+    RAISE EXCEPTION 'anon read properties.reviewed_by';
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+  END;
+
+  BEGIN
+    EXECUTE 'SET LOCAL ROLE anon';
+    PERFORM reviewed_by FROM properties_with_days_left WHERE id = legacy_id;
+    RAISE EXCEPTION 'anon read reviewed_by from properties_with_days_left';
+  EXCEPTION
+    WHEN undefined_column OR insufficient_privilege THEN
+      NULL;
+  END;
+
+  BEGIN
+    EXECUTE 'SET LOCAL ROLE anon';
+    PERFORM 1 FROM property_change_proposals;
+    RAISE EXCEPTION 'anon read property_change_proposals';
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+  END;
+
   UPDATE properties
   SET is_archived = true, archived_at = now()
   WHERE id = draft_id;
