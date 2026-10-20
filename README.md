@@ -74,7 +74,7 @@ If Storage is missing, or the role cannot change it, the migration still adds th
 
 Uploads are real photographs only. Do not generate images with AI, and do not add an AI value to `image_source`.
 
-Migrations are plain SQL, applied in filename order inside a transaction, and recorded in `schema_migrations` with a checksum. Do not edit a file after it has been applied. There are no down migrations.
+Migrations are plain SQL, applied in filename order inside a transaction, and recorded in `schema_migrations` with a checksum. Do not edit a file after it has been applied. The migrate runner does not apply down migrations. `010_admin_review.sql` keeps a commented rollback at the bottom of the file for a manual revert.
 
 ## Schema
 
@@ -112,6 +112,10 @@ There is no publication-source column (which newspaper the listing was scanned f
 
 `status` is `new`, `pending_approval`, `active`, `closed`, or `not_relevant` (default `new`).
 
+Application roles cannot make a listing `active` by inserting or updating it. `anon`, `authenticated`, `service_role`, and `authenticator` get SQLSTATE `42501` from `properties_guard_publication` unless the row was already `active`. The application path is `approve_property(uuid)`, which is `SECURITY DEFINER` and runs only when `is_admin()` is true. It stamps `reviewed_at` and `reviewed_by`, clears `legacy_unreviewed`, and refuses an archived row. The database owner — migrations, `npm run seed`, and the SQL editor — can still set `status` directly. That session is the break-glass path, and it does not count as a review.
+
+Rows that were already `active` when migration `010_admin_review` ran stay `active`. The migration sets `legacy_unreviewed` on them and does not unpublish them. `reviewed_at` stays null until an admin approves them. A later `npm run seed` insert is not part of that backfill.
+
 `scanned_at` defaults to `now()`. `expires_at` is a generated column: `scanned_at` plus 30 days, added in UTC so a daylight-saving change does not move the deadline. Changing `scanned_at` moves the expiry.
 
 `properties_with_days_left` adds two clocks, both whole days from `now()` and negative after that instant:
@@ -148,7 +152,7 @@ Before each insert or update, a trigger writes:
 
 `alerts`: `property_id`, `subscriber_id`, `channel`, `status` (`pending`, `sent`, `failed`), `sent_at`. Unique on `(property_id, subscriber_id)`.
 
-When a property is inserted as `active`, or its status changes to `active`, and it is not archived, `create_alerts_for_property` inserts one pending alert per matching **active** subscriber. `channel` is a snapshot of `preferred_channel` at that moment. Activating the same property again does not create a second alert.
+When a property is inserted as `active`, or its status changes to `active`, and it is not archived, `create_alerts_for_property` inserts one pending alert per matching **active** subscriber. Approving a legacy row that is already `active` does not create a second alert. `channel` is a snapshot of `preferred_channel` at that moment. Activating the same property again does not create a second alert.
 
 A preference matches when:
 
@@ -159,6 +163,27 @@ A preference matches when:
 
 Subscribers added later are not backfilled automatically. Run `SELECT create_alerts_for_property('<id>');` for listings that are already active.
 
+### Admin review
+
+`admin_users` is the allowlist: `user_id` (a Supabase `auth.users` id), `email`, and `created_at`. On Supabase the id has a foreign key to `auth.users` with `ON DELETE CASCADE`. A database without the `auth` schema keeps the uuid column and skips the key, so tests can still migrate. `is_admin()` is `STABLE` and `SECURITY DEFINER`. It is true when `auth.uid()` — or, without that function, the JWT `sub` claim — is in the allowlist.
+
+Insert the first admin as the database owner:
+
+```sql
+INSERT INTO admin_users (user_id, email)
+VALUES ('<auth.users.id>', 'you@example.com');
+```
+
+`anon` has no grants on `admin_users`, `audit_log`, or `property_change_proposals`. `authenticated` can `SELECT` those tables only through policies that call `is_admin()`. `service_role` can `SELECT` and cannot insert, update, or delete them. Supabase grants new tables to `anon` and `authenticated` by default; migration 010 revokes that. Row security is enabled and is not forced, so the owner and a `SECURITY DEFINER` function owned by the owner can still write.
+
+`audit_log` stores property inserts, field edits, and status changes: `table_name`, `row_id`, `action` (`insert`, `update`, `status_change`), `old`, `new`, `actor` (JWT user id, null for the owner and for `service_role`), and `at`. The legacy backfill is not audited. API roles cannot write this table. The audit trigger skips a write that changed nothing.
+
+Once `reviewed_at` is set, a `service_role` update — the Collec upsert — does not change the published row and does not reset `status` to `new` or clear the review columns. Changed fields are inserted into `property_change_proposals` with reason `reviewed_locked`, and the previous pending proposal for that property is marked `superseded`. The upsert still succeeds. Proposals are not applied by themselves. On a `legacy_unreviewed` row that has not been reviewed, `service_role` may still change listing content, but a change to `status`, `is_archived`, or `archived_at` is pinned and recorded with reason `legacy_status`. The daily archive job runs as the database owner, so it can still archive an expired or closed legacy row.
+
+Collec has to use `service_role`. A session whose `current_user` is the table owner does not take this path. `reviewed_by` is on `properties_with_days_left` because that view selects every property column, so the anon key can see the approving admin's id on a public listing.
+
+`db/verify_010_admin_review.sql` checks these rules and rolls the transaction back. Run it as the migration owner on a database that already has 010 applied. It is not part of `npm test`.
+
 ## Indexes
 
 - `properties (auction_at)`
@@ -167,6 +192,9 @@ Subscribers added later are not backfilled automatically. Run `SELECT create_ale
 - `properties (expires_at) WHERE NOT is_archived` — used by the archive job
 - `properties (lawyer_email)`, `properties (lawyer_phone) WHERE lawyer_phone IS NOT NULL`, `properties (receiver_id)`
 - `properties (gush, helka) WHERE gush IS NOT NULL AND helka IS NOT NULL`
+- `properties (id) WHERE legacy_unreviewed`
+- `audit_log (table_name, row_id, at)`, `audit_log (at)`
+- `property_change_proposals (property_id, created_at)`, plus one pending proposal per property
 - `subscriber_preferences (subscriber_id)`, `subscriber_preferences (area_id)`
 - `alerts (status)`, plus the unique `(property_id, subscriber_id)` index
 
@@ -212,7 +240,7 @@ Create a **second** Supabase project for tests and paste its direct (or session-
 - the archive job archives expired and closed rows only
 - `DELETE` on `properties` fails and the row remains
 - dedup uses the normalized address and the Jerusalem auction date
-- becoming `active` creates one alert per matching subscriber, and a second activation does not duplicate it
+- becoming `active` creates one alert per matching subscriber, and a second activation does not duplicate it. The test session is the table owner, which may still set `status` directly; `db/verify_010_admin_review.sql` covers the application-role rejection and `approve_property`
 - anon, simulated with `SET ROLE` and `request.jwt.claims`, can only read active listings and can insert a signup; `service_role` can read alerts and hidden listings
 
 Tests do not connect to `DATABASE_URL` for that reset. They refuse to start when `TEST_DATABASE_URL` is missing, or when it is the same database — or the same Supabase project — as `DATABASE_URL`. A direct URL and a pooler URL for one project count as the same project. Other schemas (`auth`, `storage`, `extensions`) are left in place.
