@@ -8,7 +8,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --experimental-strip-types --test src/lib/rooms.test.ts"
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "node --experimental-strip-types --test src/lib/rooms.test.ts src/lib/data/source.test.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.117.3",

@@ -1,5 +1,5 @@
 /**
- * Typed copy of `db/seed.sql`.
+ * Typed copy of `db/dev/seed.sql`.
  *
  * The SQL defaults `scanned_at`, `created_at`, and `signed_up_at` to `now()` and
  * a trigger fills `normalized_address`, `dedup_key`, `expires_at`, and `archived_at`.
@@ -7,7 +7,7 @@
  * and `days_left` stay reproducible. Auction timestamps match the seed.
  *
  * The Florentin apartment is `active`, plus two web-only active listings used to
- * check that grid cards stay the same height. Those two are not in `db/seed.sql`.
+ * check that grid cards stay the same height. Those two are not in `db/dev/seed.sql`.
  * The Haifa house, Jerusalem shop, and Beer Sheva plot stay out of the feed.
  */
 

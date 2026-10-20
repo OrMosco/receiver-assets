@@ -1,7 +1,10 @@
--- Sample receivers, areas, subscribers, and listings for local development.
+-- DEV ONLY. Not applied by `npm run migrate` or `npm run setup`.
+-- Load with `ALLOW_DEV_SEED=1 npm run seed` against a development database.
+-- `scripts/seed.ts` refuses when NODE_ENV=production, even if the flag is set.
 -- Safe to run more than once: each insert skips rows whose id is already present.
 -- The active Florentin apartment alerts מיכל (Tel Aviv, apartments, up to 2,000,000).
 -- The closed Beer Sheva plot stays visible until `npm run archive`.
+-- Fixed ids below are the seed markers removed by migrations/011_seed_cleanup.sql.
 
 INSERT INTO areas (id, city, neighborhood)
 SELECT v.id, v.city, v.neighborhood

@@ -1,9 +1,10 @@
 import { databaseUrl } from '../src/env.ts';
-import { seed } from '../src/seed.ts';
+import { assertDevSeedAllowed, seed } from '../src/seed.ts';
 
 try {
+  assertDevSeedAllowed();
   await seed(databaseUrl());
-  console.log('Seed data loaded.');
+  console.log('Dev seed data loaded from db/dev/seed.sql.');
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);
   process.exit(1);
