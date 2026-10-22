@@ -8,7 +8,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "setup": "tsx scripts/migrate.ts && tsx scripts/seed.ts",
+    "setup": "tsx scripts/migrate.ts",
     "migrate": "tsx scripts/migrate.ts",
     "seed": "tsx scripts/seed.ts",
     "archive": "tsx scripts/archive.ts",

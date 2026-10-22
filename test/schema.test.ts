@@ -169,10 +169,11 @@ before(async () => {
     '008_lawyer_phone.sql',
     '009_parcel_rooms_and_grants.sql',
     '010_admin_review.sql',
+    '011_seed_cleanup.sql',
   ]);
   const second = await migrate(url);
   assert.deepEqual(second.applied, []);
-  assert.equal(second.skipped.length, 10);
+  assert.equal(second.skipped.length, 11);
   pool = new pg.Pool({
     ...pgConfig(url),
     options: '-c search_path=public',
