@@ -106,7 +106,7 @@ Two radii:
 | Filter chip | `FilterChip` in `src/app/page.tsx` | A city or property-type filter with a count. Hidden as a group when fewer than two values exist. |
 | View toggle | `SiteNav` in `src/components/site-nav.tsx` | Cards vs list. Header only, and only on the feed. |
 | Days badge | `AuctionCountdownBadge` | Whole days until `auction_at`. Not record expiry. |
-| Image | `PropertyMedia` | Card, list, and hero. A real `image_url` wins. Side and desktop cards otherwise use a city photo from `src/lib/city-images.ts` (`next/image`, empty alt, short top scrim). Every other city keeps the per-type illustration on `bg-media-gradient`. Illustrative photos get the label תמונה להמחשה של האזור. Author, license, and source stay in that map and are not shown in the UI yet. |
+| Image | `PropertyMedia` | Card, list, and hero. A real `image_url` wins. Side and desktop cards otherwise use a city photo from `src/lib/city-images.ts` (`next/image`, alt `תמונה להמחשה: <city>`, short top scrim). Every other city keeps the per-type illustration on `bg-media-gradient`. Illustrative photos get the label תמונה להמחשה של האזור. Author, license, and source stay in that map and are not shown in the UI yet. |
 | Button | `Button` and `buttonClass` | Primary actions and quiet secondary actions. Links that look like buttons use `buttonClass`. |
 
 ## Anti-patterns

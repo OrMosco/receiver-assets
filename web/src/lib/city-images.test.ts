@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { cityImage, cityImageCredits, normalizeCityKey } from "./city-images.ts";
+import { cityAliasKey, cityAliases, cityImage, cityImageCredits, normalizeCityKey } from "./city-images.ts";
 
 describe("normalizeCityKey", () => {
   it("trims and treats hyphens and spaces as the same separator", () => {
@@ -29,11 +29,31 @@ describe("cityImage", () => {
     assert.equal(cityImage("נס ציונה")?.license, "CC BY-SA 3.0");
     assert.equal(cityImage("ראשון לציון")?.author, "Amos Meron");
     assert.equal(cityImage("אור יהודה")?.src, "/cities/or-yehuda.jpg");
+    assert.equal(cityImage("אור יהודה")?.author, "Oyoyoy");
     assert.equal(cityImage("אבן יהודה")?.license, "CC BY 2.5");
     assert.equal(cityImage("עכו")?.author, "Geagea");
     assert.equal(cityImage("הודיה")?.src, "/cities/hodaya.jpg");
     assert.equal(cityImage("ניר צבי")?.src, "/cities/nir-zvi.jpg");
     assert.equal(cityImage("חד נס")?.author, "Biegel");
+  });
+
+  it("resolves shorter spellings from the alias list", () => {
+    const telAviv = cityImage("תל אביב-יפו");
+    const rishon = cityImage("ראשון לציון");
+    assert.ok(telAviv);
+    assert.ok(rishon);
+    assert.equal(cityImage("תל אביב")?.src, telAviv.src);
+    assert.equal(cityImage("תל-אביב")?.src, telAviv.src);
+    assert.equal(cityImage('ת"א')?.src, telAviv.src);
+    assert.equal(cityImage("ת״א")?.src, telAviv.src);
+    assert.equal(cityImage("  ת״א  ")?.city, "תל אביב-יפו");
+    assert.equal(cityImage("ראשל״צ")?.src, rishon.src);
+    assert.equal(cityImage('ראשל"צ')?.src, rishon.src);
+    assert.equal(cityImage("ראשל״צ")?.city, "ראשון לציון");
+    for (const { alias, city } of cityAliases) {
+      assert.equal(cityImage(alias)?.city, city);
+      assert.equal(cityAliasKey(alias).includes('"'), false);
+    }
   });
 
   it("leaves cities without a chosen photo on the gradient", () => {

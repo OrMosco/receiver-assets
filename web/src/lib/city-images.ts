@@ -4,6 +4,7 @@
  *
  * Names are the exact `properties_with_days_left.city` strings. Lookup
  * trims and treats hyphens (including Hebrew maqaf) and spaces as the same.
+ * `cityAliases` adds shorter spellings such as ת"א and ראשל״צ.
  */
 
 export type CityImage = {
@@ -52,7 +53,7 @@ export const cityImages = {
   },
   "אור יהודה": {
     src: "/cities/or-yehuda.jpg",
-    author: "Oyoyoy (talk) 13:55, 8 May 2010 (UTC)",
+    author: "Oyoyoy",
     license: "CC BY-SA 4.0",
     licenseUrl: bySa40,
     sourceUrl: "https://commons.wikimedia.org/wiki/File:Or_Yehuda_2010.jpg",
@@ -107,6 +108,15 @@ export function normalizeCityKey(city: string): string {
     .replace(/\s+/g, " ");
 }
 
+/** Shorter spellings that should use the same city photo. */
+export const cityAliases = [
+  { alias: "תל אביב", city: "תל אביב-יפו" },
+  { alias: 'ת"א', city: "תל אביב-יפו" },
+  { alias: "ת״א", city: "תל אביב-יפו" },
+  { alias: "ראשל״צ", city: "ראשון לציון" },
+  { alias: 'ראשל"צ', city: "ראשון לציון" },
+] as const satisfies readonly { alias: string; city: CreditedCity }[];
+
 const byKey = new Map<string, CityImageCredit>(
   (Object.entries(cityImages) as [CreditedCity, CityImage][]).map(([city, image]) => [
     normalizeCityKey(city),
@@ -114,9 +124,22 @@ const byKey = new Map<string, CityImageCredit>(
   ]),
 );
 
+/** Same as `normalizeCityKey`, plus straight, curly, and Hebrew quotation marks removed. */
+export function cityAliasKey(city: string): string {
+  return normalizeCityKey(city).replace(/[\u0022\u0027\u05f3\u05f4\u2018\u2019\u201c\u201d]/g, "");
+}
+
+const aliasByKey = new Map<string, CreditedCity>(
+  cityAliases.map(({ alias, city }) => [cityAliasKey(alias), city]),
+);
+
 export function cityImage(city: string | null | undefined): CityImageCredit | null {
   if (!city) return null;
-  return byKey.get(normalizeCityKey(city)) ?? null;
+  const direct = byKey.get(normalizeCityKey(city));
+  if (direct) return direct;
+  const canonical = aliasByKey.get(cityAliasKey(city));
+  if (!canonical) return null;
+  return byKey.get(normalizeCityKey(canonical)) ?? null;
 }
 
 export function cityImageCredits(): CityImageCredit[] {

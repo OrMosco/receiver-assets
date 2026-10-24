@@ -67,7 +67,7 @@ export function PropertyMedia({
         <>
           <Image
             src={cityPhoto.src}
-            alt=""
+            alt={`תמונה להמחשה: ${cityPhoto.city}`}
             fill
             sizes={
               side
