@@ -38,6 +38,7 @@ function PropertyGridCard({ property }: { property: PropertyListItem }) {
           propertyType={property.property_type}
           alt={title}
           variant="showcase"
+          city={property.city}
         />
         <div className="pointer-events-none absolute top-4 z-20 ltr:left-4 rtl:right-4">
           <AuctionCountdownBadge days={property.days_to_auction} />
@@ -98,6 +99,7 @@ function PropertySideCard({ property }: { property: PropertyListItem }) {
             propertyType={property.property_type}
             alt={title}
             variant="side"
+            city={property.city}
           />
           <div className="pointer-events-none absolute top-1 right-1 left-1 z-20 flex">
             <AuctionCountdownBadge days={property.days_to_auction} dense />

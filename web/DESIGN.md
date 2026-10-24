@@ -106,7 +106,7 @@ Two radii:
 | Filter chip | `FilterChip` in `src/app/page.tsx` | A city or property-type filter with a count. Hidden as a group when fewer than two values exist. |
 | View toggle | `SiteNav` in `src/components/site-nav.tsx` | Cards vs list. Header only, and only on the feed. |
 | Days badge | `AuctionCountdownBadge` | Whole days until `auction_at`. Not record expiry. |
-| Image | `PropertyMedia` | Card, list, and hero. Real `image_url`, or the per-type illustration on `bg-tint`. Illustrative photos get the label תמונה להמחשה של האזור. |
+| Image | `PropertyMedia` | Card, list, and hero. A real `image_url` wins. Side and desktop cards otherwise use a credited city photo from `src/lib/city-images.ts` (`next/image`, empty alt, short top scrim). Every other city keeps the per-type illustration on `bg-media-gradient`. Illustrative photos get the label תמונה להמחשה של האזור. Credits live at `/credits`. |
 | Button | `Button` and `buttonClass` | Primary actions and quiet secondary actions. Links that look like buttons use `buttonClass`. |
 
 ## Anti-patterns
@@ -114,7 +114,7 @@ Two radii:
 - Hardcoded colors (`#0d7377`, `rgb(...)`, or a new hex in CSS).
 - Arbitrary utilities: a hex color, a pixel padding, a pixel font size, a pixel height, or a custom z-index written in brackets.
 - A native `<button>` or a link styled as a button without `Button` / `buttonClass`.
-- AI-generated property images, stock photos, or a second illustration style. Missing photos use `PropertyMedia`'s type placeholder.
+- AI-generated property images or a second illustration style. A city with no photo in `city-images.ts` keeps `PropertyMedia`'s type placeholder. The ten Wikimedia city photos are the only photo fallback, and each one is credited on `/credits`.
 - A sidebar, a new nav location, or a left-to-right page.
 - A third radius, a font outside Heebo, Assistant, and Rubik, or a type size that is not one of the roles above.
 
