@@ -34,11 +34,13 @@ export function SiteNavFallback() {
 function NavChrome({ pathname, search }: { pathname: string | null; search: string }) {
   const params = new URLSearchParams(search);
   const area = params.get("area");
-  const type = params.get("type");
   const view: FeedView = params.get("view") === "list" ? "list" : "cards";
   const areaId = area && isUuid(area) ? area : null;
-  const city = cityFromSearchParam(params.get("city"));
-  const propertyType = isPropertyType(type) ? type : null;
+  const cities = params
+    .getAll("city")
+    .map((value) => cityFromSearchParam(value))
+    .filter((value): value is string => value !== null);
+  const propertyTypes = params.getAll("type").filter(isPropertyType);
   const onFeed = pathname === "/";
 
   return (
@@ -46,14 +48,14 @@ function NavChrome({ pathname, search }: { pathname: string | null; search: stri
       {onFeed ? (
         <div className="flex overflow-hidden rounded-lg border border-border" role="group" aria-label="תצוגה">
           <ViewLink
-            href={feedHref({ areaId, city, propertyType, view: "cards" })}
+            href={feedHref({ areaId, cities, propertyTypes, view: "cards" })}
             pressed={view === "cards"}
             label="תצוגת כרטיסים"
           >
             <GridIcon />
           </ViewLink>
           <ViewLink
-            href={feedHref({ areaId, city, propertyType, view: "list" })}
+            href={feedHref({ areaId, cities, propertyTypes, view: "list" })}
             pressed={view === "list"}
             label="תצוגת רשימה"
           >

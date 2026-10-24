@@ -185,6 +185,12 @@
   max-width: 78%;
 }
 
+/* Horizontal pill scroller: iOS momentum, no snap points. */
+@utility scroll-touch {
+  -webkit-overflow-scrolling: touch;
+  scroll-snap-type: none;
+}
+
 /* Product-card media. Dark teal into the existing tint, no new color. */
 @utility bg-media-gradient {
   background-image: linear-gradient(

@@ -2,8 +2,10 @@ import { propertyTypes, type Area, type Property, type PropertyType } from "@/li
 
 export type PropertyFilters = {
   areaId: string | null;
-  city: string | null;
-  propertyType: PropertyType | null;
+  /** Empty means every city. */
+  cities: string[];
+  /** Empty means every property type. */
+  propertyTypes: PropertyType[];
 };
 
 export type CityFacet = { city: string; count: number };
@@ -35,8 +37,8 @@ export function applyActiveFilters<T extends Property>(
 
   return properties.filter((property) => {
     if (property.status !== "active" || property.is_archived) return false;
-    if (filters.propertyType && property.property_type !== filters.propertyType) return false;
-    if (filters.city && property.city.trim() !== filters.city) return false;
+    if (filters.propertyTypes.length > 0 && !filters.propertyTypes.includes(property.property_type)) return false;
+    if (filters.cities.length > 0 && !filters.cities.includes(property.city.trim())) return false;
     if (area && !propertyMatchesArea(property, area, areas)) return false;
     return true;
   });

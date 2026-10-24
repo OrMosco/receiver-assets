@@ -11,18 +11,23 @@ function dotClass(days: number | null): string {
 export function AuctionCountdownBadge({
   days,
   className = "",
+  dense = false,
 }: {
   days: number | null;
   className?: string;
+  /** Side-card image: full countdown sentence, one line, sized for a third of the card. */
+  dense?: boolean;
 }) {
   const label = auctionCountdownLabel(days);
   return (
     <span
       title={label}
-      className={`inline-flex h-6 max-w-full items-center gap-1.5 rounded-full border border-border/50 bg-card/95 px-2.5 text-badge text-foreground shadow-sm backdrop-blur-sm ${className}`}
+      className={`inline-flex max-w-full items-center rounded-full border border-border/50 bg-card/95 text-foreground shadow-sm backdrop-blur-sm ${
+        dense ? "h-5 gap-0.5 px-1 text-micro" : "h-6 gap-1.5 px-2.5 text-badge"
+      } ${className}`}
     >
-      <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotClass(days)}`} aria-hidden />
-      <span className="max-w-37.5 truncate">{label}</span>
+      <span className={`shrink-0 rounded-full ${dense ? "h-1 w-1" : "h-1.5 w-1.5"} ${dotClass(days)}`} aria-hidden />
+      <span className={dense ? "whitespace-nowrap" : "max-w-37.5 truncate"}>{label}</span>
     </span>
   );
 }
