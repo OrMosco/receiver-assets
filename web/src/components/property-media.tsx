@@ -16,20 +16,21 @@ export function PropertyMedia({
   illustrative: boolean;
   propertyType: PropertyType;
   alt: string;
-  variant: "card" | "list" | "hero" | "showcase";
+  variant: "card" | "list" | "hero" | "showcase" | "side";
 }) {
   const [failed, setFailed] = useState(false);
   const showImage = Boolean(imageUrl) && !failed;
   const showcase = variant === "showcase";
+  const side = variant === "side";
 
   return (
     <div
       className={`absolute inset-0 origin-center transition duration-300 ease-out motion-reduce:scale-100 motion-reduce:transform-none motion-reduce:transition-none motion-reduce:group-hover:scale-100 motion-reduce:group-has-focus-visible:scale-100 ${
-        showcase ? "pb-10 group-hover:scale-105 group-has-focus-visible:scale-105" : "bg-tint"
+        side ? "" : showcase ? "pb-10 group-hover:scale-105 group-has-focus-visible:scale-105" : "bg-tint"
       }`}
     >
       {showImage ? (
-        showcase ? (
+        showcase || side ? (
           <div className="flex h-full w-full items-center justify-center">
             {/* eslint-disable-next-line @next/next/no-img-element -- listing photos are remote and optional; next/image would require a host allowlist before migration 007. */}
             <img
@@ -38,7 +39,7 @@ export function PropertyMedia({
               loading="lazy"
               decoding="async"
               onError={() => setFailed(true)}
-              className="h-art w-auto max-w-art object-contain drop-shadow-md"
+              className={side ? "h-full w-full object-cover" : "h-art w-auto max-w-art object-contain drop-shadow-md"}
             />
           </div>
         ) : (
@@ -53,7 +54,7 @@ export function PropertyMedia({
           />
         )
       ) : (
-        <TypePlaceholder type={propertyType} floated={showcase} />
+        <TypePlaceholder type={propertyType} floated={showcase || side} />
       )}
       {showImage && illustrative ? (
         <p

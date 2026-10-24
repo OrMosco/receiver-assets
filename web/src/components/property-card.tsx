@@ -14,9 +14,10 @@ export function PropertyCard({
   layout,
 }: {
   property: PropertyListItem;
-  layout: "cards" | "list";
+  layout: "cards" | "list" | "side";
 }) {
   if (layout === "list") return <PropertyListRow property={property} />;
+  if (layout === "side") return <PropertySideCard property={property} />;
   return <PropertyGridCard property={property} />;
 }
 
@@ -72,6 +73,68 @@ function PropertyGridCard({ property }: { property: PropertyListItem }) {
         </div>
       </div>
     </article>
+  );
+}
+
+function PropertySideCard({ property }: { property: PropertyListItem }) {
+  const title = property.name ?? property.address;
+  const rooms = roomsLabel(property.rooms, property.name);
+  const price = property.min_price !== null ? formatShekel(property.min_price) : null;
+  const chips = [
+    propertyTypeLabel(property.property_type),
+    property.size_sqm ? formatSqm(property.size_sqm) : null,
+    rooms,
+  ].filter((chip): chip is string => Boolean(chip));
+  const label = [property.city, property.address, ...chips, price, auctionCountdownLabel(property.days_to_auction)]
+    .filter(Boolean)
+    .join(", ");
+  return (
+    <article className="relative h-28 overflow-hidden rounded-2xl bg-card text-card-foreground shadow">
+      <div className="flex h-full">
+        <div className="relative h-full w-1/3 shrink-0 overflow-hidden rounded-s-2xl bg-media-gradient">
+          <PropertyMedia
+            imageUrl={property.image_url}
+            illustrative={property.image_is_illustrative}
+            propertyType={property.property_type}
+            alt={title}
+            variant="side"
+          />
+          <div className="pointer-events-none absolute top-1 right-1 left-1 z-20 flex">
+            <AuctionCountdownBadge days={property.days_to_auction} dense />
+          </div>
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col justify-center gap-0.5 px-1.5">
+          <h2 className="truncate text-h3 leading-5 text-foreground">
+            <span className="font-bold">{property.city}</span>
+            <span className="sr-only">, {property.address}</span>
+          </h2>
+          <p className="truncate text-caption leading-4 text-muted">{property.address}</p>
+          <div className="mt-0.5 flex h-6 flex-nowrap gap-1 overflow-hidden">
+            {chips.map((chip) => (
+              <CompactChip key={chip} label={chip} />
+            ))}
+          </div>
+        </div>
+        {price ? (
+          <p className="flex shrink-0 items-center pe-1 text-meta whitespace-nowrap text-foreground">
+            <span className="font-bold">{price}</span>
+          </p>
+        ) : null}
+      </div>
+      <Link
+        href={`/properties/${property.id}`}
+        aria-label={label}
+        className="absolute inset-0 z-10 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      />
+    </article>
+  );
+}
+
+function CompactChip({ label }: { label: string }) {
+  return (
+    <span className="inline-flex h-6 shrink-0 items-center rounded-full border border-border px-1.5 text-chip text-foreground">
+      {label}
+    </span>
   );
 }
 
