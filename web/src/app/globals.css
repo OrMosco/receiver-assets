@@ -31,6 +31,8 @@
   --color-ring: #81868f;
   --color-success: #00852c;
   --color-warning: #f59e0b;
+  /* Pale credit on a city photo. White, kept translucent so it sits in the picture. */
+  --color-photo-credit: rgb(255 255 255 / 0.78);
 }
 
 /*
@@ -119,6 +121,10 @@
   --leading-micro: 1.25;
   --font-weight-micro: 500;
 
+  /* Photo credit on the property page. Smaller than micro. */
+  --text-credit: 0.5rem; /* 8px */
+  --text-credit--line-height: 1.25;
+
   --text-label-mobile: 0.75rem; /* 12px, was text-small / text-xs */
   --text-label-desktop: 0.75rem;
   --text-label: var(--text-label-mobile);
@@ -189,6 +195,11 @@
 @utility scroll-touch {
   -webkit-overflow-scrolling: touch;
   scroll-snap-type: none;
+}
+
+/* Faint edge so the pale credit stays readable on a light skyline. */
+@utility edge-photo-credit {
+  text-shadow: 0 0 1px color-mix(in srgb, var(--color-foreground) 55%, transparent);
 }
 
 /* Product-card media. Dark teal into the existing tint, no new color. */
