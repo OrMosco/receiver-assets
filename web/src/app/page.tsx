@@ -116,10 +116,10 @@ function FilterBar({
                 href={feedHref({
                   areaId: filters.areaId,
                   cities: filters.cities,
-                  propertyTypes: [facet.type],
+                  propertyTypes: preservedSelection(filters.propertyTypes, facet.type),
                   view,
                 })}
-                current={filters.propertyTypes.length === 1 && filters.propertyTypes[0] === facet.type}
+                current={filters.propertyTypes.includes(facet.type)}
               >
                 {chipCount(propertyTypeLabel(facet.type), facet.count)}
               </FilterChip>
@@ -142,11 +142,11 @@ function FilterBar({
                 key={facet.city}
                 href={feedHref({
                   areaId: filters.areaId,
-                  cities: [facet.city],
+                  cities: preservedSelection(filters.cities, facet.city),
                   propertyTypes: filters.propertyTypes,
                   view,
                 })}
-                current={filters.cities.length === 1 && filters.cities[0] === facet.city}
+                current={filters.cities.includes(facet.city)}
               >
                 {chipCount(facet.city, facet.count)}
               </FilterChip>
@@ -160,6 +160,14 @@ function FilterBar({
 
 function chipCount(label: string, count: number): string {
   return `${label} (${count})`;
+}
+
+/** One selected value stays a single choice. Two or more stay in the URL, and a new value is added. */
+function preservedSelection<T>(selected: readonly T[], value: T): T[] {
+  if (selected.length >= 2) {
+    return selected.includes(value) ? [...selected] : [...selected, value];
+  }
+  return [value];
 }
 
 function FilterChip({

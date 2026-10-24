@@ -106,6 +106,7 @@ function PropertySideCard({ property }: { property: PropertyListItem }) {
         <div className="flex min-w-0 flex-1 flex-col justify-center gap-0.5 px-1.5">
           <h2 className="truncate text-h3 leading-5 text-foreground">
             <span className="font-bold">{property.city}</span>
+            <span className="sr-only">, {property.address}</span>
           </h2>
           <p className="truncate text-caption leading-4 text-muted">{property.address}</p>
           <div className="mt-0.5 flex h-6 flex-nowrap gap-1 overflow-hidden">

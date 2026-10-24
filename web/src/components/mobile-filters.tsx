@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState, type TransitionEvent } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type Ref, type TransitionEvent } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { ChevronDownIcon, CloseIcon, SlidersIcon } from "@/components/icons";
@@ -29,6 +29,8 @@ export function MobileFilters({
   const router = useRouter();
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
+  const portalRef = useRef<HTMLDivElement>(null);
+  const filtersButtonRef = useRef<HTMLButtonElement>(null);
   const openerRef = useRef<HTMLButtonElement>(null);
   const phaseRef = useRef<Phase>("enter");
   const closeTimer = useRef<number | null>(null);
@@ -66,10 +68,14 @@ export function MobileFilters({
     closeTimer.current = window.setTimeout(() => finishClose(), SHEET_MS);
   }, [finishClose, setPhaseBoth]);
 
+  useLayoutEffect(() => {
+    if (!sheet) return;
+    return lockPageScroll();
+  }, [sheet]);
+
   useEffect(() => {
     if (!sheet) return;
     const dialog = dialogRef.current;
-    const opener = openerRef.current;
     function focusable(): HTMLElement[] {
       if (!dialog) return [];
       return [...dialog.querySelectorAll<HTMLElement>("button, [href], input, select, textarea")].filter(
@@ -97,14 +103,16 @@ export function MobileFilters({
       }
     }
     document.addEventListener("keydown", onKey);
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
     return () => {
       document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = previousOverflow;
-      opener?.focus();
+      openerRef.current?.focus();
     };
   }, [sheet, requestClose]);
+
+  useLayoutEffect(() => {
+    if (!sheet) return;
+    return inertOutside(portalRef.current);
+  }, [sheet, filters, draftTypes, draftCities]);
 
   function open(next: Sheet, opener: HTMLButtonElement) {
     openerRef.current = opener;
@@ -160,7 +168,14 @@ export function MobileFilters({
 
   return (
     <div className="sticky top-16 z-30 -mx-4 mb-4 flex items-center gap-2 border-b border-border bg-card px-4 py-2 sm:-mx-6 sm:px-6 md:hidden">
-      <FiltersButton count={activeCount} onOpen={(opener) => open("all", opener)} />
+      <FiltersButton
+        ref={filtersButtonRef}
+        count={activeCount}
+        expanded={sheet === "all"}
+        onOpen={() => {
+          if (filtersButtonRef.current) open("all", filtersButtonRef.current);
+        }}
+      />
       <div className="scroll-touch flex min-w-0 flex-1 gap-2 overflow-x-auto overscroll-x-contain">
         {types.length > 0 ? (
           <FilterPill
@@ -169,21 +184,23 @@ export function MobileFilters({
               filters.propertyTypes,
               (value) => propertyTypeLabel(value as PropertyType),
             )}
-            pressed={filters.propertyTypes.length > 0}
+            selected={filters.propertyTypes.length > 0}
+            expanded={sheet === "type"}
             onOpen={(opener) => open("type", opener)}
           />
         ) : null}
         {cities.length > 0 ? (
           <FilterPill
             label={pillLabel("עיר", filters.cities, (value) => value)}
-            pressed={filters.cities.length > 0}
+            selected={filters.cities.length > 0}
+            expanded={sheet === "city"}
             onOpen={(opener) => open("city", opener)}
           />
         ) : null}
       </div>
       {sheet && portalTarget
         ? createPortal(
-            <div className="fixed inset-0 z-50">
+            <div ref={portalRef} className="fixed inset-0 z-50">
               <button
                 type="button"
                 aria-label="סגירה"
@@ -293,9 +310,10 @@ export function MobileFilters({
                   <button
                     type="button"
                     onClick={apply}
-                    className={resultsButtonClass(sheet === "all" ? "ms-auto w-2/3" : "w-full")}
+                    disabled={count === 0}
+                    className={resultsButtonClass(sheet === "all" ? "ms-auto w-2/3" : "w-full", count > 0)}
                   >
-                    {`הצגת ${count} תוצאות`}
+                    {resultsLabel(count)}
                   </button>
                 </div>
               </div>
@@ -307,50 +325,63 @@ export function MobileFilters({
   );
 }
 
-function FiltersButton({ count, onOpen }: { count: number; onOpen: (opener: HTMLButtonElement) => void }) {
-  if (count === 0) {
-    return (
-      <button
-        type="button"
-        onClick={(event) => onOpen(event.currentTarget)}
-        className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-3 text-chip text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <SlidersIcon className="h-4 w-4" />
-        מסננים
-      </button>
-    );
-  }
+function FiltersButton({
+  count,
+  expanded,
+  onOpen,
+  ref,
+}: {
+  count: number;
+  expanded: boolean;
+  onOpen: () => void;
+  ref?: Ref<HTMLButtonElement>;
+}) {
+  const collapsed = count > 0;
   return (
     <button
+      ref={ref}
       type="button"
-      aria-label={`מסננים, ${count} בחירות`}
-      onClick={(event) => onOpen(event.currentTarget)}
-      className="relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      aria-haspopup="dialog"
+      aria-expanded={expanded}
+      aria-label={collapsed ? `מסננים, ${count} בחירות` : undefined}
+      onClick={onOpen}
+      className={
+        collapsed
+          ? "relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          : "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-3 text-chip text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      }
     >
       <SlidersIcon className="h-4 w-4" />
-      <span className="absolute -top-1 -end-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-micro text-primary-foreground">
-        {count}
-      </span>
+      {collapsed ? (
+        <span className="absolute -top-1 -end-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-micro text-primary-foreground">
+          {count}
+        </span>
+      ) : (
+        "מסננים"
+      )}
     </button>
   );
 }
 
 function FilterPill({
   label,
-  pressed,
+  selected,
+  expanded,
   onOpen,
 }: {
   label: string;
-  pressed: boolean;
+  selected: boolean;
+  expanded: boolean;
   onOpen: (opener: HTMLButtonElement) => void;
 }) {
   return (
     <button
       type="button"
-      aria-pressed={pressed}
+      aria-haspopup="dialog"
+      aria-expanded={expanded}
       onClick={(event) => onOpen(event.currentTarget)}
       className={`inline-flex h-9 shrink-0 items-center gap-1 rounded-full px-3 text-chip focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-        pressed ? "bg-primary text-primary-foreground" : "border border-border bg-card text-foreground"
+        selected ? "bg-primary text-primary-foreground" : "border border-border bg-card text-foreground"
       }`}
     >
       {label}
@@ -374,8 +405,61 @@ function SelectChip({ label, pressed, onClick }: { label: string; pressed: boole
   );
 }
 
-function resultsButtonClass(width: string): string {
-  return `inline-flex h-12 ${width} shrink-0 items-center justify-center rounded-lg bg-primary text-button text-primary-foreground shadow hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`;
+function resultsButtonClass(width: string, enabled: boolean): string {
+  const color = enabled
+    ? "bg-primary text-primary-foreground shadow hover:bg-primary-hover"
+    : "cursor-not-allowed bg-secondary text-muted shadow-none";
+  return `inline-flex h-12 ${width} shrink-0 items-center justify-center rounded-lg text-button focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${color}`;
+}
+
+function resultsLabel(count: number): string {
+  if (count === 0) return "אין תוצאות";
+  if (count === 1) return "הצגת תוצאה אחת";
+  return `הצגת ${count} תוצאות`;
+}
+
+function lockPageScroll(): () => void {
+  const scrollY = window.scrollY;
+  const { style } = document.body;
+  const previous = {
+    position: style.position,
+    top: style.top,
+    left: style.left,
+    right: style.right,
+    width: style.width,
+    overflow: style.overflow,
+  };
+  style.position = "fixed";
+  style.top = `-${scrollY}px`;
+  style.left = "0";
+  style.right = "0";
+  style.width = "100%";
+  style.overflow = "hidden";
+  return () => {
+    style.position = previous.position;
+    style.top = previous.top;
+    style.left = previous.left;
+    style.right = previous.right;
+    style.width = previous.width;
+    style.overflow = previous.overflow;
+    window.scrollTo(0, scrollY);
+  };
+}
+
+function inertOutside(portal: HTMLElement | null): () => void {
+  const touched: HTMLElement[] = [];
+  for (const child of document.body.children) {
+    if (!(child instanceof HTMLElement) || child === portal) continue;
+    child.setAttribute("inert", "");
+    child.setAttribute("aria-hidden", "true");
+    touched.push(child);
+  }
+  return () => {
+    for (const child of touched) {
+      child.removeAttribute("inert");
+      child.removeAttribute("aria-hidden");
+    }
+  };
 }
 
 function pillLabel(name: string, selected: readonly string[], valueLabel: (value: string) => string): string {
