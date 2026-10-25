@@ -22,7 +22,7 @@ export function AuctionCountdownBadge({
   return (
     <span
       title={label}
-      className={`inline-flex max-w-full items-center rounded-full border border-border/50 bg-card/95 text-foreground shadow-sm backdrop-blur-sm ${
+      className={`inline-flex max-w-full items-center rounded-full border border-border/50 bg-card text-foreground shadow-sm ${
         dense ? "h-5 gap-0.5 px-1 text-micro" : "h-6 gap-1.5 px-2.5 text-badge"
       } ${className}`}
     >

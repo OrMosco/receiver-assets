@@ -6,8 +6,10 @@ import { buttonClass } from "@/components/button";
 import { AuctionCountdownBadge } from "@/components/days-left-badge";
 import { BuildingIcon, FileIcon } from "@/components/icons";
 import { PageHeader } from "@/components/page-header";
+import { CityHeroPhoto } from "@/components/city-hero-photo";
 import { PropertyMedia } from "@/components/property-media";
 import { getRepository, readRequestData } from "@/lib/data";
+import { cityImage } from "@/lib/city-images";
 import type { PropertyDetail } from "@/lib/data/repository";
 import {
   formatDate,
@@ -48,6 +50,7 @@ async function PropertyDetailView({ params }: { params: PageProps<"/properties/[
 
 function PropertyArticle({ property }: { property: PropertyDetail }) {
   const title = property.name ?? property.address;
+  const showCityPhoto = !property.image_url && cityImage(property.city) !== null;
   const place = areaPlaceLabel(property.area, property.city);
   const documentUrl = safeHttpUrl(property.document_url);
   const mailto = mailtoHref(property.lawyer_email, `פנייה לגבי ${title}`);
@@ -108,13 +111,17 @@ function PropertyArticle({ property }: { property: PropertyDetail }) {
       <article className="mx-auto w-full max-w-300 space-y-4 px-4 py-6 sm:px-6">
         <div className="overflow-hidden rounded-2xl border border-border bg-tint">
           <div className="relative h-56 w-full sm:h-80 md:h-112">
-            <PropertyMedia
-              imageUrl={property.image_url}
-              illustrative={property.image_is_illustrative}
-              propertyType={property.property_type}
-              alt={title}
-              variant="hero"
-            />
+            {showCityPhoto ? (
+              <CityHeroPhoto city={property.city} />
+            ) : (
+              <PropertyMedia
+                imageUrl={property.image_url}
+                illustrative={property.image_is_illustrative}
+                propertyType={property.property_type}
+                alt={title}
+                variant="hero"
+              />
+            )}
           </div>
         </div>
         {property.image_url && property.image_captured_at ? (

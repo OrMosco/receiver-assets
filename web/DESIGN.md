@@ -65,6 +65,7 @@ The scale below is a proposal. Mobile and desktop start at the pixel size alread
 | body-sm | `text-body-sm` | `--text-body-sm-mobile` | `--text-body-sm-desktop` | 13.5px / 0.84375rem | `--leading-body-sm` 1.5 | `--font-weight-body-sm` 500 |
 | caption | `text-caption` | `--text-caption-mobile` | `--text-caption-desktop` | 11.5px / 0.71875rem | `--leading-caption` 1.4 | `--font-weight-caption` 400 |
 | micro | `text-micro` | `--text-micro-mobile` | `--text-micro-desktop` | 10px / 0.625rem | `--leading-micro` 1.25 | `--font-weight-micro` 500 |
+| credit | `text-credit` | `--text-credit` | `--text-credit` | 8px / 0.5rem | `--text-credit--line-height` 1.25 | 400 |
 | label | `text-label` | `--text-label-mobile` | `--text-label-desktop` | 12px / 0.75rem | `--leading-label` calc(1 / 0.75) | `--font-weight-label` 500 |
 | button | `text-button` | `--text-button-mobile` | `--text-button-desktop` | 14px / 0.875rem | `--leading-button` calc(1.25 / 0.875) | `--font-weight-button` 500 |
 | badge | `text-badge` | `--text-badge-mobile` | `--text-badge-desktop` | 12px / 0.75rem | `--leading-badge` calc(1 / 0.75) | `--font-weight-badge` 500 |
@@ -106,7 +107,7 @@ Two radii:
 | Filter chip | `FilterChip` in `src/app/page.tsx` | A city or property-type filter with a count. Hidden as a group when fewer than two values exist. |
 | View toggle | `SiteNav` in `src/components/site-nav.tsx` | Cards vs list. Header only, and only on the feed. |
 | Days badge | `AuctionCountdownBadge` | Whole days until `auction_at`. Not record expiry. |
-| Image | `PropertyMedia` | Card, list, and hero. Real `image_url`, or the per-type illustration on `bg-tint`. Illustrative photos get the label תמונה להמחשה של האזור. |
+| Image | `PropertyMedia` | Card, list, and hero. A real `image_url` wins. Side and desktop cards otherwise use a city photo from `src/lib/city-images.ts` (`next/image`, alt `תמונה להמחשה: <city>`, short top scrim). Every other city keeps the per-type illustration on `bg-media-gradient`. Illustrative photos get the label תמונה להמחשה של האזור. The detail hero shows the same city photo, with an always-visible `text-credit` line `צילום: <author>, ויקימדיה קומונס` in `text-photo-credit`. Hover, focus, and a tap turn that line solid white. Feed cards do not show it. |
 | Button | `Button` and `buttonClass` | Primary actions and quiet secondary actions. Links that look like buttons use `buttonClass`. |
 
 ## Anti-patterns
@@ -114,7 +115,7 @@ Two radii:
 - Hardcoded colors (`#0d7377`, `rgb(...)`, or a new hex in CSS).
 - Arbitrary utilities: a hex color, a pixel padding, a pixel font size, a pixel height, or a custom z-index written in brackets.
 - A native `<button>` or a link styled as a button without `Button` / `buttonClass`.
-- AI-generated property images, stock photos, or a second illustration style. Missing photos use `PropertyMedia`'s type placeholder.
+- AI-generated property images or a second illustration style. A city with no photo in `city-images.ts` keeps `PropertyMedia`'s type placeholder. The ten Wikimedia city photos are the only photo fallback. Their author, license, and source live in `city-images.ts` and are not rendered yet.
 - A sidebar, a new nav location, or a left-to-right page.
 - A third radius, a font outside Heebo, Assistant, and Rubik, or a type size that is not one of the roles above.
 

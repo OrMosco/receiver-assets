@@ -1,6 +1,8 @@
 "use client";
 
+import Image from "next/image";
 import { useState } from "react";
+import { cityImage } from "@/lib/city-images";
 import type { PropertyType } from "@/lib/types";
 
 const illustrativeLabel = "תמונה להמחשה של האזור";
@@ -11,22 +13,30 @@ export function PropertyMedia({
   propertyType,
   alt,
   variant,
+  city,
 }: {
   imageUrl: string | null;
   illustrative: boolean;
   propertyType: PropertyType;
   alt: string;
   variant: "card" | "list" | "hero" | "showcase" | "side";
+  /** City default. Ignored when `imageUrl` loads, so a property photo can replace it later. */
+  city?: string | null;
 }) {
   const [failed, setFailed] = useState(false);
   const showImage = Boolean(imageUrl) && !failed;
   const showcase = variant === "showcase";
   const side = variant === "side";
+  const cityPhoto = !showImage && (showcase || side) ? cityImage(city) : null;
 
   return (
     <div
       className={`absolute inset-0 origin-center transition duration-300 ease-out motion-reduce:scale-100 motion-reduce:transform-none motion-reduce:transition-none motion-reduce:group-hover:scale-100 motion-reduce:group-has-focus-visible:scale-100 ${
-        side ? "" : showcase ? "pb-10 group-hover:scale-105 group-has-focus-visible:scale-105" : "bg-tint"
+        side
+          ? ""
+          : showcase
+            ? `group-hover:scale-105 group-has-focus-visible:scale-105${cityPhoto ? "" : " pb-10"}`
+            : "bg-tint"
       }`}
     >
       {showImage ? (
@@ -53,6 +63,26 @@ export function PropertyMedia({
             className="h-full w-full object-cover"
           />
         )
+      ) : cityPhoto ? (
+        <>
+          <Image
+            src={cityPhoto.src}
+            alt={`תמונה להמחשה: ${cityPhoto.city}`}
+            fill
+            sizes={
+              side
+                ? "(max-width: 767px) 33vw, 240px"
+                : "(min-width: 1280px) 25vw, (min-width: 1024px) 33vw, (min-width: 768px) 50vw, 100vw"
+            }
+            className="object-cover"
+          />
+          <div
+            aria-hidden
+            className={`pointer-events-none absolute inset-x-0 top-0 z-10 bg-gradient-to-b from-foreground/40 to-transparent ${
+              side ? "h-10" : "h-16"
+            }`}
+          />
+        </>
       ) : (
         <TypePlaceholder type={propertyType} floated={showcase || side} />
       )}
