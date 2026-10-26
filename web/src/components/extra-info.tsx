@@ -1,8 +1,11 @@
+import type { ComponentType } from "react";
 import { FileIcon, InfoIcon, SheetIcon } from "@/components/icons";
 import { PropertyDetailsCard } from "@/components/property-details-card";
 import {
+  extraInfoBlocks,
   fileGlyphKind,
   parseExtraInfo,
+  type ExtraInfoKind,
   type ParsedFileItem,
   type ParsedSection,
   type ParsedTimelineItem,
@@ -14,9 +17,22 @@ const sourceChipClass =
 const typeChipClass =
   "inline-flex h-6 items-center rounded-lg border border-border bg-secondary px-2.5 text-chip text-foreground";
 
+type SectionRenderer = ComponentType<{ section: ParsedSection }>;
+
 /**
- * Renders parsed extra-info sections. Returns null when the payload is missing
- * or every section is empty, so the property page stays unchanged.
+ * The only place a section kind becomes a component. A later json-render
+ * swap replaces this map and leaves the property page alone.
+ */
+const sectionRenderers = {
+  facts: FactsSection,
+  note: NoteSection,
+  summary: SummarySection,
+} satisfies Record<ExtraInfoKind, SectionRenderer>;
+
+/**
+ * Renders extra info under the existing property cards. Returns null when the
+ * payload is missing or empty, so the page stays unchanged.
+ * Order: last-updated line, generic sections, downloads, timeline.
  */
 export function ExtraInfo({ value }: { value: unknown }) {
   const parsed = parseExtraInfo(value);
@@ -24,42 +40,43 @@ export function ExtraInfo({ value }: { value: unknown }) {
 
   return (
     <>
-      {parsed.updatedAtLabel ? (
-        <p className="text-body font-medium text-foreground">
-          עודכן לאחרונה:{" "}
-          {parsed.updatedAt ? (
-            <time dateTime={parsed.updatedAt}>{parsed.updatedAtLabel}</time>
-          ) : (
-            parsed.updatedAtLabel
-          )}
-        </p>
-      ) : null}
-      {parsed.sections.map((section, index) => (
-        <ExtraSection key={section.id} section={section} headingId={`extra-section-${index}`} />
-      ))}
+      {extraInfoBlocks(parsed).map((block) => {
+        if (block.type === "updatedAt") {
+          return <UpdatedLine key="updated-at" dateTime={block.dateTime} label={block.label} />;
+        }
+        if (block.type === "section") {
+          const Renderer = sectionRenderers[block.section.kind];
+          return <Renderer key={block.section.id} section={block.section} />;
+        }
+        if (block.type === "files") return <FilesBlock key="files" items={block.items} />;
+        return <TimelineBlock key="timeline" items={block.items} />;
+      })}
     </>
   );
 }
 
-function ExtraSection({ section, headingId }: { section: ParsedSection; headingId: string }) {
-  if (section.kind === "facts") {
-    return (
-      <PropertyDetailsCard
-        title={section.title}
-        sourceLabel={section.sourceLabel}
-        items={section.items.map((item) => ({
-          label: item.label,
-          value: item.value,
-          type: item.type,
-          sourceLabel: item.sourceLabel,
-        }))}
-      />
-    );
-  }
-  if (section.kind === "note") return <NoteSection section={section} headingId={headingId} />;
-  if (section.kind === "summary") return <SummarySection section={section} headingId={headingId} />;
-  if (section.kind === "files") return <FilesSection section={section} headingId={headingId} />;
-  return <TimelineSection section={section} headingId={headingId} />;
+function UpdatedLine({ dateTime, label }: { dateTime: string | null; label: string }) {
+  return (
+    <p className="text-body font-medium text-foreground">
+      עודכן לאחרונה: {dateTime ? <time dateTime={dateTime}>{label}</time> : label}
+    </p>
+  );
+}
+
+function FactsSection({ section }: { section: ParsedSection }) {
+  if (section.kind !== "facts") return null;
+  return (
+    <PropertyDetailsCard
+      title={section.title}
+      sourceLabel={section.sourceLabel}
+      items={section.items.map((item) => ({
+        label: item.label,
+        value: item.value,
+        type: item.type,
+        sourceLabel: item.sourceLabel,
+      }))}
+    />
+  );
 }
 
 function SectionHeading({
@@ -90,13 +107,9 @@ function SourceChip({ label }: { label: string }) {
   );
 }
 
-function NoteSection({
-  section,
-  headingId,
-}: {
-  section: Extract<ParsedSection, { kind: "note" }>;
-  headingId: string;
-}) {
+function NoteSection({ section }: { section: ParsedSection }) {
+  if (section.kind !== "note") return null;
+  const headingId = `${section.id}-title`;
   return (
     <section className="rounded-2xl border border-primary bg-tint p-5" aria-labelledby={headingId}>
       <div className="flex items-start gap-3">
@@ -118,13 +131,9 @@ function NoteSection({
   );
 }
 
-function SummarySection({
-  section,
-  headingId,
-}: {
-  section: Extract<ParsedSection, { kind: "summary" }>;
-  headingId: string;
-}) {
+function SummarySection({ section }: { section: ParsedSection }) {
+  if (section.kind !== "summary") return null;
+  const headingId = `${section.id}-title`;
   return (
     <section className={sectionClass} aria-labelledby={headingId}>
       <SectionHeading id={headingId} title={section.title} sourceLabel={section.sourceLabel} />
@@ -143,18 +152,12 @@ function SummarySection({
   );
 }
 
-function FilesSection({
-  section,
-  headingId,
-}: {
-  section: Extract<ParsedSection, { kind: "files" }>;
-  headingId: string;
-}) {
+function FilesBlock({ items }: { items: readonly ParsedFileItem[] }) {
   return (
-    <section className={sectionClass} aria-labelledby={headingId}>
-      <SectionHeading id={headingId} title={section.title} sourceLabel={section.sourceLabel} />
+    <section className={sectionClass} aria-labelledby="extra-files-title">
+      <SectionHeading id="extra-files-title" title="מסמכים להורדה" sourceLabel={null} />
       <ul className="mt-3 divide-y divide-border">
-        {section.items.map((file) => (
+        {items.map((file) => (
           <li key={file.href}>
             <FileLink file={file} />
           </li>
@@ -194,24 +197,13 @@ function FileLink({ file }: { file: ParsedFileItem }) {
   );
 }
 
-function TimelineSection({
-  section,
-  headingId,
-}: {
-  section: Extract<ParsedSection, { kind: "timeline" }>;
-  headingId: string;
-}) {
+function TimelineBlock({ items }: { items: readonly ParsedTimelineItem[] }) {
   return (
-    <section className={sectionClass} aria-labelledby={headingId}>
-      <SectionHeading id={headingId} title={section.title} sourceLabel={section.sourceLabel} />
+    <section className={sectionClass} aria-labelledby="extra-timeline-title">
+      <SectionHeading id="extra-timeline-title" title="עדכונים" sourceLabel={null} />
       <ol className="mt-3">
-        {section.items.map((item, index) => (
-          <TimelineRow
-            key={`${headingId}-${index}`}
-            item={item}
-            index={index}
-            last={index === section.items.length - 1}
-          />
+        {items.map((item, index) => (
+          <TimelineRow key={`${item.dateTime ?? "event"}-${index}`} item={item} index={index} last={index === items.length - 1} />
         ))}
       </ol>
     </section>

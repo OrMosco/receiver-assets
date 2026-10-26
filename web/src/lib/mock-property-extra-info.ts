@@ -108,35 +108,25 @@ export const benYehudaExtraInfo = {
         { text: "פוטנציאל של 14 עד 21 יח״ד ומסחר.", source: { doc: "חוות דעת", page: 3 } },
       ],
     },
+  ],
+  files: [
     {
-      id: "files",
-      title: "מסמכים להורדה",
-      kind: "files",
-      items: [
-        {
-          title: "טבלת שטחי דירות",
-          href: "/mock/files/apartment-areas.pdf",
-          fileType: "pdf",
-          date: "2026-09-12",
-        },
-        {
-          title: "חישוב זכויות",
-          href: "/mock/files/rights-calculation.xlsx",
-          fileType: "xlsx",
-          date: "2026-09-18",
-        },
-      ],
+      title: "טבלת שטחי דירות",
+      href: "/mock/files/apartment-areas.pdf",
+      fileType: "pdf",
+      date: "2026-09-12",
     },
     {
-      id: "updates",
-      title: "עדכונים",
-      kind: "timeline",
-      items: [
-        { date: "2026-10-26", label: "26.10", text: "עודכן ממכרז למכר רגיל, לפי עו״ד אהרוני" },
-        { date: "2026-09-18", label: "18.09", text: "צורף חישוב זכויות מעודכן" },
-        { date: "2026-09-12", label: "12.09", text: "נוספה טבלת שטחי דירות" },
-      ],
+      title: "חישוב זכויות",
+      href: "/mock/files/rights-calculation.xlsx",
+      fileType: "xlsx",
+      date: "2026-09-18",
     },
+  ],
+  timeline: [
+    { date: "2026-10-26", label: "26.10", text: "עודכן ממכרז למכר רגיל, לפי עו״ד אהרוני" },
+    { date: "2026-09-18", label: "18.09", text: "צורף חישוב זכויות מעודכן" },
+    { date: "2026-09-12", label: "12.09", text: "נוספה טבלת שטחי דירות" },
   ],
 };
 
@@ -175,24 +165,14 @@ export const otherExtraInfo = {
       kind: "summary",
       items: [{ text: "היתר לשימוש חורג עד 2028.", source: { doc: "היתר", page: 2 } }],
     },
+  ],
+  files: [
     {
-      id: "field-files",
-      title: "קבצים מהשטח",
-      kind: "files",
-      items: [
-        {
-          title: "צילום חזית",
-          href: "/mock/files/facade.pdf",
-          fileType: "pdf",
-          date: "2026-08-01",
-        },
-      ],
-    },
-    {
-      id: "changes",
-      title: "מה השתנה",
-      kind: "timeline",
-      items: [{ date: "2026-08-01", label: "01.08", text: "נוסף צילום חזית." }],
+      title: "צילום חזית",
+      href: "/mock/files/facade.pdf",
+      fileType: "pdf",
+      date: "2026-08-01",
     },
   ],
+  timeline: [{ date: "2026-08-01", label: "01.08", text: "נוסף צילום חזית." }],
 };

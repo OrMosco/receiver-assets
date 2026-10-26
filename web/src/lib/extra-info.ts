@@ -5,7 +5,8 @@ import {
   type PropertyDetailType,
 } from "@/lib/property-details";
 
-export const extraInfoKinds = ["facts", "note", "summary", "files", "timeline"] as const;
+/** Kinds a generic section may declare. Files and the timeline are separate slots. */
+export const extraInfoKinds = ["facts", "note", "summary"] as const;
 export type ExtraInfoKind = (typeof extraInfoKinds)[number];
 
 export type ParsedFactItem = {
@@ -42,16 +43,25 @@ type ParsedSectionBase = {
 export type ParsedSection =
   | (ParsedSectionBase & { kind: "facts"; items: ParsedFactItem[] })
   | (ParsedSectionBase & { kind: "note"; items: ParsedNoteItem[] })
-  | (ParsedSectionBase & { kind: "summary"; items: ParsedSummaryItem[] })
-  | (ParsedSectionBase & { kind: "files"; items: ParsedFileItem[] })
-  | (ParsedSectionBase & { kind: "timeline"; items: ParsedTimelineItem[] });
+  | (ParsedSectionBase & { kind: "summary"; items: ParsedSummaryItem[] });
 
-/** Sections that still have content. `null` when nothing should be rendered. */
+/**
+ * Content that survived parsing. `null` from `parseExtraInfo` when nothing
+ * should be rendered. Files and the timeline stay out of `sections`.
+ */
 export type ParsedExtraInfo = {
   updatedAt: string | null;
   updatedAtLabel: string | null;
   sections: ParsedSection[];
+  files: ParsedFileItem[];
+  timeline: ParsedTimelineItem[];
 };
+
+export type ExtraInfoBlock =
+  | { type: "updatedAt"; dateTime: string | null; label: string }
+  | { type: "section"; section: ParsedSection }
+  | { type: "files"; items: ParsedFileItem[] }
+  | { type: "timeline"; items: ParsedTimelineItem[] };
 
 const KIND_SET = new Set<string>(extraInfoKinds);
 const FACT_TYPE_SET = new Set<string>(propertyDetailTypes);
@@ -206,22 +216,6 @@ function parseSection(section: unknown, index: number, usedIds: Set<string>): Pa
     return lines.length > 0 ? { ...base, kind: "summary", items: lines } : null;
   }
 
-  if (kind === "files") {
-    const files = items.flatMap((item) => {
-      const parsed = parseFileItem(item);
-      return parsed ? [parsed] : [];
-    });
-    return files.length > 0 ? { ...base, kind: "files", items: files } : null;
-  }
-
-  if (kind === "timeline") {
-    const events = items.flatMap((item) => {
-      const parsed = parseTimelineItem(item);
-      return parsed ? [parsed] : [];
-    });
-    return events.length > 0 ? { ...base, kind: "timeline", items: events } : null;
-  }
-
   const facts = items.flatMap((item) => {
     const parsed = parseFactItem(item);
     return parsed ? [parsed] : [];
@@ -230,26 +224,55 @@ function parseSection(section: unknown, index: number, usedIds: Set<string>): Pa
   return { ...base, kind: "facts", items: facts };
 }
 
+function parseList(value: unknown): unknown[] {
+  return Array.isArray(value) ? value : [];
+}
+
 function parseExtraInfoBody(value: unknown): ParsedExtraInfo | null {
-  if (!isRecord(value) || !Array.isArray(value.sections)) return null;
+  if (!isRecord(value)) return null;
   const usedIds = new Set<string>();
-  const sections = value.sections.flatMap((section, index) => {
+  const sections = parseList(value.sections).flatMap((section, index) => {
     const parsed = parseSection(section, index, usedIds);
     return parsed ? [parsed] : [];
   });
-  if (sections.length === 0) return null;
+  const files = parseList(value.files).flatMap((item) => {
+    const parsed = parseFileItem(item);
+    return parsed ? [parsed] : [];
+  });
+  const timeline = parseList(value.timeline).flatMap((item) => {
+    const parsed = parseTimelineItem(item);
+    return parsed ? [parsed] : [];
+  });
+  if (sections.length === 0 && files.length === 0 && timeline.length === 0) return null;
 
   const updatedAt = text(value.updatedAt);
   return {
     updatedAt,
     updatedAtLabel: updatedAt ? formatMaybeDate(updatedAt) : null,
     sections,
+    files,
+    timeline,
   };
 }
 
 /**
+ * Fixed order under the existing property cards: last-updated line, generic
+ * sections, downloadable files, then the timeline. Empty slots are omitted.
+ */
+export function extraInfoBlocks(info: ParsedExtraInfo): ExtraInfoBlock[] {
+  const blocks: ExtraInfoBlock[] = [];
+  if (info.updatedAtLabel) {
+    blocks.push({ type: "updatedAt", dateTime: info.updatedAt, label: info.updatedAtLabel });
+  }
+  for (const section of info.sections) blocks.push({ type: "section", section });
+  if (info.files.length > 0) blocks.push({ type: "files", items: info.files });
+  if (info.timeline.length > 0) blocks.push({ type: "timeline", items: info.timeline });
+  return blocks;
+}
+
+/**
  * Accepts the outreach JSON, drops empty sections and items, and returns null
- * when nothing remains. Unknown kinds become a facts section when their items
+ * when nothing remains. Unknown section kinds become facts when their items
  * have a label and a value; otherwise they are skipped. Never throws.
  */
 export function parseExtraInfo(value: unknown): ParsedExtraInfo | null {

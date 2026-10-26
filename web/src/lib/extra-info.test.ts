@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { formatDate, formatShekel } from "./format.ts";
-import { fileGlyphKind, parseExtraInfo } from "./extra-info.ts";
+import { extraInfoBlocks, fileGlyphKind, parseExtraInfo } from "./extra-info.ts";
 import { formatPropertyDetailValue } from "./property-details.ts";
 import { benYehudaExtraInfo, otherExtraInfo } from "./mock-property-extra-info.ts";
 
@@ -13,6 +13,8 @@ describe("parseExtraInfo", () => {
     assert.equal(parseExtraInfo({}), null);
     assert.equal(parseExtraInfo({ sections: [] }), null);
     assert.equal(parseExtraInfo({ updatedAt: "2026-10-26" }), null);
+    assert.equal(parseExtraInfo({ files: [], timeline: [] }), null);
+    assert.equal(parseExtraInfo({ sections: "לא מערך", files: [{ title: "", href: "" }] }), null);
     assert.equal(
       parseExtraInfo({
         updatedAt: "2026-10-26",
@@ -63,8 +65,14 @@ describe("parseExtraInfo", () => {
     assert.ok(parsed);
     assert.deepEqual(
       parsed.sections.map((section) => section.title),
-      ["שמאות", "נתוני מגרש", "חשוב לדעת", "תקציר מסמכים", "מסמכים להורדה", "עדכונים"],
+      ["שמאות", "נתוני מגרש", "חשוב לדעת", "תקציר מסמכים"],
     );
+    assert.deepEqual(
+      extraInfoBlocks(parsed).map((block) => (block.type === "section" ? block.section.title : block.type)),
+      ["updatedAt", "שמאות", "נתוני מגרש", "חשוב לדעת", "תקציר מסמכים", "files", "timeline"],
+    );
+    assert.equal(parsed.files.length, 2);
+    assert.equal(parsed.timeline.length, 3);
     assert.match(parsed.updatedAtLabel ?? "", /2026/);
     assert.equal(parsed.updatedAtLabel, formatDate("2026-10-26"));
   });
@@ -121,12 +129,18 @@ describe("parseExtraInfo", () => {
     assert.ok(parsed);
     assert.deepEqual(
       parsed.sections.map((section) => section.title),
-      ["נתוני טאבו", "סיכום ביקור", "היתרים", "קבצים מהשטח", "מה השתנה"],
+      ["נתוני טאבו", "סיכום ביקור", "היתרים"],
     );
     assert.equal(parsed.sections[0]?.kind, "facts");
+    assert.equal(parsed.files[0]?.title, "צילום חזית");
+    assert.equal(parsed.timeline[0]?.text, "נוסף צילום חזית.");
     assert.equal(
       parsed.sections.some((section) => section.title === "לא לשימוש"),
       false,
+    );
+    assert.deepEqual(
+      extraInfoBlocks(parsed).map((block) => block.type),
+      ["updatedAt", "section", "section", "section", "files", "timeline"],
     );
   });
 
@@ -155,27 +169,24 @@ describe("parseExtraInfo", () => {
     assert.equal(section.items[2]?.sourceLabel, "שמאות, עמ׳ 7א");
   });
 
-  it("keeps a timeline entry that has text only", () => {
+  it("keeps a timeline entry that has text only, and files without sections", () => {
     const parsed = parseExtraInfo({
-      sections: [
-        {
-          title: "עדכונים",
-          kind: "timeline",
-          items: [{ text: "עודכן הסטטוס." }, { date: "2026-10-26", label: "   ", text: "" }],
-        },
-      ],
+      timeline: [{ text: "עודכן הסטטוס." }, { date: "2026-10-26", label: "   ", text: "" }],
+      files: [{ title: "נספח", href: "/mock/files/note.pdf", fileType: "pdf" }],
     });
     assert.ok(parsed);
-    const section = parsed.sections[0];
-    assert.equal(section?.kind, "timeline");
-    if (section?.kind !== "timeline") return;
-    assert.equal(section.items.length, 1);
-    assert.equal(section.items[0]?.label, null);
-    assert.equal(section.items[0]?.dateTime, null);
-    assert.equal(section.items[0]?.text, "עודכן הסטטוס.");
+    assert.equal(parsed.sections.length, 0);
+    assert.equal(parsed.timeline.length, 1);
+    assert.equal(parsed.timeline[0]?.label, null);
+    assert.equal(parsed.timeline[0]?.dateTime, null);
+    assert.equal(parsed.timeline[0]?.text, "עודכן הסטטוס.");
+    assert.deepEqual(
+      extraInfoBlocks(parsed).map((block) => block.type),
+      ["files", "timeline"],
+    );
   });
 
-  it("rejects an unsafe file href and dedupes section ids", () => {
+  it("rejects an unsafe file href and does not treat a files section as downloads", () => {
     const parsed = parseExtraInfo({
       sections: [
         {
@@ -189,17 +200,19 @@ describe("parseExtraInfo", () => {
         },
         { id: "files", title: "עוד", kind: "note", items: ["שורה"] },
       ],
+      files: [
+        { title: "תקין", href: "/mock/files/apartment-areas.pdf", fileType: "pdf" },
+        { title: "חסום", href: "javascript:alert(1)", fileType: "pdf" },
+      ],
     });
     assert.ok(parsed);
     assert.deepEqual(
-      parsed.sections.map((section) => section.id),
-      ["files", "files-2"],
+      parsed.sections.map((section) => section.title),
+      ["עוד"],
     );
-    const files = parsed.sections[0];
-    assert.equal(files?.kind, "files");
-    if (files?.kind !== "files") return;
-    assert.equal(files.items.length, 1);
-    assert.equal(fileGlyphKind(files.items[0]?.fileType ?? null, files.items[0]?.href ?? ""), "pdf");
+    assert.equal(parsed.files.length, 1);
+    assert.equal(parsed.files[0]?.href, "/mock/files/apartment-areas.pdf");
+    assert.equal(fileGlyphKind(parsed.files[0]?.fileType ?? null, parsed.files[0]?.href ?? ""), "pdf");
     assert.equal(fileGlyphKind("xlsx", "/mock/files/rights-calculation.xlsx"), "sheet");
   });
 });
