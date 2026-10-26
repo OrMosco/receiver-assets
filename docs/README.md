@@ -27,6 +27,10 @@ The site collects every property put up for sale by a court-appointed receiver (
 - **Not done yet:** no Vercel project, no CI, no review process, and no admin screen. The Collec bot and the Vision script live outside this repo.
 - **Next:** the development plan from 19/10 (DB guardrails, private ad storage, review checks, admin RPCs, admin queue UI, auction lifecycle, Vercel, go-live). The "one consecutive month" clock starts at go-live.
 
+### Update (26/10/2026)
+- **Admin app, version 1: original ads.** A separate Next.js app in `admin/` with email one-time-code login for the `admin_users` allowlist. Upload newspaper photos, PDFs, links, or text into the private `ad-sources` bucket, and link each ad to the listings it contains. Migration `012_ad_sources`. See [admin/README.md](../admin/README.md). Not live until migration 012 is applied, Supabase Auth is configured, and a Vercel project is created.
+- CI now runs the database tests against a Postgres container.
+
 ## Index
 
 | File | Contents |

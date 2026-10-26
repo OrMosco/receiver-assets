@@ -169,6 +169,19 @@ A preference matches when:
 
 Subscribers added later are not backfilled automatically. Run `SELECT create_alerts_for_property('<id>');` for listings that are already active.
 
+### Original ads (migration 012)
+
+The original advertisement behind a listing is stored for internal review only. Nothing here is granted to `anon`.
+
+- `source_documents`: one row per ad: `source_type` (`newspaper_photo`, `digital_newspaper`, `web`, `manual`, `lawyer_email`), publication name and date, page, and at least one of a file in the private `ad-sources` bucket, an external link, or the ad text. A file has `sha256`, `mime_type`, and `byte_size`, and `sha256` is unique.
+- `property_sources`: links a listing to a document, with the text of that one ad when a page holds several. A listing can come from several documents.
+- Rows are never deleted. A document is archived with a reason; a link is unlinked and kept.
+- Admins read through row policies that call `is_admin()`. Writes go only through `register_source_document`, `update_source_document`, `archive_source_document`, `link_property_source`, and `unlink_property_source`, each `SECURITY DEFINER` and admin-only. `admin_search_properties` and `admin_source_links` let the admin app find listings in every status without a grant on `properties`. `service_role` can read and cannot write.
+- Inserts and updates are written to `audit_log` with the admin's user id.
+- The `ad-sources` bucket is private: admins can upload and read, nobody can update or delete, and object names must be `YYYY/MM/<sha256>.<ext>`.
+
+The admin app that uses these is in [`admin/`](admin/README.md).
+
 ### Admin review
 
 `admin_users` is the allowlist: `user_id` (a Supabase `auth.users` id), `email`, and `created_at`. On Supabase the id has a foreign key to `auth.users` with `ON DELETE CASCADE`. A database without the `auth` schema keeps the uuid column and skips the key, so tests can still migrate. `is_admin()` is `STABLE` and `SECURITY DEFINER`. It is true when `auth.uid()` — or, without that function, the JWT `sub` claim — is in the allowlist.
@@ -254,5 +267,9 @@ Create a **second** Supabase project for tests and paste its direct (or session-
 - dedup uses the normalized address and the Jerusalem auction date
 - becoming `active` creates one alert per matching subscriber, and a second activation does not duplicate it. The test session is the table owner, which may still set `status` directly; `db/verify_010_admin_review.sql` covers the application-role rejection and `approve_property`
 - anon, simulated with `SET ROLE` and `request.jwt.claims`, can only read active listings and can insert a signup; `service_role` can read alerts and hidden listings
+
+- original ads are hidden from anon and from non-admins, a file registers only after it is uploaded, the same file is stored once, links and unlinks are kept and audited, and nothing is deleted
+
+CI runs the same suite against a throwaway Postgres 16 service container (job `database`), with a stub for the Supabase storage schema.
 
 Tests do not connect to `DATABASE_URL` for that reset. They refuse to start when `TEST_DATABASE_URL` is missing, or when it is the same database — or the same Supabase project — as `DATABASE_URL`. A direct URL and a pooler URL for one project count as the same project. Other schemas (`auth`, `storage`, `extensions`) are left in place.
