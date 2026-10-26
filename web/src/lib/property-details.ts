@@ -1,0 +1,55 @@
+import { formatShekel, formatSqm } from "@/lib/format";
+
+export const propertyDetailTypes = ["text", "number", "money", "area"] as const;
+export type PropertyDetailType = (typeof propertyDetailTypes)[number];
+
+export type PropertyDetailItem = {
+  label: string;
+  value: string | number;
+  type: PropertyDetailType;
+};
+
+/**
+ * Lists of this length or shorter show every row.
+ * Longer lists collapse to `DETAIL_PREVIEW_COUNT` until "הצג עוד".
+ */
+export const DETAIL_COLLAPSE_AFTER = 12;
+export const DETAIL_PREVIEW_COUNT = 6;
+
+const detailNumber = new Intl.NumberFormat("he-IL", { maximumFractionDigits: 2 });
+const NUMERIC = /^-?\d+(?:\.\d+)?$/;
+
+function numericValue(value: string | number): number | null {
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  const stripped = value.replace(/[₪\s\u00A0\u200E\u200F\u202F]/g, "").replace(/,/g, "");
+  if (!NUMERIC.test(stripped)) return null;
+  const amount = Number(stripped);
+  return Number.isFinite(amount) ? amount : null;
+}
+
+/**
+ * Text is returned as written. Money uses ₪, area numbers use מ״ר.
+ * An area phrase that is not a plain number (for example "כ-1,341 מ״ר ברוטו")
+ * stays as the lawyer wrote it, so the unit is not appended twice.
+ */
+export function formatPropertyDetailValue(value: string | number, type: PropertyDetailType): string {
+  if (type === "text") return String(value);
+  const amount = numericValue(value);
+  if (amount === null) return String(value);
+  if (type === "money") return formatShekel(amount);
+  if (type === "area") return formatSqm(amount);
+  return detailNumber.format(amount);
+}
+
+export function formatPropertyDetail(item: PropertyDetailItem): string {
+  return formatPropertyDetailValue(item.value, item.type);
+}
+
+export function detailListIsCollapsible(count: number): boolean {
+  return count > DETAIL_COLLAPSE_AFTER;
+}
+
+export function visiblePropertyDetails<T>(items: readonly T[], expanded: boolean): readonly T[] {
+  if (expanded || !detailListIsCollapsible(items.length)) return items;
+  return items.slice(0, DETAIL_PREVIEW_COUNT);
+}
