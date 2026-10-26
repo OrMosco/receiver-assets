@@ -1,4 +1,5 @@
 import type { ComponentType } from "react";
+import { ExtraInfoGate } from "@/components/extra-info-gate";
 import { FileIcon, InfoIcon, SheetIcon } from "@/components/icons";
 import { PropertyDetailsCard } from "@/components/property-details-card";
 import {
@@ -39,7 +40,7 @@ export function ExtraInfo({ value }: { value: unknown }) {
   if (!parsed) return null;
 
   return (
-    <>
+    <ExtraInfoGate>
       {extraInfoBlocks(parsed).map((block) => {
         if (block.type === "updatedAt") {
           return <UpdatedLine key="updated-at" dateTime={block.dateTime} label={block.label} />;
@@ -51,7 +52,7 @@ export function ExtraInfo({ value }: { value: unknown }) {
         if (block.type === "files") return <FilesBlock key="files" items={block.items} />;
         return <TimelineBlock key="timeline" items={block.items} />;
       })}
-    </>
+    </ExtraInfoGate>
   );
 }
 
