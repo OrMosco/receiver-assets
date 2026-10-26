@@ -7,12 +7,8 @@ import { PageHeader } from "@/components/page-header";
 import { PropertyVariableInfo } from "@/components/property-variable-info";
 import {
   benYehudaAuctionDays,
-  benYehudaDocumentSummary,
-  benYehudaDownloads,
-  benYehudaLastUpdated,
-  benYehudaLawyerNote,
-  benYehudaUpdates,
-  detailsForMode,
+  mockPropertyData,
+  type MockDataMode,
   type MockDetailMode,
 } from "@/lib/mock-ben-yehuda";
 import type { SaleKind } from "@/lib/property-info";
@@ -39,7 +35,9 @@ async function MockPropertyBody({
   const params = await searchParams;
   const saleKind = saleKindFrom(firstParam(params.sale));
   const detailMode = detailModeFrom(firstParam(params.details));
+  const dataMode = dataModeFrom(firstParam(params.data));
   const detailsExpanded = firstParam(params.expanded) === "1";
+  const content = mockPropertyData(dataMode, detailMode);
 
   return (
     <>
@@ -59,15 +57,15 @@ async function MockPropertyBody({
         <PropertyVariableInfo
           saleKind={saleKind}
           daysToAuction={benYehudaAuctionDays}
-          details={detailsForMode(detailMode)}
+          details={content.details}
           detailsExpanded={detailsExpanded}
-          lawyerNote={benYehudaLawyerNote}
-          summary={benYehudaDocumentSummary}
-          documents={benYehudaDownloads}
-          lastUpdated={benYehudaLastUpdated}
-          updates={benYehudaUpdates}
+          lawyerNote={content.lawyerNote}
+          summary={content.summary}
+          documents={content.documents}
+          lastUpdated={content.lastUpdated}
+          updates={content.updates}
         />
-        <MockViewNav saleKind={saleKind} detailMode={detailMode} />
+        <MockViewNav saleKind={saleKind} detailMode={detailMode} dataMode={dataMode} />
       </article>
     </>
   );
@@ -76,22 +74,29 @@ async function MockPropertyBody({
 function MockViewNav({
   saleKind,
   detailMode,
+  dataMode,
 }: {
   saleKind: SaleKind;
   detailMode: MockDetailMode;
+  dataMode: MockDataMode;
 }) {
-  const links = [
-    { href: mockHref("regular", detailMode), current: saleKind === "regular", label: "מכר רגיל" },
-    { href: mockHref("auction", detailMode), current: saleKind === "auction", label: "מכרז" },
-    { href: mockHref(saleKind, "3"), current: detailMode === "3", label: "3 פרטים" },
-    { href: mockHref(saleKind, "default"), current: detailMode === "default", label: "פרטי הדמו" },
-    { href: mockHref(saleKind, "25"), current: detailMode === "25", label: "25 פרטים" },
+  const viewLinks = [
+    { href: mockHref("regular", detailMode, dataMode), current: saleKind === "regular", label: "מכר רגיל" },
+    { href: mockHref("auction", detailMode, dataMode), current: saleKind === "auction", label: "מכרז" },
+    { href: mockHref(saleKind, "3", "full"), current: dataMode === "full" && detailMode === "3", label: "3 פרטים" },
+    {
+      href: mockHref(saleKind, "default", "full"),
+      current: dataMode === "full" && detailMode === "default",
+      label: "פרטי הדמו",
+    },
+    { href: mockHref(saleKind, "25", "full"), current: dataMode === "full" && detailMode === "25", label: "25 פרטים" },
+    { href: mockHref(saleKind, "default", "minimal"), current: dataMode === "minimal", label: "מינימום" },
   ];
   return (
     <nav aria-label="מצבי תצוגה של הדמו" className="rounded-2xl border border-dashed border-border bg-card p-5">
       <p className="text-meta text-muted">מצבי תצוגה לבדיקה. אינם חלק מנתוני הנכס.</p>
       <ul className="mt-3 flex flex-wrap gap-2">
-        {links.map((link) => (
+        {viewLinks.map((link) => (
           <li key={link.label}>
             <Link
               href={link.href}
@@ -111,11 +116,14 @@ function MockViewNav({
   );
 }
 
-function mockHref(saleKind: SaleKind, detailMode: MockDetailMode): string {
+function mockHref(saleKind: SaleKind, detailMode: MockDetailMode, dataMode: MockDataMode): string {
   const params = new URLSearchParams();
   if (saleKind === "auction") params.set("sale", "auction");
-  if (detailMode === "3") params.set("details", "3");
-  if (detailMode === "25") {
+  if (dataMode === "minimal") {
+    params.set("data", "minimal");
+  } else if (detailMode === "3") {
+    params.set("details", "3");
+  } else if (detailMode === "25") {
     params.set("details", "25");
     params.set("expanded", "1");
   }
@@ -134,6 +142,10 @@ function saleKindFrom(value: string | undefined): SaleKind {
 function detailModeFrom(value: string | undefined): MockDetailMode {
   if (value === "3" || value === "25") return value;
   return "default";
+}
+
+function dataModeFrom(value: string | undefined): MockDataMode {
+  return value === "minimal" ? "minimal" : "full";
 }
 
 function MockFallback() {

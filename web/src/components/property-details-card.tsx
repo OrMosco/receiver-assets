@@ -5,6 +5,7 @@ import { Button } from "@/components/button";
 import { ChevronDownIcon } from "@/components/icons";
 import {
   detailListIsCollapsible,
+  filledPropertyDetails,
   formatPropertyDetailValue,
   visiblePropertyDetails,
   type PropertyDetailItem,
@@ -22,12 +23,15 @@ export function PropertyDetailsCard({
   const headingId = useId();
   const listId = useId();
   const [expanded, setExpanded] = useState(initiallyExpanded);
-  const collapsible = detailListIsCollapsible(items.length);
-  const visible = visiblePropertyDetails(items, expanded);
+  const filled = filledPropertyDetails(items);
+  const collapsible = detailListIsCollapsible(filled.length);
+  const visible = visiblePropertyDetails(filled, expanded);
   const summary =
     collapsible && !expanded
-      ? `${visible.length} מתוך ${items.length} פרטים`
-      : `${items.length} פרטים`;
+      ? `${visible.length} מתוך ${filled.length} פרטים`
+      : `${filled.length} פרטים`;
+
+  if (filled.length === 0) return null;
 
   return (
     <section className={sectionClass} aria-labelledby={headingId}>
@@ -60,7 +64,7 @@ export function PropertyDetailsCard({
           onClick={() => setExpanded((open) => !open)}
         >
           <ChevronDownIcon className={expanded ? "h-4 w-4 rotate-180" : "h-4 w-4"} />
-          {expanded ? "הצג פחות" : `הצג עוד (${items.length - visible.length})`}
+          {expanded ? "הצג פחות" : `הצג עוד (${filled.length - visible.length})`}
         </Button>
       ) : null}
     </section>

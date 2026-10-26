@@ -4,6 +4,9 @@ import type { PropertyDetailItem } from "@/lib/property-details";
 export const mockDetailModes = ["default", "3", "25"] as const;
 export type MockDetailMode = (typeof mockDetailModes)[number];
 
+export const mockDataModes = ["full", "minimal"] as const;
+export type MockDataMode = (typeof mockDataModes)[number];
+
 /** Days until the auction, used only when the sale kind is `auction`. */
 export const benYehudaAuctionDays = 18;
 
@@ -53,6 +56,47 @@ export function detailsForMode(mode: MockDetailMode): PropertyDetailItem[] {
   if (mode === "3") return benYehudaDetails.slice(0, 3).map((item) => ({ ...item }));
   if (mode === "25") return [...benYehudaDetails, ...benYehudaDensityDetails].map((item) => ({ ...item }));
   return benYehudaDetails.map((item) => ({ ...item }));
+}
+
+/**
+ * Two real facts, plus empty rows the page must skip.
+ * `?data=minimal` uses this list and omits notes, documents, and the timeline.
+ */
+const benYehudaMinimalDetails = [
+  benYehudaDetails[0],
+  { label: "שטח רשום", value: null, type: "area" },
+  { label: "הערה פנימית", value: "   ", type: "text" },
+  benYehudaDetails[1],
+] as const satisfies readonly PropertyDetailItem[];
+
+export type MockPropertyData = {
+  details: PropertyDetailItem[];
+  lawyerNote: string | null;
+  summary: readonly DocumentFact[];
+  documents: readonly DownloadableDocument[];
+  lastUpdated: { date: string; label: string } | null;
+  updates: readonly PropertyUpdate[];
+};
+
+export function mockPropertyData(mode: MockDataMode, detailMode: MockDetailMode = "default"): MockPropertyData {
+  if (mode === "minimal") {
+    return {
+      details: benYehudaMinimalDetails.map((item) => ({ ...item })),
+      lawyerNote: null,
+      summary: [],
+      documents: [],
+      lastUpdated: null,
+      updates: [],
+    };
+  }
+  return {
+    details: detailsForMode(detailMode),
+    lawyerNote: benYehudaLawyerNote,
+    summary: benYehudaDocumentSummary,
+    documents: benYehudaDownloads,
+    lastUpdated: benYehudaLastUpdated,
+    updates: benYehudaUpdates,
+  };
 }
 
 export const benYehudaDocumentSummary: readonly DocumentFact[] = [

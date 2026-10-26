@@ -5,7 +5,7 @@ export type PropertyDetailType = (typeof propertyDetailTypes)[number];
 
 export type PropertyDetailItem = {
   label: string;
-  value: string | number;
+  value: string | number | null;
   type: PropertyDetailType;
 };
 
@@ -42,7 +42,24 @@ export function formatPropertyDetailValue(value: string | number, type: Property
 }
 
 export function formatPropertyDetail(item: PropertyDetailItem): string {
+  if (!isPresentDetailValue(item.value)) return "";
   return formatPropertyDetailValue(item.value, item.type);
+}
+
+/** A missing, blank, or non-finite value is not shown. Zero is a real value. */
+export function isPresentDetailValue(value: string | number | null | undefined): value is string | number {
+  if (typeof value === "number") return Number.isFinite(value);
+  if (typeof value !== "string") return false;
+  return value.trim() !== "";
+}
+
+export function filledPropertyDetails(
+  items: readonly PropertyDetailItem[],
+): Array<PropertyDetailItem & { value: string | number }> {
+  return items.flatMap((item) => {
+    if (item.label.trim() === "" || !isPresentDetailValue(item.value)) return [];
+    return [{ ...item, value: item.value }];
+  });
 }
 
 export function detailListIsCollapsible(count: number): boolean {
