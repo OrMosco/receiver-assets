@@ -1,12 +1,20 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { formatShekel, formatSqm } from "./format.ts";
-import { detailsForMode } from "./mock-ben-yehuda.ts";
 import {
   DETAIL_PREVIEW_COUNT,
   formatPropertyDetailValue,
   visiblePropertyDetails,
+  type PropertyDetailItem,
 } from "./property-details.ts";
+
+function detailRows(count: number): PropertyDetailItem[] {
+  return Array.from({ length: count }, (_, index) => ({
+    label: `שורה ${index + 1}`,
+    value: index + 1,
+    type: "number" as const,
+  }));
+}
 
 describe("formatPropertyDetailValue", () => {
   it("formats money with shekels", () => {
@@ -45,23 +53,20 @@ describe("formatPropertyDetailValue", () => {
     assert.equal(formatPropertyDetailValue("לא פורסם", "money"), "לא פורסם");
   });
 
-  it("formats the Ben Yehuda monthly income in shekels", () => {
-    const income = detailsForMode("default").find((item) => item.label === "הכנסה חודשית");
-    assert.ok(income);
-    const formatted = formatPropertyDetailValue(income.value, income.type);
-    assert.match(formatted, /₪/);
-    assert.match(formatted, /50,000/);
+  it("formats an ISO date and keeps an unparseable date as written", () => {
+    const formatted = formatPropertyDetailValue("2026-10-26", "date");
+    assert.match(formatted, /26/);
+    assert.match(formatted, /2026/);
+    assert.notEqual(formatted, "2026-10-26");
+    assert.equal(formatPropertyDetailValue("לא ידוע", "date"), "לא ידוע");
   });
 });
 
 describe("visiblePropertyDetails", () => {
   it("shows 3 and 10 items in full, and collapses 25 until expanded", () => {
-    const short = detailsForMode("3");
-    const mock = detailsForMode("default");
-    const long = detailsForMode("25");
-    assert.equal(short.length, 3);
-    assert.equal(mock.length, 10);
-    assert.equal(long.length, 25);
+    const short = detailRows(3);
+    const mock = detailRows(10);
+    const long = detailRows(25);
     assert.equal(visiblePropertyDetails(short, false).length, 3);
     assert.equal(visiblePropertyDetails(mock, false).length, 10);
     assert.equal(visiblePropertyDetails(long, false).length, DETAIL_PREVIEW_COUNT);
@@ -69,8 +74,8 @@ describe("visiblePropertyDetails", () => {
   });
 
   it("keeps labels unique at every preview length", () => {
-    for (const mode of ["default", "3", "25"] as const) {
-      const labels = detailsForMode(mode).map((item) => item.label);
+    for (const count of [3, 10, 25]) {
+      const labels = detailRows(count).map((item) => item.label);
       assert.equal(new Set(labels).size, labels.length);
     }
   });

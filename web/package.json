@@ -9,7 +9,7 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
-    "test": "node --experimental-strip-types --import ./scripts/alias-register.mjs --test src/lib/rooms.test.ts src/lib/data/source.test.ts src/lib/filters.test.ts src/lib/city-images.test.ts src/lib/property-details.test.ts src/lib/property-sections.test.ts"
+    "test": "node --experimental-strip-types --import ./scripts/alias-register.mjs --test src/lib/rooms.test.ts src/lib/data/source.test.ts src/lib/filters.test.ts src/lib/city-images.test.ts src/lib/property-details.test.ts src/lib/extra-info.test.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.117.3",

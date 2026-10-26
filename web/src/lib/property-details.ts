@@ -1,12 +1,13 @@
-import { formatShekel, formatSqm } from "@/lib/format";
+import { formatDate, formatShekel, formatSqm } from "@/lib/format";
 
-export const propertyDetailTypes = ["text", "number", "money", "area"] as const;
+export const propertyDetailTypes = ["text", "number", "money", "area", "date"] as const;
 export type PropertyDetailType = (typeof propertyDetailTypes)[number];
 
 export type PropertyDetailItem = {
   label: string;
   value: string | number | null;
   type: PropertyDetailType;
+  sourceLabel?: string | null;
 };
 
 /**
@@ -18,6 +19,14 @@ export const DETAIL_PREVIEW_COUNT = 6;
 
 const detailNumber = new Intl.NumberFormat("he-IL", { maximumFractionDigits: 2 });
 const NUMERIC = /^-?\d+(?:\.\d+)?$/;
+
+function formatDetailDate(value: string | number): string {
+  const raw = String(value).trim();
+  if (!raw) return raw;
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) return raw;
+  return formatDate(raw);
+}
 
 function numericValue(value: string | number): number | null {
   if (typeof value === "number") return Number.isFinite(value) ? value : null;
@@ -34,6 +43,7 @@ function numericValue(value: string | number): number | null {
  */
 export function formatPropertyDetailValue(value: string | number, type: PropertyDetailType): string {
   if (type === "text") return String(value);
+  if (type === "date") return formatDetailDate(value);
   const amount = numericValue(value);
   if (amount === null) return String(value);
   if (type === "money") return formatShekel(amount);
