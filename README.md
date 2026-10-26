@@ -53,7 +53,7 @@ NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=<anon key>
 ```
 
-The service role key bypasses these policies. Keep it on the server. Do not put it in a `NEXT_PUBLIC_` variable.
+The service role key bypasses these policies. Keep it on the server in `SUPABASE_SERVICE_ROLE_KEY`. Do not put it in a `NEXT_PUBLIC_` variable. The browser never receives it. Signed document URLs are minted by a server route.
 
 With the anon key the site can:
 
@@ -69,6 +69,7 @@ Anon cannot:
 - Read, update, or delete subscribers, preferences, alerts, or `schema_migrations`.
 - Insert, update, or delete properties, areas, or receivers.
 - See listings that are still `new`, `pending_approval`, `closed`, `not_relevant`, or archived.
+- Read `property_documents`, including email fields, `extracted_text`, `sha256`, `approved_by`, and `storage_path`. Anon can `SELECT` `property_documents_public` only. That view already limits rows to approved documents on an active, unarchived listing, and it omits those columns. The file itself is not in the view.
 
 `authenticated` (a logged-in Supabase user) has no policies on these tables. Browsing and signup use the anon key. Server jobs that must see every row, including uploading photographs, use the service role.
 
@@ -80,7 +81,40 @@ If Storage is missing, or the role cannot change it, the migration still adds th
 
 Uploads are real photographs only. Do not generate images with AI, and do not add an AI value to `image_source`.
 
-Migrations are plain SQL, applied in filename order inside a transaction, and recorded in `schema_migrations` with a checksum. Do not edit a file after it has been applied. The migrate runner does not apply down migrations. `010_admin_review.sql` keeps a commented rollback at the bottom of the file for a manual revert.
+### Property documents
+
+Migration `012_property_documents.sql` runs after `010_admin_review.sql` and `011_seed_cleanup.sql`. `npm run migrate` applies files in filename order, each in its own transaction, and records a checksum. Do not edit `012` after it has been applied. Do not run it before 010 and 011: it uses `audit_log`, `request_user_id()`, and `is_admin()` from 010.
+
+```bash
+npm run migrate
+```
+
+That applies only migrations that are not already in `schema_migrations`. On a database that already has 010 and 011, the next run applies `012_property_documents.sql` and nothing else. Use the direct connection or the session pooler (port 5432). The transaction pooler (port 6543) is rejected.
+
+The migration creates a private Storage bucket `property-documents` (`public = false`) when `storage.buckets` exists and the migration role can write it. Object names are `properties/<property_id>/<file>`. There is no anon policy. `service_role` can read and write those names. `authenticated` can read and write them only when `is_admin()` is true. 010 does not create a Postgres role named `admin`. If Storage is missing, the table still commits and the migration leaves a notice. In that case create a private bucket with the same name in the dashboard, do not mark it public, and do not add an anon policy.
+
+`property_documents` stores the metadata. New rows have `approved_for_publish = false`. `sha256` is unique per property. `anon` has no grant on the table. `property_documents_public` is the only anon read: safe columns, and only approved rows whose listing is `active` and not archived. The view is `security_barrier` and `security_invoker = false`, because anon cannot select the base table. Writes are `service_role`, and `authenticated` only when `is_admin()`.
+
+An insert or update writes `audit_log` with `table_name = 'property_documents'` through a security-definer trigger. `service_role` still cannot insert into `audit_log` directly. The trigger stores a length and a presence flag instead of `extracted_text`. `property_change_proposals` is not used; its reasons belong to property upserts.
+
+Public bytes are not served from the bucket. `GET /api/property-documents/<id>` on the website checks `property_document_publishable_path` with the service role and returns a signed URL that expires in 10 minutes, or 404. The route is server-only.
+
+Manual ingest from the web app, for a PDF or xlsx on disk:
+
+```bash
+cd web
+npm run ingest-documents -- --property-id <uuid> --file ./deed.pdf
+```
+
+Set `SUPABASE_SERVICE_ROLE_KEY` and `SUPABASE_URL` (or `NEXT_PUBLIC_SUPABASE_URL`) in the environment. The outreach email agent should call `ingestEmailAttachments` instead of the shell. See the comment at the top of `web/src/lib/server/property-documents.ts`.
+
+`db/property_documents_rls_review.md` is the RLS review. `db/verify_012_property_documents.sql` checks the same rules and rolls back. It is not part of `npm test`. Run it as the migration owner after 012 is applied:
+
+```bash
+psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/verify_012_property_documents.sql
+```
+
+Migrations are plain SQL, applied in filename order inside a transaction, and recorded in `schema_migrations` with a checksum. Do not edit a file after it has been applied. The migrate runner does not apply down migrations. `010_admin_review.sql` and `012_property_documents.sql` keep a commented rollback at the bottom of the file for a manual revert.
 
 ## Schema
 
@@ -199,6 +233,7 @@ Collec has to use `service_role`. A session whose `current_user` is the table ow
 - `properties (lawyer_email)`, `properties (lawyer_phone) WHERE lawyer_phone IS NOT NULL`, `properties (receiver_id)`
 - `properties (gush, helka) WHERE gush IS NOT NULL AND helka IS NOT NULL`
 - `properties (id) WHERE legacy_unreviewed`
+- `property_documents (property_id)`, plus unique `(property_id, sha256)` and unique `storage_path`
 - `audit_log (table_name, row_id, at)`, `audit_log (at)`
 - `property_change_proposals (property_id, created_at)`, plus one pending proposal per property
 - `subscriber_preferences (subscriber_id)`, `subscriber_preferences (area_id)`
@@ -249,6 +284,7 @@ Create a **second** Supabase project for tests and paste its direct (or session-
 - `days_to_auction` follows `auction_at` and stays null when there is no auction
 - photographs use the closed `image_source` list, and AI-generated images are rejected
 - the `property-images` bucket is public-read, with writes only for `service_role`, when Storage exists
+- `property_documents` is private: anon can read only `property_documents_public`, and the `property-documents` bucket is not public, when Storage exists
 - the archive job archives expired and closed rows only
 - `DELETE` on `properties` fails and the row remains
 - dedup uses the normalized address and the Jerusalem auction date
