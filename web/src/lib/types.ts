@@ -75,6 +75,12 @@ export type Property = {
   helka?: number | null;
   sub_helka?: number | null;
   rooms?: number | null;
+  /**
+   * WGS84 point from migration 013. One point per property. The parcel
+   * polygon is not stored. Absent until that migration is applied.
+   */
+  lat?: number | null;
+  lng?: number | null;
   min_price: number | null;
   auction_at: string | null;
   market_comparison: string | null;
