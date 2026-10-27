@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { BellIcon, BuildingIcon, CloseIcon, MenuIcon } from "@/components/icons";
 
@@ -20,6 +21,11 @@ const items = [
     isCurrent: (pathname: string) => pathname.startsWith("/alerts"),
   },
 ] as const;
+
+/** The header slot: reads the current path for the active item. */
+export function SiteMobileMenu() {
+  return <MobileMenu pathname={usePathname()} />;
+}
 
 /** Mobile header menu. A dropdown under the 4rem header; closes on a link, Escape, or a tap outside. */
 export function MobileMenu({ pathname }: { pathname: string | null }) {

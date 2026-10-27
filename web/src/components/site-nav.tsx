@@ -4,7 +4,6 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import type { ReactNode } from "react";
 import { GridIcon, ListIcon } from "@/components/icons";
-import { MobileMenu } from "@/components/mobile-menu";
 import { cityFromSearchParam, feedHref, type FeedView } from "@/lib/filters";
 import { isPropertyType } from "@/lib/types";
 import { isUuid } from "@/lib/validate";
@@ -83,7 +82,6 @@ function NavChrome({ pathname, search }: { pathname: string | null; search: stri
           );
         })}
       </nav>
-      <MobileMenu pathname={pathname} />
     </div>
   );
 }
