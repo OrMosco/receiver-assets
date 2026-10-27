@@ -4,6 +4,28 @@ import { isUuid } from "@/lib/validate";
 
 export type FeedView = "cards" | "list";
 
+/** Survives a visit to `/` with no `view` param. The query param still wins when it is set. */
+export const FEED_VIEW_STORAGE_KEY = "receiver-feed-view";
+
+export function feedViewStorageValue(value: string | null | undefined): FeedView | null {
+  if (value === "list" || value === "cards") return value;
+  return null;
+}
+
+/**
+ * An explicit `view` query value wins, including an unrecognized one (treated as cards).
+ * A missing param uses the stored choice, then cards.
+ */
+export function resolveFeedView(
+  urlView: string | null | undefined,
+  storedView: string | null | undefined,
+): FeedView {
+  if (typeof urlView === "string" && urlView.length > 0) {
+    return urlView === "list" ? "list" : "cards";
+  }
+  return feedViewStorageValue(storedView) ?? "cards";
+}
+
 const CITY_MAX_LENGTH = 80;
 
 export function cityFromSearchParam(value: string | null | undefined): string | null {
@@ -33,7 +55,7 @@ export function filtersFromSearchParams(
 export function viewFromSearchParams(
   searchParams: Record<string, string | string[] | undefined>,
 ): FeedView {
-  return firstString(searchParams.view) === "list" ? "list" : "cards";
+  return resolveFeedView(firstString(searchParams.view), null);
 }
 
 export function feedHref(options: {
@@ -52,7 +74,7 @@ export function feedHref(options: {
   }
   const propertyTypes = options.propertyTypes ?? (options.propertyType ? [options.propertyType] : []);
   for (const propertyType of propertyTypes) params.append("type", propertyType);
-  if (options.view === "list") params.set("view", "list");
+  if (options.view === "list" || options.view === "cards") params.set("view", options.view);
   const query = params.toString();
   return query ? `/?${query}` : "/";
 }
