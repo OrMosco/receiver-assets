@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
-import { readFeedView, writeFeedView } from "@/components/feed-view";
+import type { ReactNode } from "react";
+import { useStoredFeedView, writeFeedView } from "@/components/feed-view";
 import { GridIcon, ListIcon } from "@/components/icons";
 import { cityFromSearchParam, feedHref, resolveFeedView, type FeedView } from "@/lib/filters";
 import { isPropertyType } from "@/lib/types";
@@ -35,11 +35,8 @@ export function SiteNavFallback() {
 function NavChrome({ pathname, search }: { pathname: string | null; search: string }) {
   const params = new URLSearchParams(search);
   const area = params.get("area");
-  const [storedView, setStoredView] = useState<FeedView | null>(null);
+  const storedView = useStoredFeedView();
   const view: FeedView = params.get("view") === "list" ? "list" : "cards";
-  useEffect(() => {
-    setStoredView(readFeedView());
-  }, [pathname, search]);
   const areaId = area && isUuid(area) ? area : null;
   const cities = params
     .getAll("city")
