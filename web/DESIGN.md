@@ -144,4 +144,4 @@ These utilities read a role's size variable and set nothing else, so the screens
 
 `text-xs`, `text-sm`, `text-base`, `text-lg`, and `text-2xl` keep Tailwind's line-heights and follow the label, body, title, h2, and h1 sizes. Filter chips use `text-button` (14px / 500), the same metrics as buttons. The chip role is the 12px meta chip.
 
-Named layout utilities that are not spacing steps: `flex-lead` (list identity column, `flex: 1.4`), `min-h-page`, and the placeholder drawing `h-art` (68%) / `max-w-art` (78%).
+Named layout utilities that are not spacing steps: `flex-lead` (list identity column, `flex: 1.4`), `min-h-page`, `h-page` (the same band as a fixed height, for the map mock), `max-h-sheet` (72% of that band, for the map bottom sheet), and the placeholder drawing `h-art` (68%) / `max-w-art` (78%).

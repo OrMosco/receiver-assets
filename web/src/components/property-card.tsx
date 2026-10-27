@@ -11,15 +11,30 @@ import type { PropertyListItem } from "@/lib/data/repository";
 export function PropertyCard({
   property,
   layout,
+  detailsHref,
+  saleLabel,
 }: {
   property: PropertyListItem;
   layout: "cards" | "list";
+  /** Live feed keeps `/properties/[id]`. The map mock passes its own detail route. */
+  detailsHref?: string;
+  /** Omitted on the feed, so those cards render exactly as before. */
+  saleLabel?: string;
 }) {
-  if (layout === "list") return <PropertySideCard property={property} />;
-  return <PropertyGridCard property={property} />;
+  const href = detailsHref ?? `/properties/${property.id}`;
+  if (layout === "list") return <PropertySideCard property={property} href={href} />;
+  return <PropertyGridCard property={property} href={href} saleLabel={saleLabel} />;
 }
 
-function PropertyGridCard({ property }: { property: PropertyListItem }) {
+function PropertyGridCard({
+  property,
+  href,
+  saleLabel,
+}: {
+  property: PropertyListItem;
+  href: string;
+  saleLabel?: string;
+}) {
   const title = property.name ?? property.address;
   const rooms = roomsLabel(property.rooms, property.name);
   const parcel = parcelLine(property.gush, property.helka, property.sub_helka);
@@ -44,6 +59,13 @@ function PropertyGridCard({ property }: { property: PropertyListItem }) {
         <SaveHeart />
       </div>
       <div className="relative z-10 -mt-10 flex flex-1 flex-col rounded-t-3xl bg-card px-6 pt-6 pb-6">
+        {saleLabel ? (
+          <p className="mb-3">
+            <span className="inline-flex h-6 items-center rounded-full bg-tint px-2.5 text-badge text-title">
+              {saleLabel}
+            </span>
+          </p>
+        ) : null}
         <h2 className="h-9 truncate text-display tracking-tight text-foreground">{property.city}</h2>
         <p className="mt-1 h-6 truncate text-meta leading-6 text-muted">{property.address}</p>
         <div className="mt-4 flex h-16 flex-wrap content-start gap-2 overflow-hidden">
@@ -61,7 +83,7 @@ function PropertyGridCard({ property }: { property: PropertyListItem }) {
         </div>
         <div className="mt-auto pt-6">
           <Link
-            href={`/properties/${property.id}`}
+            href={href}
             aria-label={`לפרטים, ${property.city}, ${property.address}`}
             className={buttonClass(
               "primary",
@@ -76,7 +98,7 @@ function PropertyGridCard({ property }: { property: PropertyListItem }) {
   );
 }
 
-function PropertySideCard({ property }: { property: PropertyListItem }) {
+function PropertySideCard({ property, href }: { property: PropertyListItem; href: string }) {
   const title = property.name ?? property.address;
   const rooms = roomsLabel(property.rooms, property.name);
   const price = property.min_price !== null ? formatShekel(property.min_price) : null;
@@ -123,7 +145,7 @@ function PropertySideCard({ property }: { property: PropertyListItem }) {
         ) : null}
       </div>
       <Link
-        href={`/properties/${property.id}`}
+        href={href}
         aria-label={label}
         className="absolute inset-0 z-10 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       />
