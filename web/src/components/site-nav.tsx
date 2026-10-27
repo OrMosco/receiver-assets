@@ -63,7 +63,7 @@ function NavChrome({ pathname, search }: { pathname: string | null; search: stri
           </ViewLink>
         </div>
       ) : null}
-      <nav className="flex overflow-hidden rounded-lg border border-border" aria-label="ראשי">
+      <nav className="hidden overflow-hidden rounded-lg border border-border md:flex" aria-label="ראשי">
         {links.map((link) => {
           const current = pathname ? link.isCurrent(pathname) : false;
           return (
