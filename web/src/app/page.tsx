@@ -4,7 +4,8 @@ import { buttonClass } from "@/components/button";
 import { BuildingIcon } from "@/components/icons";
 import { PageHeader } from "@/components/page-header";
 import { MobileFilters } from "@/components/mobile-filters";
-import { FeedViewMemory } from "@/components/feed-view";
+import { FeedSearch } from "@/components/feed-search";
+import { FeedViewMemory, FeedViewSwitch } from "@/components/feed-view";
 import { PropertyCard } from "@/components/property-card";
 import { getRepository, readRequestData } from "@/lib/data";
 import { feedHref, filtersFromSearchParams, viewFromSearchParams, type FeedView } from "@/lib/filters";
@@ -46,7 +47,9 @@ async function PropertyFeed({
     const areas = filters.areaId ? await repository.listAreas() : [];
     return { listings: active, properties: applyActiveFilters(active, filters, areas), areas };
   });
-  const filtered = Boolean(filters.areaId || filters.cities.length > 0 || filters.propertyTypes.length > 0);
+  const filtered = Boolean(
+    filters.areaId || filters.cities.length > 0 || filters.propertyTypes.length > 0 || filters.q,
+  );
 
   return (
     <>
@@ -88,19 +91,20 @@ function FilterBar({
   const { cities, types } = feedFacets(listings);
   const showTypes = types.length >= 2;
   const showCities = cities.length >= 2;
-  if (!showTypes && !showCities) return null;
-
   const typeTotal = types.reduce((sum, facet) => sum + facet.count, 0);
   const cityTotal = cities.reduce((sum, facet) => sum + facet.count, 0);
+  const q = filters.q;
 
   return (
-    <div className="mb-6 hidden flex-col gap-4 py-4 md:flex lg:flex-row lg:items-start lg:gap-8">
+    <div className="mb-6 hidden items-center gap-4 py-4 md:flex">
+      <FeedSearch className="w-80 shrink-0 lg:w-96" />
+      <div className="flex min-w-0 flex-1 flex-col gap-4 lg:flex-row lg:items-start lg:gap-8">
       {showTypes ? (
         <nav aria-label="סוג נכס" className="min-w-0 shrink-0">
           <p className="mb-2 text-label tracking-wide text-muted uppercase">סוג נכס</p>
           <div className="flex flex-wrap gap-2">
             <FilterChip
-              href={feedHref({ areaId: filters.areaId, cities: filters.cities, view })}
+              href={feedHref({ areaId: filters.areaId, cities: filters.cities, view, q })}
               current={filters.propertyTypes.length === 0}
             >
               {chipCount("הכל", typeTotal)}
@@ -113,6 +117,7 @@ function FilterBar({
                   cities: filters.cities,
                   propertyTypes: preservedSelection(filters.propertyTypes, facet.type),
                   view,
+                  q,
                 })}
                 current={filters.propertyTypes.includes(facet.type)}
               >
@@ -127,7 +132,7 @@ function FilterBar({
           <p className="mb-2 text-label tracking-wide text-muted uppercase">אזור</p>
           <div className="flex flex-wrap gap-2">
             <FilterChip
-              href={feedHref({ areaId: filters.areaId, propertyTypes: filters.propertyTypes, view })}
+              href={feedHref({ areaId: filters.areaId, propertyTypes: filters.propertyTypes, view, q })}
               current={filters.cities.length === 0}
             >
               {chipCount("הכל", cityTotal)}
@@ -140,6 +145,7 @@ function FilterBar({
                   cities: preservedSelection(filters.cities, facet.city),
                   propertyTypes: filters.propertyTypes,
                   view,
+                  q,
                 })}
                 current={filters.cities.includes(facet.city)}
               >
@@ -149,6 +155,8 @@ function FilterBar({
           </div>
         </nav>
       ) : null}
+      </div>
+      <FeedViewSwitch />
     </div>
   );
 }

@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type Ref, type TransitionEvent } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
+import { FeedSearch } from "@/components/feed-search";
+import { FeedViewSwitch } from "@/components/feed-view";
 import { ChevronDownIcon, CloseIcon, SlidersIcon } from "@/components/icons";
 import { feedHref, type FeedView } from "@/lib/filters";
 import { propertyTypeLabel } from "@/lib/labels";
@@ -147,6 +149,7 @@ export function MobileFilters({
         propertyTypes: sheet === "city" ? filters.propertyTypes : draftTypes,
         cities: sheet === "type" ? filters.cities : draftCities,
         view,
+        q: filters.q,
       }),
     );
     requestClose();
@@ -158,6 +161,7 @@ export function MobileFilters({
       areaId: filters.areaId,
       propertyTypes: sheet === "city" ? filters.propertyTypes : draftTypes,
       cities: sheet === "type" ? filters.cities : draftCities,
+      q: filters.q,
     },
     areas,
   ).length;
@@ -167,7 +171,9 @@ export function MobileFilters({
   const shown = phase === "open";
 
   return (
-    <div className="sticky top-16 z-30 -mx-4 mb-4 flex items-center gap-2 border-b border-border bg-card px-4 py-2 sm:-mx-6 sm:px-6 md:hidden">
+    <div className="sticky top-16 z-30 -mx-4 mb-4 flex flex-col gap-2 border-b border-border bg-card px-4 py-2 sm:-mx-6 sm:px-6 md:hidden">
+      <FeedSearch className="w-full" />
+      <div className="flex items-center gap-2">
       <FiltersButton
         ref={filtersButtonRef}
         count={activeCount}
@@ -197,6 +203,8 @@ export function MobileFilters({
             onOpen={(opener) => open("city", opener)}
           />
         ) : null}
+      </div>
+      <FeedViewSwitch />
       </div>
       {sheet && portalTarget
         ? createPortal(
