@@ -9,6 +9,7 @@ import { MapPlaceholder } from "@/components/map/map-placeholder";
 import { PropertySheet } from "@/components/map/property-sheet";
 import { applyHebrewPlaceNames, type StyleLayerLike } from "@/lib/map/hebrew-labels";
 import { saleKindLabel, toPropertyFeatures, type MapListing } from "@/lib/map/listings";
+import { mapboxPublicToken } from "@/lib/map/token";
 import {
   CLUSTER_COUNT_LAYER_ID,
   CLUSTER_LAYER_ID,
@@ -76,6 +77,7 @@ function zoomToCluster(map: MapboxMap, clusterId: number, lng: number, lat: numb
 }
 
 export function PropertyMap({ token, listings }: { token: string; listings: MapListing[] }) {
+  const accessToken = mapboxPublicToken() ?? token;
   const frameRef = useRef<HTMLDivElement>(null);
   const labeled = useRef(false);
   const [basemap, setBasemap] = useState<Basemap>("map");
@@ -143,7 +145,7 @@ export function PropertyMap({ token, listings }: { token: string; listings: MapL
         </ul>
       </nav>
       <Map
-        mapboxAccessToken={token}
+        mapboxAccessToken={accessToken}
         initialViewState={TEL_AVIV_VIEW}
         mapStyle={basemap === "satellite" ? SATELLITE_STYLE : LIGHT_STYLE}
         interactiveLayerIds={[CLUSTER_LAYER_ID, POINT_LAYER_ID]}

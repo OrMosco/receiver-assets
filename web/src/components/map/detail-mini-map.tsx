@@ -7,6 +7,7 @@ import "mapbox-gl/dist/mapbox-gl.css";
 import { MapPlaceholder } from "@/components/map/map-placeholder";
 import { applyHebrewPlaceNames, type StyleLayerLike } from "@/lib/map/hebrew-labels";
 import { toPropertyFeatures, type MapListing } from "@/lib/map/listings";
+import { mapboxPublicToken } from "@/lib/map/token";
 import { LIGHT_STYLE, POINT_LAYER_ID, pointCirclePaint, readMapColors, type MapColors } from "@/lib/map/paint";
 
 function labelMap(map: MapboxMap) {
@@ -27,6 +28,7 @@ function isFatalMapError(message: string): boolean {
 }
 
 export function DetailMiniMap({ token, listing }: { token: string; listing: MapListing }) {
+  const accessToken = mapboxPublicToken() ?? token;
   const labeled = useRef(false);
   const [failed, setFailed] = useState(false);
   const [colors] = useState<MapColors>(() => readMapColors(getComputedStyle(document.documentElement)));
@@ -47,7 +49,7 @@ export function DetailMiniMap({ token, listing }: { token: string; listing: MapL
   return (
     <div role="img" aria-label={`זה כאן: ${listing.address}`} className="h-48 w-full sm:h-64">
       <Map
-        mapboxAccessToken={token}
+        mapboxAccessToken={accessToken}
         initialViewState={{ longitude: listing.lng, latitude: listing.lat, zoom: 15 }}
         mapStyle={LIGHT_STYLE}
         interactive={false}
