@@ -10,11 +10,11 @@ All colors are CSS variables on `@theme` in `src/app/globals.css`. Use the utili
 
 | Token | Utility | Hex | Use | Contrast on white |
 | --- | --- | --- | --- | --- |
-| primary | `bg-primary` `text-primary` `border-primary` | `#1e4cbc` | Filled actions, active nav, active chip, links, focus ring | 7.46:1 with white text (AA at 14px) |
-| primary-hover | `hover:bg-primary-hover` | `#112480` | Hover for primary fills. Sampled from the gavel | 13.23:1 with white text |
+| primary | `bg-primary` `text-primary` `border-primary` | `#3530d2` | Filled actions, active nav, active chip, links, focus ring | 8.38:1 with white text (AA at 14px). Same pair as text on white |
+| primary-hover | `hover:bg-primary-hover` | `#2824a5` | Hover for primary fills. Primary with 22% less HSL lightness | 11.14:1 with white text |
 | primary-foreground | `text-primary-foreground` | `#ffffff` | Label on a primary fill | — |
-| title | `text-title` `bg-title` | `#0a1d38` | Page titles, empty-state headings. Sampled from the Kones wordmark | 16.86:1 |
-| tint | `bg-tint` | `#e7eefb` | Hover wash, image placeholder, text selection. Pale blue of the same lightness as the previous wash | Background only |
+| title | `text-title` `bg-title` | `#060c27` | Page titles, empty-state headings, wordmark. Sampled from the wordmark | 19.27:1 |
+| tint | `bg-tint` | `#edecfb` | Hover wash, image placeholder, text selection. Pale violet of the same lightness as the previous wash | Background only |
 | border | `border-border` | `#e5e5e5` | Cards, chips, header, dividers | Decorative |
 | muted | `text-muted` | `#6c6c6c` | Secondary text | 5.22:1 (AA) |
 | surface | `bg-surface` | `#ffffff` | Page background | — |
@@ -31,11 +31,11 @@ Supporting tokens, same file, do not recolor ad hoc:
 | warning | `bg-warning` | `#f59e0b` | Auction within 14 days |
 | success | `bg-success` | `#00852c` | Auction further out |
 | input | `border-input` `bg-input` | `#8e929a` | Field borders, passed or unset auction dot |
-| ring | `ring-ring` | `#1e4cbc` | Focus ring. Same blue as primary; the ring sits outside the control |
+| ring | `ring-ring` | `#3530d2` | Focus ring. Same violet as primary; the ring sits outside the control |
 
-White text on `title` (the illustrative-photo label) is the same 16.86:1 pair as titles on white.
+White text on `title` (the illustrative-photo label) is the same 19.27:1 pair as titles on white.
 
-The three brand colors are sampled from the Kones.AI logo: navy `#0a1d38` (the word "Kones"), gavel `#112480`, and `.AI` / circuit `#1e4cbc`. `tint` is not a pixel in the logo.
+The brand colors are sampled from the קונס נדל״ן logo. Primary `#3530d2` is the solid house fill (low-variance interior pixels). Hover `#2824a5` is that violet with its HSL lightness reduced by 22%. Title `#060c27` is the most common solid pixel in the wordmark. `tint` is not a pixel in the logo: it is primary mixed toward white until it matches the lightness of the previous wash.
 
 ## Typography
 
@@ -97,17 +97,17 @@ Two radii:
 
 - Hebrew, `dir="rtl"` on `html`. Keep physical `ltr:` / `rtl:` offsets only where a control must sit on a specific screen edge.
 - Mobile first. Base classes are the phone; `sm`, `md`, `lg`, and `xl` add width.
-- No sidebar. Primary navigation (נכסים / התראות) is a segmented control in the header. The cards/list switch (כרטיסיות / רשימה) sits on the left end of the feed filter row. Search sits on the right end of that row.
+- No sidebar. The wordmark is centered in the header. On a phone the menu button stays on the right; from `md` the segmented nav (נכסים / התראות) sits on the left. The cards/list switch (כרטיסיות / רשימה) sits on the left end of the feed filter row. Search sits on the right end of that row.
 - Page content sits in `max-w-350` (87.5rem). The property article sits in `max-w-300` (75rem).
 - The column under the header uses `min-h-page` so the footer can rest at the bottom of the viewport.
-- Desktop feed cards use `aspect-card` (3 / 4). `aspect-photo` (3 / 2) stays defined for a fixed photo frame and is unused by the product card. Those ratios are utilities in `globals.css`, not spacing steps.
-- From `md`, the home feed opens with a full-width banner (`h-banner`, 33vh). Search sits in the same row as the filter chips, and the feed starts on that same screen. Below `md`, a two-slide brand banner (headline, then המועד הקרוב) sits above the chips. The header menu button is phone-only.
+- Desktop feed cards use `aspect-card` (3 / 4). `aspect-photo` (3 / 2) stays defined for a fixed photo frame and is unused by the product card. The desktop home banner uses `aspect-banner` (3 / 1). The phone carousel uses `aspect-mobile-banner` (1312 / 1199). Those ratios are utilities in `globals.css`, not spacing steps.
+- From `md`, the home feed opens with a full-width photo banner at that 3:1 ratio, so the baked-in headline and the couple both stay in frame. Search sits in the same row as the filter chips, and the feed starts on that same screen. Below `md`, the carousel's first slide is the near-square photo (`aspect-mobile-banner`) and the second slide is המועד הקרוב, both the same height. The header menu button is phone-only.
 
 ## Components
 
 | Component | Where | Use it for |
 | --- | --- | --- |
-| Home banner | `DesktopHomeBanner` in `src/components/desktop-home-banner.tsx` | Desktop home only, from `md`. Navy-to-primary band, Hebrew headline, subline, and the existing line-art. One static slide. The phone keeps the swipeable hero. |
+| Home banner | `DesktopHomeBanner` in `src/components/desktop-home-banner.tsx` | Desktop home only, from `md`. Full-width photo at `aspect-banner` (3 / 1). The headline is in the picture, so the component does not paint a second one. The phone keeps the swipeable hero. |
 | Property card | `src/components/property-card.tsx` | One active listing. `cards` is the phone product card. `frame="feature"` is that same vertical product card fitted to `aspect-card` (image, heart, type and size tags, countdown badge, price, details). The whole card is the link. Hover lifts it, deepens the shadow, and zooms the image slightly. The heart stays its own button. `list` is the compact horizontal card (`h-28`). Do not rebuild the card inline. |
 | Filter chip | `DesktopFilterBar` in `src/components/desktop-filters.tsx` | Desktop: search and one pill per category (סוג נכס, עיר) share one row, plus מועדפים. A category chip opens a popover with a search box and checkboxes. Empty means every value. One value reads `עיר: ירושלים`; two or more read `N נבחרו`. מועדפים reads `localStorage` key `receiver-favorites` and `?saved=1`. The phone keeps `MobileFilters`. A group is hidden when fewer than two values exist. |
 | View toggle | `FeedViewSwitch` in `src/components/feed-view.tsx` | כרטיסיות (`view=cards`) vs רשימה (`view=list`). Feed only. Desktop: the left end of the filter row. Mobile: the left end of the filter bar, with search full width above that bar. Each control sets `aria-pressed`. The query param wins. When it is absent, `localStorage` key `receiver-feed-view` restores a list choice. כרטיסיות is one column on a phone (the existing card). From `md` the sized product card is two columns, then four from `lg`. |
@@ -118,7 +118,7 @@ Two radii:
 
 ## Anti-patterns
 
-- Hardcoded colors (`#1e4cbc`, `rgb(...)`, or a new hex in CSS).
+- Hardcoded colors (`#3530d2`, `rgb(...)`, or a new hex in CSS).
 - Arbitrary utilities: a hex color, a pixel padding, a pixel font size, a pixel height, or a custom z-index written in brackets.
 - A native `<button>` or a link styled as a button without `Button` / `buttonClass`.
 - AI-generated property images or a second illustration style. A city with no photo in `city-images.ts` keeps `PropertyMedia`'s type placeholder. The ten Wikimedia city photos are the only photo fallback. Their author, license, and source live in `city-images.ts` and are not rendered yet.
@@ -127,7 +127,7 @@ Two radii:
 
 ## Accessibility
 
-- Text that must be read meets WCAG AA against its background. Muted on white is the tightest pair we ship (5.22:1). Primary on white is 7.46:1. Do not put `text-muted` on `bg-tint` or any fill lighter than white.
+- Text that must be read meets WCAG AA against its background. Muted on white is the tightest pair we ship (5.22:1). Primary on white is 8.38:1. Do not put `text-muted` on `bg-tint` or any fill lighter than white.
 - Every interactive control has a visible `focus-visible:ring-2 focus-visible:ring-ring`.
 - Every `<img>` has an `alt`. Decorative illustrations are `aria-hidden`.
 - Respect `prefers-reduced-motion`. Transitions and pulses collapse in `globals.css`.

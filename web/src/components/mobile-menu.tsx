@@ -26,7 +26,7 @@ import {
   MenuIcon,
   SettingsIcon,
 } from "@/components/icons";
-import { KonesLogo } from "@/components/kones-logo";
+import { BrandLogo } from "@/components/brand-logo";
 import { menuCurrent } from "@/lib/menu";
 
 const MD_QUERY = "(min-width: 48rem)";
@@ -256,7 +256,7 @@ function MenuDialog({
               onClick={onClose}
               className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <KonesLogo className="h-9 w-auto shrink-0" />
+              <BrandLogo className="h-9 w-auto shrink-0" />
             </Link>
             <button
               type="button"

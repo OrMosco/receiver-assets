@@ -1,9 +1,10 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type UIEvent } from "react";
+import mobileBanner from "@/assets/mobile-home-banner.webp";
 import { AuctionCountdownBadge } from "@/components/days-left-badge";
-import { homeBannerCopy } from "@/components/desktop-home-banner";
 import { formatShekel } from "@/lib/format";
 import type { HeroListing } from "@/lib/hero";
 import { propertyTypeLabel } from "@/lib/labels";
@@ -14,9 +15,10 @@ type Slide = { key: string; label: string; content: ReactNode };
 const AUTOPLAY_MS = 5000;
 
 /**
- * Mobile home banner above the chips. Two brand-blue slides, swipeable in RTL,
- * with dots. Autoplay loops, stops after a touch or pause, and never starts
- * with reduced motion or while the banner is off screen.
+ * Mobile home banner above the chips. The first slide is the photo; the second
+ * is המועד הקרוב. Both use the photo's ratio so they stay the same height.
+ * Autoplay loops, stops after a touch or pause, and never starts with reduced
+ * motion or while the banner is off screen.
  */
 export function HeroCarousel({ nearest }: { nearest: HeroListing[] }) {
   const trackRef = useRef<HTMLDivElement>(null);
@@ -87,7 +89,7 @@ export function HeroCarousel({ nearest }: { nearest: HeroListing[] }) {
             role="group"
             aria-roledescription="שקופית"
             aria-label={`${index + 1} מתוך ${count}: ${slide.label}`}
-            className="relative h-64 w-full shrink-0 snap-start snap-always overflow-hidden"
+            className="relative aspect-mobile-banner w-full shrink-0 snap-start snap-always overflow-hidden"
           >
             {slide.content}
           </div>
@@ -171,12 +173,23 @@ function PlayIcon() {
   );
 }
 
+const MOBILE_BANNER_ALT =
+  "קו רקיע עירוני תחת שמיים כחולים. נכסים מכונס נכסים. הזדמנויות אמיתיות. נדל״ן ישראלי במחירים משתלמים.";
+
 function BrandSlide() {
   return (
-    <div className="flex h-full flex-col justify-center bg-gradient-to-l from-title to-primary px-5 pb-8 text-primary-foreground">
-      <h1 className="text-h1 text-primary-foreground">{homeBannerCopy.title}</h1>
-      <p className="mt-2 text-body text-primary-foreground">{homeBannerCopy.subline}</p>
-    </div>
+    <>
+      <h1 className="sr-only">נכסים מכונס נכסים. הזדמנויות אמיתיות.</h1>
+      <Image
+        src={mobileBanner}
+        alt={MOBILE_BANNER_ALT}
+        fill
+        sizes="(min-width: 48rem) 1px, 100vw"
+        quality={85}
+        priority
+        className="object-contain"
+      />
+    </>
   );
 }
 
