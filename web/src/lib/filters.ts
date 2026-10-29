@@ -134,6 +134,19 @@ export function feedHref(options: {
   return query ? `/?${query}` : "/";
 }
 
+/** Draft map. The feed has no map toggle, so the pill links here. */
+export const MAP_ROUTE = "/mock/map";
+
+/**
+ * Same query string as the feed (`city`, `type`, `q`, `saved`, `view`, `area`).
+ * The map page does not apply those filters; they stay in the URL.
+ */
+export function mapHref(search: string): string {
+  const raw = search.startsWith("?") ? search.slice(1) : search;
+  const query = new URLSearchParams(raw).toString();
+  return query ? `${MAP_ROUTE}?${query}` : MAP_ROUTE;
+}
+
 function firstString(value: string | string[] | undefined): string | null {
   if (Array.isArray(value)) return value[0] ?? null;
   return value ?? null;

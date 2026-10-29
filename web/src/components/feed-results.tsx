@@ -21,14 +21,14 @@ export function FeedResults({ properties }: { properties: PropertyListItem[] }) 
 
   return (
     <>
-      <div className="md:hidden">
+      <div className="pb-feed-pill md:hidden">
         <p className="mb-4 text-sm text-muted">{activeCountLabel(visible.length)}</p>
         {visible.length === 0 ? (
           <EmptyFeed filtered={filtered} view={view} />
         ) : view === "list" ? (
           <PropertyList properties={visible} />
         ) : (
-          <ul className="grid grid-cols-1 gap-6 pb-6">
+          <ul className="grid grid-cols-1 gap-6">
             {visible.map((property) => (
               <li key={property.id}>
                 <PropertyCard property={property} layout="cards" />
