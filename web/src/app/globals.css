@@ -237,6 +237,11 @@
   aspect-ratio: 3 / 1;
 }
 
+/* Mobile home banner. The photo is 1312×1199, the same proportion as 1024×936. */
+@utility aspect-mobile-banner {
+  aspect-ratio: 1312 / 1199;
+}
+
 /* Desktop feed card: portrait 3:4, photo 3:2. Not spacing steps. */
 @utility aspect-card {
   aspect-ratio: 3 / 4;

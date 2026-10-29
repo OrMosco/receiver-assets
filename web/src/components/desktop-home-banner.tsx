@@ -1,12 +1,6 @@
 import Image from "next/image";
 import banner from "@/assets/desktop-home-banner.webp";
 
-/** Phone hero copy. The desktop photo already contains its own headline. */
-export const homeBannerCopy = {
-  title: "נכסים מכונסי נכסים במקום אחד",
-  subline: "דירות, בתים, מגרשים ונכסים מסחריים. חיפוש לפי עיר, כתובת או גוש וחלקה.",
-};
-
 const BANNER_ALT =
   "זוג עומד במרפסת ומשקיף על קו הרקיע. נכסים מכונס נכסים. הזדמנויות אמיתיות. נדל״ן ישראלי במחירים משתלמים.";
 

@@ -100,8 +100,8 @@ Two radii:
 - No sidebar. The wordmark is centered in the header. On a phone the menu button stays on the right; from `md` the segmented nav (נכסים / התראות) sits on the left. The cards/list switch (כרטיסיות / רשימה) sits on the left end of the feed filter row. Search sits on the right end of that row.
 - Page content sits in `max-w-350` (87.5rem). The property article sits in `max-w-300` (75rem).
 - The column under the header uses `min-h-page` so the footer can rest at the bottom of the viewport.
-- Desktop feed cards use `aspect-card` (3 / 4). `aspect-photo` (3 / 2) stays defined for a fixed photo frame and is unused by the product card. The home banner uses `aspect-banner` (3 / 1), the photo's own ratio. Those ratios are utilities in `globals.css`, not spacing steps.
-- From `md`, the home feed opens with a full-width photo banner at that 3:1 ratio, so the baked-in headline and the couple both stay in frame. Search sits in the same row as the filter chips, and the feed starts on that same screen. Below `md`, a two-slide brand banner (headline, then המועד הקרוב) sits above the chips. The header menu button is phone-only.
+- Desktop feed cards use `aspect-card` (3 / 4). `aspect-photo` (3 / 2) stays defined for a fixed photo frame and is unused by the product card. The desktop home banner uses `aspect-banner` (3 / 1). The phone carousel uses `aspect-mobile-banner` (1312 / 1199). Those ratios are utilities in `globals.css`, not spacing steps.
+- From `md`, the home feed opens with a full-width photo banner at that 3:1 ratio, so the baked-in headline and the couple both stay in frame. Search sits in the same row as the filter chips, and the feed starts on that same screen. Below `md`, the carousel's first slide is the near-square photo (`aspect-mobile-banner`) and the second slide is המועד הקרוב, both the same height. The header menu button is phone-only.
 
 ## Components
 
