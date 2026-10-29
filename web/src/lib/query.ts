@@ -8,6 +8,11 @@ export type PropertyFilters = {
   propertyTypes: PropertyType[];
   /** Free-text feed search. Empty or missing means no text filter. */
   q?: string;
+  /**
+   * Favorites chip. The ids live in localStorage, so `applyActiveFilters` ignores this
+   * and the feed applies it in the browser.
+   */
+  saved?: boolean;
 };
 
 export type CityFacet = { city: string; count: number };

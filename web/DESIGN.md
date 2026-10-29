@@ -100,16 +100,17 @@ Two radii:
 - No sidebar. Primary navigation (נכסים / התראות) is a segmented control in the header. The cards/list switch (כרטיסיות / רשימה) sits on the left end of the feed filter row. Search sits on the right end of that row.
 - Page content sits in `max-w-350` (87.5rem). The property article sits in `max-w-300` (75rem).
 - The column under the header uses `min-h-page` so the footer can rest at the bottom of the viewport.
+- Desktop feed cards use `aspect-card` (3 / 4) and `aspect-photo` (3 / 2). Those two ratios are utilities in `globals.css`, not spacing steps.
 
 ## Components
 
 | Component | Where | Use it for |
 | --- | --- | --- |
-| Property card | `src/components/property-card.tsx` | One active listing. `cards` is the equal-height vertical product card. `list` is the compact horizontal card (`h-28`). Do not rebuild the card inline. |
-| Filter chip | `FilterChip` in `src/app/page.tsx` | A city or property-type filter with a count. Hidden as a group when fewer than two values exist. |
-| View toggle | `FeedViewSwitch` in `src/components/feed-view.tsx` | כרטיסיות (`view=cards`) vs רשימה (`view=list`). Feed only. Desktop: the left end of the filter row. Mobile: the left end of the filter bar, with search full width above that bar. Each control sets `aria-pressed`. The query param wins. When it is absent, `localStorage` key `receiver-feed-view` restores a list choice. כרטיסיות is one column on a phone and two, then three, from `md` and `lg`. |
+| Property card | `src/components/property-card.tsx` | One active listing. `cards` is the phone product card. `frame="feature"` is the desktop feed card (`aspect-card`, 3:2 photo, attribute grid, countdown strip). `list` is the compact horizontal card (`h-28`). Do not rebuild the card inline. |
+| Filter chip | `DesktopFilterBar` in `src/components/desktop-filters.tsx` | Desktop: one pill per category (סוג נכס, עיר) under the search, plus מועדפים. A category chip opens a popover with a search box and checkboxes. Empty means every value. One value reads `עיר: ירושלים`; two or more read `N נבחרו`. מועדפים reads `localStorage` key `receiver-favorites` and `?saved=1`. The phone keeps `MobileFilters`. A group is hidden when fewer than two values exist. |
+| View toggle | `FeedViewSwitch` in `src/components/feed-view.tsx` | כרטיסיות (`view=cards`) vs רשימה (`view=list`). Feed only. Desktop: the left end of the filter row. Mobile: the left end of the filter bar, with search full width above that bar. Each control sets `aria-pressed`. The query param wins. When it is absent, `localStorage` key `receiver-feed-view` restores a list choice. כרטיסיות is one column on a phone (the existing card). From `md` the feature card is two columns, then four from `lg`. |
 | Feed search | `FeedSearch` in `src/components/feed-search.tsx` | Hebrew search of the loaded feed by city, address, title, and גוש/חלקה. The value is `?q`. It combines with the city and type filters. Placeholder: חיפוש לפי עיר, כתובת או גוש/חלקה. |
-| Days badge | `AuctionCountdownBadge` | Whole days until `auction_at`. Not record expiry. The grid card uses the full sentence (נותרו 4 ימים, המכרז עבר, טרם נקבע מועד, המכרז היום, נותר יום אחד). |
+| Days badge | `AuctionCountdownBadge` | Whole days until `auction_at`. Not record expiry. The phone grid card uses the full sentence (נותרו 4 ימים, המכרז עבר, טרם נקבע מועד, המכרז היום, נותר יום אחד). The desktop feature card puts that same sentence in the bottom strip. |
 | Image | `PropertyMedia` | Card, list, and hero. A real `image_url` wins. Grid and list cards otherwise use a city photo from `src/lib/city-images.ts` (`next/image`, alt `תמונה להמחשה: <city>`, short top scrim). Every other city keeps the per-type illustration on `bg-media-gradient`. Illustrative photos get the label תמונה להמחשה של האזור. The detail hero shows the same city photo, with an always-visible `text-credit` line `צילום: <author>, ויקימדיה קומונס` in `text-photo-credit`. Hover, focus, and a tap turn that line solid white. Feed cards do not show it. |
 | Button | `Button` and `buttonClass` | Primary actions and quiet secondary actions. Links that look like buttons use `buttonClass`. |
 

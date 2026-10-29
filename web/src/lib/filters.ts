@@ -61,7 +61,44 @@ export function filtersFromSearchParams(
     cities,
     propertyTypes,
     q: queryFromSearchParam(firstString(searchParams.q)),
+    saved: firstString(searchParams.saved) === "1",
   };
+}
+
+/** Repeat keys (`city`, `type`) stay lists. A single value stays a string. */
+export function searchParamsToRecord(params: URLSearchParams): Record<string, string | string[]> {
+  const grouped = new Map<string, string[]>();
+  for (const [key, value] of params.entries()) {
+    const current = grouped.get(key);
+    if (current) current.push(value);
+    else grouped.set(key, [value]);
+  }
+  const record: Record<string, string | string[]> = {};
+  for (const [key, values] of grouped) {
+    record[key] = values.length === 1 ? values[0] : values;
+  }
+  return record;
+}
+
+export function filtersFromUrlSearchParams(params: URLSearchParams): PropertyFilters {
+  return filtersFromSearchParams(searchParamsToRecord(params));
+}
+
+/** Empty selection keeps the category name. One value names it. Two or more count. */
+export function selectionChipLabel(category: string, selected: readonly string[]): string {
+  if (selected.length === 0) return category;
+  if (selected.length === 1) return `${category}: ${selected[0]}`;
+  return `${selected.length} נבחרו`;
+}
+
+export function hasFeedFilters(filters: PropertyFilters): boolean {
+  return Boolean(
+    filters.areaId ||
+      filters.cities.length > 0 ||
+      filters.propertyTypes.length > 0 ||
+      (filters.q && filters.q.trim()) ||
+      filters.saved,
+  );
 }
 
 export function viewFromSearchParams(
@@ -78,6 +115,8 @@ export function feedHref(options: {
   propertyTypes?: readonly PropertyType[] | null;
   view?: FeedView | null;
   q?: string | null;
+  /** Client favorites filter. `1` in the URL. Not applied on the server. */
+  saved?: boolean | null;
 }): string {
   const params = new URLSearchParams();
   if (options.areaId) params.set("area", options.areaId);
@@ -90,6 +129,7 @@ export function feedHref(options: {
   if (options.view === "list" || options.view === "cards") params.set("view", options.view);
   const q = options.q?.trim() ?? "";
   if (q) params.set("q", q.slice(0, FEED_QUERY_MAX_LENGTH));
+  if (options.saved) params.set("saved", "1");
   const query = params.toString();
   return query ? `/?${query}` : "/";
 }
