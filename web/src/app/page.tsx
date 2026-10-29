@@ -3,12 +3,14 @@ import { Suspense, type ReactNode } from "react";
 import { buttonClass } from "@/components/button";
 import { BuildingIcon } from "@/components/icons";
 import { PageHeader } from "@/components/page-header";
+import { HeroCarousel } from "@/components/hero-carousel";
 import { MobileFilters } from "@/components/mobile-filters";
 import { FeedSearch } from "@/components/feed-search";
 import { FeedViewMemory, FeedViewSwitch } from "@/components/feed-view";
 import { PropertyCard } from "@/components/property-card";
 import { getRepository, readRequestData } from "@/lib/data";
 import { feedHref, filtersFromSearchParams, viewFromSearchParams, type FeedView } from "@/lib/filters";
+import { heroContent } from "@/lib/hero";
 import { activeCountLabel, propertyTypeLabel } from "@/lib/labels";
 import { applyActiveFilters, feedFacets, type PropertyFilters } from "@/lib/query";
 import type { PropertyListItem } from "@/lib/data/repository";
@@ -16,7 +18,9 @@ import type { PropertyListItem } from "@/lib/data/repository";
 export default function HomePage(props: PageProps<"/">) {
   return (
     <>
-      <PageHeader title="מכרזים פעילים" icon={<BuildingIcon />} />
+      <div className="hidden md:block">
+        <PageHeader title="נכסים פעילים" icon={<BuildingIcon />} />
+      </div>
       <div className="mx-auto w-full max-w-350 px-4 pt-2 sm:px-6">
         <Suspense fallback={null}>
           <FeedViewMemory />
@@ -53,6 +57,7 @@ async function PropertyFeed({
 
   return (
     <>
+      {filtered ? null : <HeroCarousel content={heroContent(listings)} />}
       <MobileFilters listings={listings} filters={filters} areas={areas} view={view} />
       <FilterBar listings={listings} filters={filters} view={view} />
       <p className="mb-4 text-sm text-muted">{activeCountLabel(properties.length)}</p>
@@ -200,11 +205,11 @@ function FilterChip({
 function EmptyFeed({ filtered, view }: { filtered: boolean; view: FeedView }) {
   return (
     <div className="rounded-2xl border border-dashed border-border bg-card px-4 py-10 text-center">
-      <p className="text-h2 text-title">אין מכרזים פעילים</p>
+      <p className="text-h2 text-title">אין נכסים פעילים</p>
       <p className="mt-2 text-sm leading-6 text-muted">
         {filtered
           ? "אין נכסים פעילים התואמים את הסינון."
-          : "אין כרגע מכרזים פעילים. אפשר להירשם להתראות ולקבל עדכון כשמכרז חדש יפורסם."}
+          : "אין כרגע נכסים פעילים. אפשר להירשם להתראות ולקבל עדכון כשנכס חדש יפורסם."}
       </p>
       <Link
         href={filtered ? feedHref({ view }) : "/alerts"}
@@ -219,7 +224,7 @@ function EmptyFeed({ filtered, view }: { filtered: boolean; view: FeedView }) {
 function FeedFallback() {
   return (
     <div className="py-4" aria-busy="true">
-      <p className="sr-only">טוענים את המכרזים</p>
+      <p className="sr-only">טוענים את הנכסים</p>
       <div className="mb-6 h-16 animate-pulse rounded-lg bg-secondary" />
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
         <div className="h-105 animate-pulse rounded-2xl bg-secondary" />
