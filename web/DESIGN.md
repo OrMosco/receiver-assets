@@ -10,11 +10,11 @@ All colors are CSS variables on `@theme` in `src/app/globals.css`. Use the utili
 
 | Token | Utility | Hex | Use | Contrast on white |
 | --- | --- | --- | --- | --- |
-| primary | `bg-primary` `text-primary` `border-primary` | `#0d7377` | Filled actions, active nav, active chip | 5.62:1 with white text (AA at 14px) |
-| primary-hover | `hover:bg-primary-hover` | `#0a5c63` | Hover for primary fills | 7.71:1 with white text |
+| primary | `bg-primary` `text-primary` `border-primary` | `#1e4cbc` | Filled actions, active nav, active chip, links, focus ring | 7.46:1 with white text (AA at 14px) |
+| primary-hover | `hover:bg-primary-hover` | `#112480` | Hover for primary fills. Sampled from the gavel | 13.23:1 with white text |
 | primary-foreground | `text-primary-foreground` | `#ffffff` | Label on a primary fill | — |
-| title | `text-title` `bg-title` | `#084c52` | Page titles, wordmark, empty-state headings | 9.70:1 |
-| tint | `bg-tint` | `#e7f5f6` | Hover wash, image placeholder, text selection | Background only |
+| title | `text-title` `bg-title` | `#0a1d38` | Page titles, empty-state headings. Sampled from the Kones wordmark | 16.86:1 |
+| tint | `bg-tint` | `#e7eefb` | Hover wash, image placeholder, text selection. Pale blue of the same lightness as the previous wash | Background only |
 | border | `border-border` | `#e5e5e5` | Cards, chips, header, dividers | Decorative |
 | muted | `text-muted` | `#6c6c6c` | Secondary text | 5.22:1 (AA) |
 | surface | `bg-surface` | `#ffffff` | Page background | — |
@@ -31,9 +31,11 @@ Supporting tokens, same file, do not recolor ad hoc:
 | warning | `bg-warning` | `#f59e0b` | Auction within 14 days |
 | success | `bg-success` | `#00852c` | Auction further out |
 | input | `border-input` `bg-input` | `#8e929a` | Field borders, passed or unset auction dot |
-| ring | `ring-ring` | `#81868f` | Focus ring |
+| ring | `ring-ring` | `#1e4cbc` | Focus ring. Same blue as primary; the ring sits outside the control |
 
-White text on `title` (the illustrative-photo label) is the same 9.70:1 pair as titles on white.
+White text on `title` (the illustrative-photo label) is the same 16.86:1 pair as titles on white.
+
+The three brand colors are sampled from the Kones.AI logo: navy `#0a1d38` (the word "Kones"), gavel `#112480`, and `.AI` / circuit `#1e4cbc`. `tint` is not a pixel in the logo.
 
 ## Typography
 
@@ -95,7 +97,7 @@ Two radii:
 
 - Hebrew, `dir="rtl"` on `html`. Keep physical `ltr:` / `rtl:` offsets only where a control must sit on a specific screen edge.
 - Mobile first. Base classes are the phone; `sm`, `md`, `lg`, and `xl` add width.
-- No sidebar. Primary navigation (נכסים / התראות) and the cards/list switch (כרטיסיות / רשימה) are a segmented control in the header.
+- No sidebar. Primary navigation (נכסים / התראות) is a segmented control in the header. The cards/list switch (כרטיסיות / רשימה) sits on the left end of the feed filter row. Search sits on the right end of that row.
 - Page content sits in `max-w-350` (87.5rem). The property article sits in `max-w-300` (75rem).
 - The column under the header uses `min-h-page` so the footer can rest at the bottom of the viewport.
 
@@ -105,14 +107,15 @@ Two radii:
 | --- | --- | --- |
 | Property card | `src/components/property-card.tsx` | One active listing. `cards` is the equal-height vertical product card. `list` is the compact horizontal card (`h-28`). Do not rebuild the card inline. |
 | Filter chip | `FilterChip` in `src/app/page.tsx` | A city or property-type filter with a count. Hidden as a group when fewer than two values exist. |
-| View toggle | `SiteNav` in `src/components/site-nav.tsx` | כרטיסיות (`view=cards`) vs רשימה (`view=list`). Header only, and only on the feed. Each control sets `aria-pressed`. The query param wins. When it is absent, `localStorage` key `receiver-feed-view` restores a list choice. כרטיסיות is one column on a phone and two, then three, from `md` and `lg`. |
+| View toggle | `FeedViewSwitch` in `src/components/feed-view.tsx` | כרטיסיות (`view=cards`) vs רשימה (`view=list`). Feed only. Desktop: the left end of the filter row. Mobile: the left end of the filter bar, with search full width above that bar. Each control sets `aria-pressed`. The query param wins. When it is absent, `localStorage` key `receiver-feed-view` restores a list choice. כרטיסיות is one column on a phone and two, then three, from `md` and `lg`. |
+| Feed search | `FeedSearch` in `src/components/feed-search.tsx` | Hebrew search of the loaded feed by city, address, title, and גוש/חלקה. The value is `?q`. It combines with the city and type filters. Placeholder: חיפוש לפי עיר, כתובת או גוש/חלקה. |
 | Days badge | `AuctionCountdownBadge` | Whole days until `auction_at`. Not record expiry. The grid card uses the full sentence (נותרו 4 ימים, המכרז עבר, טרם נקבע מועד, המכרז היום, נותר יום אחד). |
 | Image | `PropertyMedia` | Card, list, and hero. A real `image_url` wins. Grid and list cards otherwise use a city photo from `src/lib/city-images.ts` (`next/image`, alt `תמונה להמחשה: <city>`, short top scrim). Every other city keeps the per-type illustration on `bg-media-gradient`. Illustrative photos get the label תמונה להמחשה של האזור. The detail hero shows the same city photo, with an always-visible `text-credit` line `צילום: <author>, ויקימדיה קומונס` in `text-photo-credit`. Hover, focus, and a tap turn that line solid white. Feed cards do not show it. |
 | Button | `Button` and `buttonClass` | Primary actions and quiet secondary actions. Links that look like buttons use `buttonClass`. |
 
 ## Anti-patterns
 
-- Hardcoded colors (`#0d7377`, `rgb(...)`, or a new hex in CSS).
+- Hardcoded colors (`#1e4cbc`, `rgb(...)`, or a new hex in CSS).
 - Arbitrary utilities: a hex color, a pixel padding, a pixel font size, a pixel height, or a custom z-index written in brackets.
 - A native `<button>` or a link styled as a button without `Button` / `buttonClass`.
 - AI-generated property images or a second illustration style. A city with no photo in `city-images.ts` keeps `PropertyMedia`'s type placeholder. The ten Wikimedia city photos are the only photo fallback. Their author, license, and source live in `city-images.ts` and are not rendered yet.
@@ -121,7 +124,7 @@ Two radii:
 
 ## Accessibility
 
-- Text that must be read meets WCAG AA against its background. Primary on white is the tightest pair we ship (5.62:1). Do not put `text-muted` on `bg-tint` or any fill lighter than white.
+- Text that must be read meets WCAG AA against its background. Muted on white is the tightest pair we ship (5.22:1). Primary on white is 7.46:1. Do not put `text-muted` on `bg-tint` or any fill lighter than white.
 - Every interactive control has a visible `focus-visible:ring-2 focus-visible:ring-ring`.
 - Every `<img>` has an `alt`. Decorative illustrations are `aria-hidden`.
 - Respect `prefers-reduced-motion`. Transitions and pulses collapse in `globals.css`.

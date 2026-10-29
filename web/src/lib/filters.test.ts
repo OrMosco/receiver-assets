@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { feedHref, filtersFromSearchParams, resolveFeedView, viewFromSearchParams } from "./filters.ts";
-import { applyActiveFilters } from "./query.ts";
+import { feedHref, filtersFromSearchParams, queryFromSearchParam, resolveFeedView, viewFromSearchParams } from "./filters.ts";
+import { applyActiveFilters, propertyMatchesQuery } from "./query.ts";
 import type { Property, PropertyType } from "./types.ts";
 
 function params(href: string): URLSearchParams {
@@ -66,6 +66,55 @@ describe("feedHref", () => {
   });
 });
 
+describe("queryFromSearchParam", () => {
+  it("trims an empty query and clips a long one", () => {
+    assert.equal(queryFromSearchParam(null), "");
+    assert.equal(queryFromSearchParam("   "), "");
+    assert.equal(queryFromSearchParam("  הרצל  "), "  הרצל  ");
+    assert.equal(queryFromSearchParam("א".repeat(90)).length, 80);
+  });
+});
+
+describe("feed query", () => {
+  it("reads q and keeps it beside the other filters", () => {
+    const filters = filtersFromSearchParams({ q: " 6904/12 ", city: "תל אביב-יפו", type: "apartment" });
+    assert.equal(filters.q, " 6904/12 ");
+    assert.deepEqual(filters.cities, ["תל אביב-יפו"]);
+    const href = feedHref({ ...filters, view: "list" });
+    const query = params(href);
+    assert.equal(query.get("q"), "6904/12");
+    assert.equal(query.get("view"), "list");
+    assert.deepEqual(query.getAll("city"), ["תל אביב-יפו"]);
+  });
+
+  it("omits a blank query", () => {
+    assert.equal(feedHref({ q: "   ", view: "cards" }), "/?view=cards");
+  });
+});
+
+describe("propertyMatchesQuery", () => {
+  const row = {
+    city: "תל אביב-יפו",
+    address: "הרצל 12, פלורנטין, תל אביב-יפו",
+    name: "דירת 3 חדרים בפלורנטין",
+    gush: 6904,
+    helka: 12,
+    sub_helka: 2,
+  };
+
+  it("matches city, address, title, and parcel forms", () => {
+    assert.equal(propertyMatchesQuery(row, ""), true);
+    assert.equal(propertyMatchesQuery(row, "   "), true);
+    assert.equal(propertyMatchesQuery(row, "פלורנטין"), true);
+    assert.equal(propertyMatchesQuery(row, "הרצל 12"), true);
+    assert.equal(propertyMatchesQuery(row, "דירת 3"), true);
+    assert.equal(propertyMatchesQuery(row, "6904"), true);
+    assert.equal(propertyMatchesQuery(row, "6904/12"), true);
+    assert.equal(propertyMatchesQuery(row, "גוש 6904 חלקה 12"), true);
+    assert.equal(propertyMatchesQuery(row, "חיפה"), false);
+  });
+});
+
 describe("viewFromSearchParams", () => {
   it("defaults to cards unless the param is list", () => {
     assert.equal(viewFromSearchParams({}), "cards");
@@ -115,6 +164,19 @@ describe("applyActiveFilters", () => {
       (property) => property.id,
     );
     assert.deepEqual(matched, ["חיפה-apartment", "עכו-house", "ירושלים-apartment"]);
+  });
+
+  it("combines a text query with the city filter and still hides inactive rows", () => {
+    const matched = applyActiveFilters(
+      [
+        { ...listing("תל אביב-יפו", "apartment"), address: "הרצל 12", name: "דירה", gush: 6904, helka: 12 },
+        { ...listing("חיפה", "apartment"), address: "הרצל 1", name: "דירה", gush: 1, helka: 1 },
+        { ...listing("תל אביב-יפו", "apartment", "closed"), address: "הרצל 12", name: "דירה", gush: 6904, helka: 12 },
+      ],
+      { areaId: null, propertyTypes: [], cities: ["תל אביב-יפו"], q: "6904/12" },
+      [],
+    );
+    assert.deepEqual(matched.map((property) => property.id), ["תל אביב-יפו-apartment"]);
   });
 
   it("trims the property city before comparing", () => {

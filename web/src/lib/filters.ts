@@ -28,6 +28,17 @@ export function resolveFeedView(
 
 const CITY_MAX_LENGTH = 80;
 
+/** Caps `?q` so a pasted paragraph cannot become the whole URL. */
+export const FEED_QUERY_MAX_LENGTH = 80;
+
+/** Trimmed empty values become "". Longer values are clipped, not rejected. */
+export function queryFromSearchParam(value: string | null | undefined): string {
+  if (typeof value !== "string") return "";
+  const clipped = value.slice(0, FEED_QUERY_MAX_LENGTH);
+  if (!clipped.trim()) return "";
+  return clipped;
+}
+
 export function cityFromSearchParam(value: string | null | undefined): string | null {
   if (typeof value !== "string") return null;
   const city = value.trim();
@@ -49,6 +60,7 @@ export function filtersFromSearchParams(
     areaId: area && isUuid(area) ? area : null,
     cities,
     propertyTypes,
+    q: queryFromSearchParam(firstString(searchParams.q)),
   };
 }
 
@@ -65,6 +77,7 @@ export function feedHref(options: {
   propertyType?: PropertyType | null;
   propertyTypes?: readonly PropertyType[] | null;
   view?: FeedView | null;
+  q?: string | null;
 }): string {
   const params = new URLSearchParams();
   if (options.areaId) params.set("area", options.areaId);
@@ -75,6 +88,8 @@ export function feedHref(options: {
   const propertyTypes = options.propertyTypes ?? (options.propertyType ? [options.propertyType] : []);
   for (const propertyType of propertyTypes) params.append("type", propertyType);
   if (options.view === "list" || options.view === "cards") params.set("view", options.view);
+  const q = options.q?.trim() ?? "";
+  if (q) params.set("q", q.slice(0, FEED_QUERY_MAX_LENGTH));
   const query = params.toString();
   return query ? `/?${query}` : "/";
 }
