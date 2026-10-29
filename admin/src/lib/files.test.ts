@@ -5,7 +5,7 @@ import { MAX_BYTES, formatBytes, mimeFromFile, storagePathFor, toHex, validateFi
 const SHA = "0123456789abcdef".repeat(4);
 
 describe("storagePathFor", () => {
-  it("matches the object name pattern from migration 012", () => {
+  it("matches the object name pattern from migration 015", () => {
     const path = storagePathFor(SHA, "image/jpeg", new Date("2026-03-05T12:00:00Z"));
     assert.equal(path, `2026/03/${SHA}.jpg`);
     assert.match(path, /^[0-9]{4}\/[0-9]{2}\/[0-9a-f]{64}\.(jpg|png|webp|heic|pdf)$/);

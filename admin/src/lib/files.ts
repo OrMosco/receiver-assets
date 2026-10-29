@@ -1,4 +1,4 @@
-/** Rules shared with migration 012: types, size, and the object name pattern. */
+/** Rules shared with migration 015: types, size, and the object name pattern. */
 
 export const MAX_BYTES = 20 * 1024 * 1024;
 

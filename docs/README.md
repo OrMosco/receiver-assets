@@ -28,13 +28,14 @@ The site collects every property put up for sale by a court-appointed receiver (
 - **Next:** the development plan from 19/10 (DB guardrails, private ad storage, review checks, admin RPCs, admin queue UI, auction lifecycle, Vercel, go-live). The "one consecutive month" clock starts at go-live.
 
 ### Update (26/10/2026)
-- **Admin app, version 1: original ads.** A separate Next.js app in `admin/` with email one-time-code login for the `admin_users` allowlist. Upload newspaper photos, PDFs, links, or text into the private `ad-sources` bucket, and link each ad to the listings it contains. Migration `012_ad_sources`. See [admin/README.md](../admin/README.md). Not live until migration 012 is applied, Supabase Auth is configured, and a Vercel project is created.
+- **Admin app, version 1: original ads.** A separate Next.js app in `admin/` with email one-time-code login for the `admin_users` allowlist. Upload newspaper photos, PDFs, links, or text into the private `ad-sources` bucket, and link each ad to the listings it contains. Migration `015_ad_sources`. See [admin/README.md](../admin/README.md). Not live until migration 015 is applied, Supabase Auth is configured, and a Vercel project is created.
 - CI now runs the database tests against a Postgres container.
 
 ## Index
 
 | File | Contents |
 |---|---|
+| [agent-architecture.md](agent-architecture.md) | Agent architecture decided on 29/10/2026 (Hebrew): Collec, בובו, Personal Fronti, שלום, CPO, and Or. The property pipeline, infra, and planned chatbot and map |
 | [roadmap.md](roadmap.md) | Vision, 6-phase roadmap, progress updates (11/10, 17/10), open decisions per phase |
 | [property-intake-and-data-accuracy.md](property-intake-and-data-accuracy.md) | Priority 1 spec: sources, fields, checks, approval queue, accuracy, exit gate (decisions of 19/10) |
 | [development-plan.md](development-plan.md) | CTO technical plan (19/10): findings, architecture, phased PR list, risks, open questions |
@@ -50,4 +51,4 @@ The site collects every property put up for sale by a court-appointed receiver (
 - Legend used across the docs: 📄 = taken from an existing document. 💭 = a proposal or inference that is still waiting for a decision. ✅ = a decision, with its date.
 - Internal Notion links have been replaced with links between these files.
 - The older Notion task "Build a site for a receiver" (in Or's personal task list, created by 05/07/2026) had no content. Its properties were: status Open, priority High, category Personal, note "freelance project". It is recorded here only, and has no separate file.
-- People and bots mentioned: **Or** (owner and sole approver), **Bobo** (the CTO bot), **Personal Fronti** (the frontend agent), **Collec** (the collection bot).
+- People and bots mentioned: **Or** (owner and sole approver), **Bobo** (the CTO bot), **Personal Fronti** (the frontend agent), **Collec** (the collection bot). The 29/10/2026 architecture, including **שלום** and **CPO**, is in [agent-architecture.md](agent-architecture.md).

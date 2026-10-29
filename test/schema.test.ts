@@ -49,7 +49,7 @@ async function ensureStorageStub(connectionString: string): Promise<void> {
 }
 
 async function withRole<T>(
-  role: 'anon' | 'service_role',
+  role: 'anon' | 'authenticated' | 'service_role',
   run: (client: pg.PoolClient) => Promise<T>,
 ): Promise<T> {
   const client = await pool.connect();
@@ -69,7 +69,11 @@ async function withRole<T>(
   }
 }
 
-async function expectRoleDenied(role: 'anon' | 'service_role', sql: string, params: unknown[] = []): Promise<void> {
+async function expectRoleDenied(
+  role: 'anon' | 'authenticated' | 'service_role',
+  sql: string,
+  params: unknown[] = [],
+): Promise<void> {
   await withRole(role, async (client) => {
     await expectPgCode(() => client.query(sql, params), '42501');
   });
@@ -170,11 +174,13 @@ before(async () => {
     '009_parcel_rooms_and_grants.sql',
     '010_admin_review.sql',
     '011_seed_cleanup.sql',
-    '012_ad_sources.sql',
+    '012_property_documents.sql',
+    '014_outreach_tracking.sql',
+    '015_ad_sources.sql',
   ]);
   const second = await migrate(url);
   assert.deepEqual(second.applied, []);
-  assert.equal(second.skipped.length, 12);
+  assert.equal(second.skipped.length, 14);
   pool = new pg.Pool({
     ...pgConfig(url),
     options: '-c search_path=public',
@@ -1175,6 +1181,510 @@ describe('receiver-sale schema', { concurrency: 1 }, () => {
       false,
     );
   });
+
+  it('keeps property documents private until an approved file is on a public listing', async () => {
+    const sha = (digit: string) => digit.repeat(64);
+    const pathFor = (propertyId: string, digest: string, fileName: string) =>
+      `properties/${propertyId}/${digest}-${fileName}`;
+
+    const activeId = await insertProperty({ address: 'Docs public 1', status: 'active' });
+    const pendingId = await insertProperty({ address: 'Docs pending 2', status: 'new' });
+    const archivedId = await insertProperty({
+      address: 'Docs archived 3',
+      status: 'active',
+      isArchived: true,
+      archivedAt: '2020-01-01T00:00:00Z',
+    });
+    const otherId = await insertProperty({ address: 'Docs other 4', status: 'active' });
+
+    const draft = await one<{ id: string }>(
+      `INSERT INTO property_documents (
+         property_id, doc_type, file_name, storage_path, mime_type, size_bytes, sha256,
+         source_email_from, source_email_subject, source_message_id
+       ) VALUES (
+         $1, 'other', 'draft.pdf', $2, 'application/pdf', 10, $3,
+         'hidden-draft@example.com', 'secret subject', '<draft@example.com>'
+       ) RETURNING id`,
+      [activeId, pathFor(activeId, sha('a'), 'draft.pdf'), sha('a')],
+    );
+    const pendingDoc = await one<{ id: string }>(
+      `INSERT INTO property_documents (
+         property_id, doc_type, file_name, storage_path, mime_type, size_bytes, sha256,
+         approved_for_publish, approved_at, approved_by
+       ) VALUES (
+         $1, 'floor_plan', 'pending.pdf', $2, 'application/pdf', 11, $3,
+         true, now(), '00000000-0000-4000-8000-0000000000aa'
+       ) RETURNING id`,
+      [pendingId, pathFor(pendingId, sha('b'), 'pending.pdf'), sha('b')],
+    );
+    const archivedDoc = await one<{ id: string }>(
+      `INSERT INTO property_documents (
+         property_id, doc_type, file_name, storage_path, mime_type, size_bytes, sha256,
+         approved_for_publish, approved_at, approved_by
+       ) VALUES (
+         $1, 'registry_extract', 'archived.pdf', $2, 'application/pdf', 12, $3,
+         true, now(), '00000000-0000-4000-8000-0000000000aa'
+       ) RETURNING id`,
+      [archivedId, pathFor(archivedId, sha('c'), 'archived.pdf'), sha('c')],
+    );
+    const published = await one<{ id: string }>(
+      `INSERT INTO property_documents (
+         property_id, doc_type, file_name, storage_path, mime_type, size_bytes, sha256,
+         source_email_from, law_firm, document_date,
+         approved_for_publish, approved_at, approved_by
+       ) VALUES (
+         $1, 'appraisal', 'public.pdf', $2, 'application/pdf', 13, $3,
+         'hidden-public@example.com', 'Public Firm', DATE '2026-03-01',
+         true, now(), '00000000-0000-4000-8000-0000000000aa'
+       ) RETURNING id`,
+      [activeId, pathFor(activeId, sha('d'), 'public.pdf'), sha('d')],
+    );
+
+    const viewColumns = await pool.query<{ column_name: string }>(
+      `SELECT column_name
+       FROM information_schema.columns
+       WHERE table_schema = 'public' AND table_name = 'property_documents_public'
+       ORDER BY column_name`,
+    );
+    assert.deepEqual(
+      viewColumns.rows.map((row) => row.column_name),
+      [
+        'approved_at',
+        'approved_for_publish',
+        'created_at',
+        'doc_type',
+        'document_date',
+        'file_name',
+        'id',
+        'law_firm',
+        'mime_type',
+        'property_id',
+        'received_at',
+        'size_bytes',
+      ],
+    );
+
+    const view = await one<{ reloptions: string[] | null }>(
+      `SELECT reloptions FROM pg_class WHERE oid = 'public.property_documents_public'::regclass`,
+    );
+    assert.ok(view.reloptions?.includes('security_barrier=true'));
+    assert.equal(view.reloptions?.includes('security_invoker=true'), false);
+
+    const index = await one<{ indexdef: string }>(
+      `SELECT indexdef FROM pg_indexes
+       WHERE schemaname = 'public' AND indexname = 'property_documents_property_id_idx'`,
+    );
+    assert.match(index.indexdef, /\(property_id\)/);
+
+    for (const [role, privilege, relation, expected] of [
+      ['anon', 'SELECT', 'property_documents', false],
+      ['anon', 'INSERT', 'property_documents', false],
+      ['anon', 'UPDATE', 'property_documents', false],
+      ['anon', 'DELETE', 'property_documents', false],
+      ['anon', 'SELECT', 'property_documents_public', true],
+      ['anon', 'INSERT', 'property_documents_public', false],
+      ['service_role', 'INSERT', 'property_documents', true],
+      ['service_role', 'SELECT', 'property_documents', true],
+      ['authenticated', 'INSERT', 'property_documents', true],
+      ['authenticated', 'SELECT', 'property_documents_public', true],
+    ] as const) {
+      const allowed = await one<{ ok: boolean }>(
+        `SELECT has_table_privilege($1, $2, $3) AS ok`,
+        [role, `public.${relation}`, privilege],
+      );
+      assert.equal(allowed.ok, expected, `${role} ${privilege} ${relation}`);
+    }
+
+    const anonExecute = await one<{ ok: boolean }>(
+      `SELECT has_function_privilege('anon', 'public.property_document_publishable_path(uuid)', 'EXECUTE') AS ok`,
+    );
+    assert.equal(anonExecute.ok, false);
+    const serviceExecute = await one<{ ok: boolean }>(
+      `SELECT has_function_privilege(
+         'service_role', 'public.property_document_publishable_path(uuid)', 'EXECUTE'
+       ) AS ok`,
+    );
+    assert.equal(serviceExecute.ok, true);
+
+    const audit = await one<{ action: string; payload: { extracted_text?: string; extracted_text_present: boolean; source_email_from: string; storage_path: string } }>(
+      `SELECT action, new AS payload
+       FROM audit_log
+       WHERE table_name = 'property_documents' AND row_id = $1`,
+      [published.id],
+    );
+    assert.equal(audit.action, 'insert');
+    assert.equal(audit.payload.extracted_text, undefined);
+    assert.equal(audit.payload.extracted_text_present, false);
+    assert.equal(audit.payload.source_email_from, 'hidden-public@example.com');
+    assert.equal(audit.payload.storage_path, pathFor(activeId, sha('d'), 'public.pdf'));
+
+    await withRole('anon', async (client) => {
+      const listed = await client.query<{ id: string; file_name: string; law_firm: string; doc_type: string }>(
+        `SELECT id, file_name, law_firm, doc_type FROM property_documents_public`,
+      );
+      assert.deepEqual(listed.rows, [
+        { id: published.id, file_name: 'public.pdf', law_firm: 'Public Firm', doc_type: 'appraisal' },
+      ]);
+    });
+    await expectRoleDenied('anon', 'SELECT id FROM property_documents');
+    await expectRoleDenied(
+      'anon',
+      `INSERT INTO property_documents (
+         property_id, doc_type, file_name, storage_path, mime_type, size_bytes, sha256
+       ) VALUES ($1, 'other', 'nope.pdf', $2, 'application/pdf', 1, $3)`,
+      [activeId, pathFor(activeId, sha('e'), 'nope.pdf'), sha('e')],
+    );
+    await expectRoleDenied('anon', 'SELECT property_document_publishable_path($1)', [published.id]);
+
+    await withRole('service_role', async (client) => {
+      const all = await client.query('SELECT id FROM property_documents');
+      assert.equal(all.rowCount, 4);
+      const visible = await client.query<{ path: string | null }>(
+        'SELECT property_document_publishable_path($1) AS path',
+        [published.id],
+      );
+      assert.equal(visible.rows[0]?.path, pathFor(activeId, sha('d'), 'public.pdf'));
+      const hidden = await client.query<{ path: string | null }>(
+        'SELECT property_document_publishable_path($1) AS path',
+        [draft.id],
+      );
+      assert.equal(hidden.rows[0]?.path, null);
+      const pendingPath = await client.query<{ path: string | null }>(
+        'SELECT property_document_publishable_path($1) AS path',
+        [pendingDoc.id],
+      );
+      assert.equal(pendingPath.rows[0]?.path, null);
+      const archivedPath = await client.query<{ path: string | null }>(
+        'SELECT property_document_publishable_path($1) AS path',
+        [archivedDoc.id],
+      );
+      assert.equal(archivedPath.rows[0]?.path, null);
+    });
+
+    await expectPgCode(
+      () => pool.query(
+        `INSERT INTO property_documents (
+           property_id, doc_type, file_name, storage_path, mime_type, size_bytes, sha256
+         ) VALUES ($1, 'generated', 'bad.pdf', $2, 'application/pdf', 10, $3)`,
+        [otherId, pathFor(otherId, sha('1'), 'bad.pdf'), sha('1')],
+      ),
+      '23514',
+    );
+    await expectPgCode(
+      () => pool.query(
+        `INSERT INTO property_documents (
+           property_id, doc_type, file_name, storage_path, mime_type, size_bytes, sha256
+         ) VALUES ($1, 'other', 'bad.pdf', $2, 'application/pdf', 10, $3)`,
+        [activeId, `secrets/${sha('2')}.pdf`, sha('2')],
+      ),
+      '23514',
+    );
+    await expectPgCode(
+      () => pool.query(
+        `INSERT INTO property_documents (
+           property_id, doc_type, file_name, storage_path, mime_type, size_bytes, sha256,
+           approved_for_publish
+         ) VALUES ($1, 'other', 'bad.pdf', $2, 'application/pdf', 10, $3, true)`,
+        [otherId, pathFor(otherId, sha('3'), 'bad.pdf'), sha('3')],
+      ),
+      '23514',
+    );
+    await expectPgCode(
+      () => pool.query(
+        `INSERT INTO property_documents (
+           property_id, doc_type, file_name, storage_path, mime_type, size_bytes, sha256
+         ) VALUES ($1, 'other', 'again.pdf', $2, 'application/pdf', 10, $3)`,
+        [activeId, pathFor(activeId, sha('d'), 'again.pdf'), sha('d')],
+      ),
+      '23505',
+    );
+    const copied = await one<{ id: string }>(
+      `INSERT INTO property_documents (
+         property_id, doc_type, file_name, storage_path, mime_type, size_bytes, sha256
+       ) VALUES ($1, 'other', 'same-hash.pdf', $2, 'application/pdf', 10, $3)
+       RETURNING id`,
+      [otherId, pathFor(otherId, sha('d'), 'same-hash.pdf'), sha('d')],
+    );
+    assert.ok(copied.id);
+
+    const bucket = await one<{ id: string; public: boolean }>(
+      `SELECT id, public FROM storage.buckets WHERE id = 'property-documents'`,
+    );
+    assert.equal(bucket.public, false);
+
+    const storagePolicies = await pool.query<{ policyname: string; cmd: string; roles: string[] | string; qual: string | null }>(`
+      SELECT policyname, cmd, roles, qual
+      FROM pg_policies
+      WHERE schemaname = 'storage'
+        AND tablename = 'objects'
+        AND policyname LIKE 'property_documents_%'
+      ORDER BY policyname
+    `);
+    assert.equal(storagePolicies.rows.some((row) => String(row.roles).includes('anon')), false);
+    const storageByName = new Map(storagePolicies.rows.map((row) => [row.policyname, row]));
+    assert.equal(storageByName.get('property_documents_service_all')?.cmd, 'ALL');
+    assert.match(String(storageByName.get('property_documents_service_all')?.roles), /service_role/);
+    assert.match(storageByName.get('property_documents_service_all')?.qual ?? '', /property-documents/);
+    assert.equal(storageByName.get('property_documents_admin_all')?.cmd, 'ALL');
+    assert.match(String(storageByName.get('property_documents_admin_all')?.roles), /authenticated/);
+    assert.match(storageByName.get('property_documents_admin_all')?.qual ?? '', /is_admin/);
+
+    const tablePolicies = await pool.query<{ policyname: string; cmd: string; roles: string[] | string; qual: string | null }>(`
+      SELECT policyname, cmd, roles, qual
+      FROM pg_policies
+      WHERE schemaname = 'public'
+        AND tablename = 'property_documents'
+      ORDER BY policyname
+    `);
+    const tableByName = new Map(tablePolicies.rows.map((row) => [row.policyname, row]));
+    assert.equal(tableByName.get('property_documents_anon_select')?.cmd, 'SELECT');
+    assert.match(String(tableByName.get('property_documents_anon_select')?.roles), /anon/);
+    assert.match(tableByName.get('property_documents_anon_select')?.qual ?? '', /approved_for_publish/);
+    assert.match(tableByName.get('property_documents_admin_all')?.qual ?? '', /is_admin/);
+    assert.equal(tableByName.get('property_documents_service_all')?.cmd, 'ALL');
+    assert.equal(
+      tablePolicies.rows.some((row) => row.cmd !== 'SELECT' && String(row.roles).includes('anon')),
+      false,
+    );
+  });
+
+  it('tracks lawyer outreach internally and still lets anon read the public listing', async () => {
+    const outreachColumns = [
+      'outreach_status',
+      'outreach_sent_at',
+      'outreach_replied_at',
+      'outreach_reply_has_documents',
+      'outreach_reply_summary',
+      'outreach_reply_count',
+      'not_receivership',
+    ];
+    const id = await insertProperty({ address: 'Outreach street 1', status: 'active' });
+    const defaults = await one<{
+      outreach_status: string;
+      outreach_sent_at: Date | null;
+      outreach_replied_at: Date | null;
+      outreach_reply_has_documents: boolean;
+      outreach_reply_summary: string | null;
+      outreach_reply_count: number;
+      not_receivership: boolean;
+    }>(
+      `SELECT outreach_status, outreach_sent_at, outreach_replied_at,
+              outreach_reply_has_documents, outreach_reply_summary,
+              outreach_reply_count, not_receivership
+       FROM properties WHERE id = $1`,
+      [id],
+    );
+    assert.equal(defaults.outreach_status, 'not_sent');
+    assert.equal(defaults.outreach_sent_at, null);
+    assert.equal(defaults.outreach_replied_at, null);
+    assert.equal(defaults.outreach_reply_has_documents, false);
+    assert.equal(defaults.outreach_reply_summary, null);
+    assert.equal(defaults.outreach_reply_count, 0);
+    assert.equal(defaults.not_receivership, false);
+
+    await expectPgCode(
+      () => pool.query(`UPDATE properties SET outreach_status = 'opened' WHERE id = $1`, [id]),
+      '23514',
+    );
+
+    const viewColumns = await pool.query<{ column_name: string }>(
+      `SELECT column_name
+       FROM information_schema.columns
+       WHERE table_schema = 'public'
+         AND table_name = 'properties_with_days_left'
+         AND column_name = ANY($1::text[])`,
+      [outreachColumns],
+    );
+    assert.deepEqual(viewColumns.rows, []);
+
+    for (const column of outreachColumns) {
+      for (const role of ['anon', 'authenticated'] as const) {
+        const allowed = await one<{ ok: boolean }>(
+          `SELECT has_column_privilege($1, 'public.properties', $2, 'SELECT') AS ok`,
+          [role, column],
+        );
+        assert.equal(allowed.ok, false, `${role} select ${column}`);
+      }
+      const service = await one<{ read: boolean; write: boolean }>(
+        `SELECT has_column_privilege('service_role', 'public.properties', $1, 'SELECT') AS read,
+                has_column_privilege('service_role', 'public.properties', $1, 'UPDATE') AS write`,
+        [column],
+      );
+      assert.equal(service.read, true, column);
+      assert.equal(service.write, true, column);
+    }
+
+    const logPrivileges = ['SELECT', 'INSERT', 'UPDATE', 'DELETE'] as const;
+    for (const privilege of logPrivileges) {
+      for (const role of ['anon', 'authenticated'] as const) {
+        const allowed = await one<{ ok: boolean }>(
+          `SELECT has_table_privilege($1, 'public.property_outreach_log', $2) AS ok`,
+          [role, privilege],
+        );
+        assert.equal(allowed.ok, false, `${role} ${privilege} property_outreach_log`);
+      }
+      const service = await one<{ ok: boolean }>(
+        `SELECT has_table_privilege('service_role', 'public.property_outreach_log', $1) AS ok`,
+        [privilege],
+      );
+      assert.equal(service.ok, true, `service_role ${privilege}`);
+    }
+
+    const logSecurity = await one<{ relrowsecurity: boolean; relforcerowsecurity: boolean }>(
+      `SELECT c.relrowsecurity, c.relforcerowsecurity
+       FROM pg_class c
+       JOIN pg_namespace n ON n.oid = c.relnamespace
+       WHERE n.nspname = 'public' AND c.relname = 'property_outreach_log'`,
+    );
+    assert.equal(logSecurity.relrowsecurity, true);
+    assert.equal(logSecurity.relforcerowsecurity, false);
+
+    const cascade = await one<{ confdeltype: string }>(
+      `SELECT c.confdeltype
+       FROM pg_constraint c
+       JOIN pg_class rel ON rel.oid = c.conrelid
+       WHERE rel.relname = 'property_outreach_log' AND c.contype = 'f'`,
+    );
+    assert.equal(cascade.confdeltype, 'c');
+
+    await pool.query(
+      `UPDATE properties
+       SET reviewed_at = clock_timestamp(),
+           reviewed_by = '11111111-1111-4111-8111-111111111111',
+           min_price = 100
+       WHERE id = $1`,
+      [id],
+    );
+    const published = await one<{ updated_at: string }>(
+      `SELECT updated_at::text AS updated_at FROM properties WHERE id = $1`,
+      [id],
+    );
+
+    await withRole('service_role', async (client) => {
+      await client.query(
+        `INSERT INTO property_outreach_log (
+           property_id, direction, sent_at, counterpart_email, subject,
+           has_attachments, attachment_count
+         ) VALUES
+           ($1, 'out', '2026-10-01T09:00:00Z', 'dana@levi-law.example', 'first', false, 0),
+           ($1, 'out', '2026-10-02T09:00:00Z', 'dana@levi-law.example', 'second', false, 0)`,
+        [id],
+      );
+      const sent = await client.query<{
+        status: string;
+        sent_matches: boolean;
+        reply_count: number;
+        price_same: boolean;
+        proposals: string;
+      }>(
+        `SELECT outreach_status AS status,
+                outreach_sent_at = '2026-10-02T09:00:00Z'::timestamptz AS sent_matches,
+                outreach_reply_count AS reply_count,
+                min_price = 100 AS price_same,
+                (SELECT count(*) FROM property_change_proposals WHERE property_id = $1) AS proposals
+         FROM properties WHERE id = $1`,
+        [id],
+      );
+      assert.equal(sent.rows[0]?.status, 'sent');
+      assert.equal(sent.rows[0]?.sent_matches, true);
+      assert.equal(sent.rows[0]?.reply_count, 0);
+      assert.equal(sent.rows[0]?.price_same, true);
+      assert.equal(Number(sent.rows[0]?.proposals), 0);
+
+      await client.query(
+        `INSERT INTO property_outreach_log (
+           property_id, direction, sent_at, counterpart_email, has_attachments, attachment_count
+         ) VALUES
+           ($1, 'in', '2026-10-03T09:00:00Z', 'dana@levi-law.example', true, 2),
+           ($1, 'in', '2026-10-04T09:00:00Z', 'dana@levi-law.example', false, 0),
+           ($1, 'out', '2026-10-05T09:00:00Z', 'dana@levi-law.example', false, 0)`,
+        [id],
+      );
+      const replied = await client.query<{
+        status: string;
+        sent_matches: boolean;
+        replied_matches: boolean;
+        reply_count: number;
+        has_documents: boolean;
+        price_same: boolean;
+        updated_same: boolean;
+      }>(
+        `SELECT outreach_status AS status,
+                outreach_sent_at = '2026-10-02T09:00:00Z'::timestamptz AS sent_matches,
+                outreach_replied_at = '2026-10-04T09:00:00Z'::timestamptz AS replied_matches,
+                outreach_reply_count AS reply_count,
+                outreach_reply_has_documents AS has_documents,
+                min_price = 100 AS price_same,
+                updated_at = $2::timestamptz AS updated_same
+         FROM properties WHERE id = $1`,
+        [id, published.updated_at],
+      );
+      assert.equal(replied.rows[0]?.status, 'replied');
+      assert.equal(replied.rows[0]?.sent_matches, true);
+      assert.equal(replied.rows[0]?.replied_matches, true);
+      assert.equal(replied.rows[0]?.reply_count, 2);
+      assert.equal(replied.rows[0]?.has_documents, true);
+      assert.equal(replied.rows[0]?.price_same, true);
+      assert.equal(replied.rows[0]?.updated_same, true);
+
+      await client.query(
+        `UPDATE properties
+         SET min_price = 999,
+             outreach_reply_summary = 'מכירה רגילה',
+             not_receivership = true
+         WHERE id = $1`,
+        [id],
+      );
+      const mixed = await client.query<{
+        price_same: boolean;
+        summary: string;
+        not_receivership: boolean;
+        status: string;
+        proposal_count: string;
+        has_price: boolean;
+        has_outreach: boolean;
+      }>(
+        `SELECT min_price = 100 AS price_same,
+                outreach_reply_summary AS summary,
+                not_receivership,
+                outreach_status AS status,
+                (SELECT count(*) FROM property_change_proposals
+                  WHERE property_id = $1 AND status = 'pending') AS proposal_count,
+                (SELECT bool_or(jsonb_exists(proposed, 'min_price'))
+                  FROM property_change_proposals
+                  WHERE property_id = $1 AND status = 'pending') AS has_price,
+                (SELECT bool_or(
+                    jsonb_exists(proposed, 'outreach_reply_summary')
+                    OR jsonb_exists(proposed, 'not_receivership')
+                  )
+                  FROM property_change_proposals
+                  WHERE property_id = $1 AND status = 'pending') AS has_outreach
+         FROM properties WHERE id = $1`,
+        [id],
+      );
+      assert.equal(mixed.rows[0]?.price_same, true);
+      assert.equal(mixed.rows[0]?.summary, 'מכירה רגילה');
+      assert.equal(mixed.rows[0]?.not_receivership, true);
+      assert.equal(mixed.rows[0]?.status, 'replied');
+      assert.equal(Number(mixed.rows[0]?.proposal_count), 1);
+      assert.equal(mixed.rows[0]?.has_price, true);
+      assert.equal(mixed.rows[0]?.has_outreach, false);
+    });
+
+    await expectRoleDenied('anon', 'SELECT outreach_status FROM properties WHERE id = $1', [id]);
+    await expectRoleDenied('authenticated', 'SELECT outreach_status FROM properties WHERE id = $1', [id]);
+    await expectRoleDenied('anon', 'SELECT id FROM property_outreach_log');
+    await expectRoleDenied('authenticated', 'INSERT INTO property_outreach_log (property_id, direction) VALUES ($1, $2)', [id, 'out']);
+
+    await withRole('anon', async (client) => {
+      const listed = await client.query<{ id: string; city: string }>(
+        `SELECT id, city FROM properties_with_days_left WHERE id = $1`,
+        [id],
+      );
+      assert.equal(listed.rowCount, 1);
+      assert.equal(listed.rows[0]?.id, id);
+    });
+  });
 });
 
 const ADMIN_ID = '11111111-1111-4111-8111-111111111111';
@@ -1220,7 +1730,7 @@ async function registerFile(client: pg.PoolClient, sha = SHA, path = PATH) {
   return result.rows[0];
 }
 
-describe('original ads (012)', { concurrency: 1 }, () => {
+describe('original ads (015)', { concurrency: 1 }, () => {
   beforeEach(async () => {
     await pool.query(`
       TRUNCATE property_sources, source_documents, audit_log, admin_users, alerts,

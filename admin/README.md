@@ -10,13 +10,13 @@ This is a separate Next.js app from `/web`, with its own Vercel project, on the 
 
 - Sign-in is a one-time code sent by email (Supabase Auth). The login never creates users.
 - After sign-in, the user must be in `admin_users` (migration 010). Anyone else sees "אין הרשאה".
-- The app holds only the **anon key**. Every read and write runs as the signed-in user, and the database checks `is_admin()` itself: row policies on `source_documents` and `property_sources`, and `SECURITY DEFINER` functions for every write (migration 012). There is no `service_role` key in this app.
+- The app holds only the **anon key**. Every read and write runs as the signed-in user, and the database checks `is_admin()` itself: row policies on `source_documents` and `property_sources`, and `SECURITY DEFINER` functions for every write (migration 015). There is no `service_role` key in this app.
 - Files go straight from the browser to the private `ad-sources` bucket with the admin's session, so a large newspaper photo does not pass through a Vercel function. The bucket accepts JPG, PNG, WEBP, HEIC, and PDF up to 20MB, named `YYYY/MM/<sha256>.<ext>`. The same file is stored once.
 - Nothing is deleted. A document is archived with a reason, and a link is unlinked. Every change lands in `audit_log` with the admin's user id.
 
 ## One-time Supabase setup
 
-1. Apply migration 012 (`npm run migrate` from the repo root). Confirm the private bucket `ad-sources` exists under Storage. If the migration printed a notice that it could not create it, create a **private** bucket with that name and the policies described in the notice.
+1. Apply migration 015 (`npm run migrate` from the repo root). Confirm the private bucket `ad-sources` exists under Storage. If the migration printed a notice that it could not create it, create a **private** bucket with that name and the policies described in the notice.
 2. **Authentication → Sign In / Providers → Email:** keep Email enabled. Turn **off** "Allow new users to sign up".
 3. **Authentication → Email Templates → Magic Link:** the email must contain the code. Put `{{ .Token }}` in the body, for example `קוד הכניסה שלך: {{ .Token }}`.
 4. **Authentication → Users → Add user:** create Or's user with his email (no password needed).
