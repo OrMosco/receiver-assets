@@ -29,7 +29,8 @@ Open [http://localhost:3000](http://localhost:3000).
 | `npm run start` | Serve the production build |
 | `npm run lint` | ESLint |
 | `npm run typecheck` | `tsc --noEmit` |
-| `npm run test` | Unit tests for room parsing and the data-source guard |
+| `npm run test` | Unit tests, including document ingest with a mock Supabase client |
+| `npm run ingest-documents -- --property-id <uuid> --file <path>` | Upload a local PDF or xlsx with the service role. Requires `SUPABASE_SERVICE_ROLE_KEY`. |
 
 ## Data source
 
@@ -54,13 +55,16 @@ Local fixtures:
 NEXT_PUBLIC_USE_MOCKS=1 npm run dev
 ```
 
-Anon access follows migration `006_rls_public_access.sql`:
+Anon access follows migration `006_rls_public_access.sql`, plus the document view from `012_property_documents.sql`:
 
 - Read `areas`.
 - Read `properties` and `properties_with_days_left` only when `status` is `active` and the row is not archived. The view includes `gush`, `helka`, `sub_helka`, and `rooms`. Anon has `SELECT` only on that view and on `receivers_public`. The feed still filters and sorts in the app.
 - Read `receivers_public` (`id`, `name`, `law_firm`). Email and phone on `receivers` are not granted. The contact on a listing is `properties.lawyer_email` or `properties.lawyer_phone` (at least one). Anon can read the listing phone the same way it reads the listing email.
 - Insert into `subscribers` and `subscriber_preferences`. Anon cannot read those tables back, so the client generates both UUIDs and does not chain `.select()` (or `.delete()`) after the insert. A duplicate email comes back as unique violation `23505`.
 - Alerts are not readable.
+- Read `property_documents_public` for an approved document on an active, unarchived listing. The view has no email fields, no `extracted_text`, and no `storage_path`. `GET /api/property-documents/[id]` returns a 10-minute signed URL for that same row, or 404. The handler uses `SUPABASE_SERVICE_ROLE_KEY` on the server and does not send the key to the browser.
+
+`npm run ingest-documents` uploads a PDF or xlsx and inserts an unapproved `property_documents` row. The outreach email agent should call `ingestEmailAttachments` in `src/lib/server/property-documents.ts` with a service-role client.
 
 Until migration `011_seed_cleanup` is applied, the hosted project still has the Florentin demo listing, so the feed shows that card. After migrate, that listing and the other demo rows are gone. Signup writes a real row.
 
