@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { PropertyListItem } from "./data/repository.ts";
-import { heroContent } from "./hero.ts";
+import { heroContent, nearestDeadlineListings } from "./hero.ts";
 
 function listing(id: string, days: number | null): PropertyListItem {
   const auctionAt = days === null ? null : new Date(Date.UTC(2026, 10, 1) + days * 86_400_000).toISOString();
@@ -42,6 +42,19 @@ describe("heroContent", () => {
 
   it("returns nothing when no listing has a coming deadline", () => {
     assert.deepEqual(heroContent([listing("undated", null)]), { spotlight: null, upcoming: [] });
+  });
+
+  it("keeps every listing that shares the soonest day", () => {
+    const result = nearestDeadlineListings([
+      listing("later", 4),
+      listing("tied-b", 2),
+      listing("tied-a", 2),
+      listing("passed", -1),
+    ]);
+    assert.deepEqual(
+      result.map((item) => item.id),
+      ["tied-b", "tied-a"],
+    );
   });
 
   it("passes only the fields the slide needs", () => {

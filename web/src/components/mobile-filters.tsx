@@ -172,7 +172,7 @@ export function MobileFilters({
   const shown = phase === "open";
 
   return (
-    <div className="sticky top-16 z-30 -mx-4 mb-4 flex flex-col gap-2 border-b border-border bg-card px-4 py-2 sm:-mx-6 sm:px-6 md:hidden">
+    <div className="sticky top-header z-30 -mx-4 mb-4 flex flex-col gap-2 border-b border-border bg-card px-4 py-2 sm:-mx-6 sm:px-6 md:hidden">
       <FeedSearch className="w-full" />
       <div className="flex items-center gap-2">
       <FiltersButton

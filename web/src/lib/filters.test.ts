@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { feedHref, filtersFromSearchParams, filtersFromUrlSearchParams, hasFeedFilters, queryFromSearchParam, resolveFeedView, selectionChipLabel, viewFromSearchParams } from "./filters.ts";
+import { feedHref, filtersFromSearchParams, filtersFromUrlSearchParams, hasFeedFilters, mapHref, queryFromSearchParam, resolveFeedView, selectionChipLabel, viewFromSearchParams } from "./filters.ts";
 import { foundPropertiesLabel } from "./labels.ts";
 import { applyActiveFilters, propertyMatchesQuery } from "./query.ts";
 import type { Property, PropertyType } from "./types.ts";
@@ -155,6 +155,25 @@ describe("foundPropertiesLabel", () => {
     assert.equal(foundPropertiesLabel(0), "נמצאו 0 נכסים");
     assert.equal(foundPropertiesLabel(1), "נמצא נכס אחד");
     assert.equal(foundPropertiesLabel(4), "נמצאו 4 נכסים");
+  });
+});
+
+describe("mapHref", () => {
+  it("opens the map with no query when the feed has none", () => {
+    assert.equal(mapHref(""), "/mock/map");
+    assert.equal(mapHref("?"), "/mock/map");
+  });
+
+  it("keeps the current feed filters on the map url", () => {
+    const href = mapHref("city=חיפה&city=עכו&type=apartment&q=הרצל&saved=1&view=list&area=11111111-1111-4111-8111-111111111111");
+    const query = params(href);
+    assert.equal(href.startsWith("/mock/map?"), true);
+    assert.deepEqual(query.getAll("city"), ["חיפה", "עכו"]);
+    assert.equal(query.get("type"), "apartment");
+    assert.equal(query.get("q"), "הרצל");
+    assert.equal(query.get("saved"), "1");
+    assert.equal(query.get("view"), "list");
+    assert.equal(query.get("area"), "11111111-1111-4111-8111-111111111111");
   });
 });
 

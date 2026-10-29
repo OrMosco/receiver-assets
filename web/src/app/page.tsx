@@ -1,23 +1,21 @@
 import { Suspense } from "react";
 import { DesktopFilterBar } from "@/components/desktop-filters";
+import { DesktopHomeBanner } from "@/components/desktop-home-banner";
+import { FeedActionPill } from "@/components/feed-action-pill";
 import { FeedResults } from "@/components/feed-results";
 import { FeedViewMemory } from "@/components/feed-view";
-import { BuildingIcon } from "@/components/icons";
 import { HeroCarousel } from "@/components/hero-carousel";
 import { MobileFilters } from "@/components/mobile-filters";
-import { PageHeader } from "@/components/page-header";
 import { getRepository, readRequestData } from "@/lib/data";
-import { filtersFromSearchParams, viewFromSearchParams } from "@/lib/filters";
-import { heroContent } from "@/lib/hero";
+import { filtersFromSearchParams, hasFeedFilters, viewFromSearchParams } from "@/lib/filters";
+import { nearestDeadlineListings } from "@/lib/hero";
 import { applyActiveFilters, feedFacets } from "@/lib/query";
 
 export default function HomePage(props: PageProps<"/">) {
   return (
     <>
-      <div className="hidden md:block">
-        <PageHeader title="נכסים פעילים" icon={<BuildingIcon />} />
-      </div>
-      <div className="mx-auto w-full max-w-350 px-4 pt-2 sm:px-6">
+      <DesktopHomeBanner />
+      <div className="mx-auto w-full max-w-350 px-4 pt-2 sm:px-6 md:pt-0">
         <Suspense fallback={null}>
           <FeedViewMemory />
         </Suspense>
@@ -25,6 +23,9 @@ export default function HomePage(props: PageProps<"/">) {
           <PropertyFeed searchParams={props.searchParams} />
         </Suspense>
       </div>
+      <Suspense fallback={null}>
+        <FeedActionPill />
+      </Suspense>
     </>
   );
 }
@@ -48,13 +49,11 @@ async function PropertyFeed({
     return { listings: active, properties: applyActiveFilters(active, filters, areas), areas };
   });
   const { cities, types } = feedFacets(listings);
-  const filtered = Boolean(
-    filters.areaId || filters.cities.length > 0 || filters.propertyTypes.length > 0 || filters.q,
-  );
+  const filtered = hasFeedFilters(filters);
 
   return (
     <>
-      {filtered ? null : <HeroCarousel content={heroContent(listings)} />}
+      {filtered ? null : <HeroCarousel nearest={nearestDeadlineListings(listings)} />}
       <MobileFilters listings={listings} filters={filters} areas={areas} view={view} />
       <DesktopFilterBar cities={cities} types={types} />
       <FeedResults properties={properties} />
@@ -65,10 +64,10 @@ async function PropertyFeed({
 function FeedFallback() {
   return (
     <div className="py-4" aria-busy="true">
-      <p className="sr-only">טוענים את המכרזים</p>
+      <p className="sr-only">טוענים את הנכסים</p>
       <div className="mb-6 h-16 animate-pulse rounded-lg bg-secondary md:hidden" />
       <div className="mb-6 hidden h-24 animate-pulse rounded-lg bg-secondary md:block" />
-      <div className="grid grid-cols-1 gap-6 md:hidden">
+      <div className="grid grid-cols-1 gap-6 pb-feed-pill md:hidden">
         <div className="h-105 animate-pulse rounded-2xl bg-secondary" />
       </div>
       <div className="hidden gap-4 md:grid md:grid-cols-2 lg:grid-cols-4 lg:gap-6">

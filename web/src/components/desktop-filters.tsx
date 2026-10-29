@@ -81,12 +81,9 @@ export function DesktopFilterBar({ cities, types }: { cities: CityFacet[]; types
   const saved = searchParams.get("saved") === "1";
 
   return (
-    <>
-      <div className="hidden pt-2 pb-3 md:block">
-        <FeedSearch className="w-80 lg:w-96" />
-      </div>
-      <div className="sticky top-16 z-30 -mx-4 mb-4 hidden items-center gap-2 border-b border-border bg-surface px-4 py-3 sm:-mx-6 sm:px-6 md:flex">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2" role="group" aria-label="מסננים">
+    <div className="sticky top-header z-30 -mx-4 mb-4 hidden items-center gap-2 border-b border-border bg-surface px-4 py-3 sm:-mx-6 sm:px-6 md:flex">
+      <FeedSearch className="w-56 shrink-0 lg:w-80" />
+      <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-2 overflow-x-auto" role="group" aria-label="מסננים">
           {typeOptions.length >= 2 ? (
             <FilterPopover
               category="סוג נכס"
@@ -123,9 +120,8 @@ export function DesktopFilterBar({ cities, types }: { cities: CityFacet[]; types
             {saved ? <CloseIcon className="h-4 w-4" /> : null}
           </button>
         </div>
-        <FeedViewSwitch />
-      </div>
-    </>
+      <FeedViewSwitch />
+    </div>
   );
 }
 

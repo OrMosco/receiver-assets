@@ -30,13 +30,24 @@ const UPCOMING = 3;
  * There is no paid placement yet: the spotlight is chosen by date alone.
  */
 export function heroContent(listings: readonly PropertyListItem[]): HeroContent {
-  const dated = listings
+  const dated = comingListings(listings);
+  const [spotlight = null, ...rest] = dated;
+  return { spotlight, upcoming: rest.slice(0, UPCOMING) };
+}
+
+/** Every listing that shares the soonest upcoming deadline. A later day stays off this slide. */
+export function nearestDeadlineListings(listings: readonly PropertyListItem[]): HeroListing[] {
+  const dated = comingListings(listings);
+  const nearest = dated[0];
+  if (!nearest) return [];
+  return dated.filter((listing) => listing.days_to_auction === nearest.days_to_auction);
+}
+
+function comingListings(listings: readonly PropertyListItem[]): HeroListing[] {
+  return listings
     .filter((listing) => listing.auction_at !== null && listing.days_to_auction !== null && listing.days_to_auction >= 0)
     .sort((left, right) => new Date(left.auction_at ?? 0).getTime() - new Date(right.auction_at ?? 0).getTime())
     .map(pick);
-
-  const [spotlight = null, ...rest] = dated;
-  return { spotlight, upcoming: rest.slice(0, UPCOMING) };
 }
 
 /** Only the fields the client component needs cross the server boundary. */
