@@ -15,9 +15,9 @@ export function SiteHeader() {
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-background/95 pt-safe backdrop-blur">
       <div className="mx-auto flex h-16 w-full max-w-350 items-center justify-between gap-3 px-4 sm:px-6">
-        {/* RTL: the menu sits at the right edge, before the logo. */}
+        {/* RTL: the menu is the first item, so it sits on the right, beside the logo. */}
         <div className="flex min-w-0 items-center gap-2">
-          <Suspense fallback={<MobileMenu pathname={null} />}>
+          <Suspense fallback={<MobileMenu pathname={null} search="" />}>
             <SiteMobileMenu />
           </Suspense>
           <Suspense
