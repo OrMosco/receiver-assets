@@ -11,9 +11,9 @@ BEGIN;
 
 DO $verify$
 DECLARE
-  property_id uuid := '01400000-0000-4000-8000-000000000014';
+  v_property_id uuid := '01400000-0000-4000-8000-000000000014';
   reviewer_id uuid := '01400000-0000-4000-8000-0000000000aa';
-  column_name text;
+  v_column_name text;
   privilege text;
   rel_rls boolean;
   rel_forced boolean;
@@ -96,7 +96,7 @@ BEGIN
     RAISE EXCEPTION 'properties_with_days_left exposes outreach columns';
   END IF;
 
-  FOREACH column_name IN ARRAY ARRAY[
+  FOREACH v_column_name IN ARRAY ARRAY[
     'outreach_status',
     'outreach_sent_at',
     'outreach_replied_at',
@@ -106,15 +106,15 @@ BEGIN
     'not_receivership'
   ]
   LOOP
-    IF has_column_privilege('anon', 'public.properties', column_name, 'SELECT')
-       OR has_column_privilege('authenticated', 'public.properties', column_name, 'SELECT')
+    IF has_column_privilege('anon', 'public.properties', v_column_name, 'SELECT')
+       OR has_column_privilege('authenticated', 'public.properties', v_column_name, 'SELECT')
     THEN
-      RAISE EXCEPTION 'anon or authenticated can select properties.%', column_name;
+      RAISE EXCEPTION 'anon or authenticated can select properties.%', v_column_name;
     END IF;
-    IF NOT has_column_privilege('service_role', 'public.properties', column_name, 'SELECT')
-       OR NOT has_column_privilege('service_role', 'public.properties', column_name, 'UPDATE')
+    IF NOT has_column_privilege('service_role', 'public.properties', v_column_name, 'SELECT')
+       OR NOT has_column_privilege('service_role', 'public.properties', v_column_name, 'UPDATE')
     THEN
-      RAISE EXCEPTION 'service_role lost select or update on properties.%', column_name;
+      RAISE EXCEPTION 'service_role lost select or update on properties.%', v_column_name;
     END IF;
   END LOOP;
 
@@ -216,7 +216,7 @@ BEGIN
   INSERT INTO properties (
     id, lawyer_email, law_firm, address, city, property_type, status, min_price
   ) VALUES (
-    property_id,
+    v_property_id,
     'lawyer@example.com',
     'Example Law',
     'Outreach verify 1',
@@ -228,21 +228,21 @@ BEGIN
 
   UPDATE properties
   SET reviewed_at = clock_timestamp(), reviewed_by = reviewer_id
-  WHERE id = property_id;
+  WHERE id = v_property_id;
 
   SELECT updated_at
   INTO published_updated_at
   FROM properties
-  WHERE id = property_id;
+  WHERE id = v_property_id;
 
   SELECT count(*)
   INTO audits_before
   FROM audit_log
-  WHERE row_id = property_id
+  WHERE row_id = v_property_id
     AND action = 'update';
 
   BEGIN
-    UPDATE properties SET outreach_status = 'opened' WHERE id = property_id;
+    UPDATE properties SET outreach_status = 'opened' WHERE id = v_property_id;
     RAISE EXCEPTION 'bad outreach_status was accepted';
   EXCEPTION
     WHEN check_violation THEN
@@ -251,7 +251,7 @@ BEGIN
 
   BEGIN
     EXECUTE 'SET LOCAL ROLE anon';
-    PERFORM outreach_status FROM properties WHERE id = property_id;
+    PERFORM outreach_status FROM properties WHERE id = v_property_id;
     RAISE EXCEPTION 'anon read properties.outreach_status';
   EXCEPTION
     WHEN insufficient_privilege THEN
@@ -269,7 +269,7 @@ BEGIN
 
   BEGIN
     EXECUTE 'SET LOCAL ROLE anon';
-    PERFORM outreach_status FROM properties_with_days_left WHERE id = property_id;
+    PERFORM outreach_status FROM properties_with_days_left WHERE id = v_property_id;
     RAISE EXCEPTION 'anon read outreach_status from the public view';
   EXCEPTION
     WHEN undefined_column OR insufficient_privilege THEN
@@ -281,13 +281,13 @@ BEGIN
   INSERT INTO property_outreach_log (
     property_id, direction, sent_at, counterpart_email, subject, has_attachments, attachment_count
   ) VALUES (
-    property_id, 'out', '2026-10-01T09:00:00Z', 'dana@levi-law.example', 'first', false, 0
+    v_property_id, 'out', '2026-10-01T09:00:00Z', 'dana@levi-law.example', 'first', false, 0
   );
 
   INSERT INTO property_outreach_log (
     property_id, direction, sent_at, counterpart_email, subject, has_attachments, attachment_count
   ) VALUES (
-    property_id, 'out', '2026-10-02T09:00:00Z', 'dana@levi-law.example', 'second', false, 0
+    v_property_id, 'out', '2026-10-02T09:00:00Z', 'dana@levi-law.example', 'second', false, 0
   );
 
   SELECT
@@ -297,7 +297,7 @@ BEGIN
     p.min_price = 100
   INTO status, sent_same, reply_count, price_same
   FROM properties p
-  WHERE p.id = property_id;
+  WHERE p.id = v_property_id;
   IF status IS DISTINCT FROM 'sent' OR sent_same IS DISTINCT FROM true
      OR reply_count IS DISTINCT FROM 0 OR price_same IS DISTINCT FROM true
   THEN
@@ -308,7 +308,7 @@ BEGIN
   SELECT count(*)
   INTO proposal_count
   FROM property_change_proposals
-  WHERE property_change_proposals.property_id = property_id;
+  WHERE property_change_proposals.property_id = v_property_id;
   IF proposal_count <> 0 THEN
     RAISE EXCEPTION 'outreach-only write on a reviewed listing created a proposal';
   END IF;
@@ -316,19 +316,19 @@ BEGIN
   INSERT INTO property_outreach_log (
     property_id, direction, sent_at, counterpart_email, has_attachments, attachment_count
   ) VALUES (
-    property_id, 'in', '2026-10-03T09:00:00Z', 'dana@levi-law.example', true, 2
+    v_property_id, 'in', '2026-10-03T09:00:00Z', 'dana@levi-law.example', true, 2
   );
 
   INSERT INTO property_outreach_log (
     property_id, direction, sent_at, counterpart_email, has_attachments, attachment_count
   ) VALUES (
-    property_id, 'in', '2026-10-04T09:00:00Z', 'dana@levi-law.example', false, 0
+    v_property_id, 'in', '2026-10-04T09:00:00Z', 'dana@levi-law.example', false, 0
   );
 
   INSERT INTO property_outreach_log (
     property_id, direction, sent_at, counterpart_email, has_attachments, attachment_count
   ) VALUES (
-    property_id, 'out', '2026-10-05T09:00:00Z', 'dana@levi-law.example', false, 0
+    v_property_id, 'out', '2026-10-05T09:00:00Z', 'dana@levi-law.example', false, 0
   );
 
   SELECT
@@ -341,7 +341,7 @@ BEGIN
     p.updated_at = published_updated_at
   INTO status, sent_same, replied_same, reply_count, has_documents, price_same, updated_same
   FROM properties p
-  WHERE p.id = property_id;
+  WHERE p.id = v_property_id;
   IF status IS DISTINCT FROM 'replied'
      OR sent_same IS DISTINCT FROM true
      OR replied_same IS DISTINCT FROM true
@@ -360,7 +360,7 @@ BEGIN
     min_price = 999,
     outreach_reply_summary = 'מכירה רגילה',
     not_receivership = true
-  WHERE id = property_id;
+  WHERE id = v_property_id;
 
   SELECT
     p.min_price = 100,
@@ -369,7 +369,7 @@ BEGIN
     p.outreach_status
   INTO price_same, summary, not_receiver, status
   FROM properties p
-  WHERE p.id = property_id;
+  WHERE p.id = v_property_id;
   IF price_same IS DISTINCT FROM true
      OR summary IS DISTINCT FROM 'מכירה רגילה'
      OR not_receiver IS DISTINCT FROM true
@@ -387,7 +387,7 @@ BEGIN
     )
   INTO proposal_count, proposal_has_price, proposal_has_outreach
   FROM property_change_proposals
-  WHERE property_change_proposals.property_id = property_id
+  WHERE property_change_proposals.property_id = v_property_id
     AND property_change_proposals.status = 'pending';
   IF proposal_count <> 1
      OR proposal_has_price IS DISTINCT FROM true
@@ -400,7 +400,7 @@ BEGIN
   SELECT count(*)
   INTO audit_count
   FROM audit_log
-  WHERE row_id = property_id
+  WHERE row_id = v_property_id
     AND action = 'update';
   IF audit_count <= audits_before THEN
     RAISE EXCEPTION 'audit trigger blocked or skipped the outreach update';
@@ -412,7 +412,7 @@ BEGIN
   SELECT count(*)
   INTO visible_count
   FROM properties_with_days_left
-  WHERE id = property_id
+  WHERE id = v_property_id
     AND properties_with_days_left.status = 'active'
     AND NOT is_archived;
   EXECUTE 'RESET ROLE';
