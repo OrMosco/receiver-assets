@@ -17,12 +17,8 @@ export const POINT_LAYER_ID = "property-points";
 export const LIGHT_STYLE = "mapbox://styles/mapbox/light-v11";
 export const SATELLITE_STYLE = "mapbox://styles/mapbox/satellite-streets-v12";
 
-/** Country view until the points are fitted. Properties are not only in Tel Aviv. */
+/** Country view when no property has a point. Properties are not only in Tel Aviv. */
 export const ISRAEL_VIEW = { longitude: 35.05, latitude: 31.46, zoom: 7 } as const;
-/** Screen pixels of padding when the map frames every property point. */
-export const MAP_FIT_PADDING_PX = 48;
-/** A single point stays at street zoom instead of filling the viewport. */
-export const MAP_FIT_MAX_ZOOM = 15;
 
 export type MapColors = {
   primary: string;
