@@ -90,30 +90,34 @@ describe("createSidebarStore", () => {
 
 describe("sidebarCurrent", () => {
   it("marks nothing while the path is unknown", () => {
-    assert.equal(sidebarCurrent(null, ""), null);
+    assert.equal(sidebarCurrent(null), null);
   });
 
-  it("splits the feed into home and saved", () => {
-    assert.equal(sidebarCurrent("/", ""), "home");
-    assert.equal(sidebarCurrent("/", "view=list"), "home");
-    assert.equal(sidebarCurrent("/", "?saved=1"), "saved");
-    assert.equal(sidebarCurrent("/", "saved=1&view=list"), "saved");
+  it("marks home on the feed and on a property", () => {
+    assert.equal(sidebarCurrent("/"), "home");
+    assert.equal(sidebarCurrent("/properties/12"), "home");
+  });
+
+  it("marks התראות on /alerts, like the old header link", () => {
+    assert.equal(sidebarCurrent("/alerts"), "alerts");
+    assert.equal(sidebarCurrent("/alerts/new"), "alerts");
   });
 
   it("marks the map and leaves other pages alone", () => {
-    assert.equal(sidebarCurrent("/map", ""), "map");
-    assert.equal(sidebarCurrent("/map/12", ""), "map");
-    assert.equal(sidebarCurrent("/mapping", ""), null);
-    assert.equal(sidebarCurrent("/alerts", ""), null);
+    assert.equal(sidebarCurrent("/map"), "map");
+    assert.equal(sidebarCurrent("/map/12"), "map");
+    assert.equal(sidebarCurrent("/mapping"), null);
+    assert.equal(sidebarCurrent("/mock/map"), null);
   });
 });
 
 describe("SIDEBAR_ITEMS", () => {
-  it("lists בית, מעקבים, מפה, צ'אט in order, with chat not linked yet", () => {
+  it("lists בית, התראות, מפה, צ'אט in order, with chat not linked yet", () => {
     assert.deepEqual(
       SIDEBAR_ITEMS.map((item) => item.label),
-      ["בית", "מעקבים", "מפה", "צ'אט"],
+      ["בית", "התראות", "מפה", "צ'אט"],
     );
+    assert.equal(SIDEBAR_ITEMS.find((item) => item.key === "alerts")?.href, "/alerts");
     assert.equal(SIDEBAR_ITEMS.find((item) => item.key === "chat")?.href, undefined);
   });
 });

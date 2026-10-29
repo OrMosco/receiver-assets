@@ -64,7 +64,7 @@ export function createSidebarStore(storage: () => StorageLike | null): SidebarSt
   };
 }
 
-export type SidebarItemKey = "home" | "saved" | "map" | "chat";
+export type SidebarItemKey = "home" | "alerts" | "map" | "chat";
 
 export type SidebarItem = {
   key: SidebarItemKey;
@@ -75,17 +75,19 @@ export type SidebarItem = {
 
 export const SIDEBAR_ITEMS: readonly SidebarItem[] = [
   { key: "home", label: "בית", href: "/" },
-  { key: "saved", label: "מעקבים", href: "/?saved=1" },
+  { key: "alerts", label: "התראות", href: "/alerts" },
   { key: "map", label: "מפה", href: "/map" },
   { key: "chat", label: "צ'אט" },
 ];
 
-/** The row that matches the URL, if any. `/?saved=1` is מעקבים, not בית. */
-export function sidebarCurrent(pathname: string | null, search: string): SidebarItemKey | null {
+/**
+ * The row that matches the URL, if any.
+ * בית covers the feed and property pages; התראות covers `/alerts` (the same rule the old header link used).
+ */
+export function sidebarCurrent(pathname: string | null): SidebarItemKey | null {
   if (!pathname) return null;
-  const raw = search.startsWith("?") ? search.slice(1) : search;
-  const saved = new URLSearchParams(raw).get("saved") === "1";
-  if (pathname === "/") return saved ? "saved" : "home";
+  if (pathname === "/" || pathname.startsWith("/properties")) return "home";
+  if (pathname.startsWith("/alerts")) return "alerts";
   if (pathname === "/map" || pathname.startsWith("/map/")) return "map";
   return null;
 }

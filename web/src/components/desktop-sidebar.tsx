@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useSyncExternalStore, type ReactNode } from "react";
 import { buttonClass } from "@/components/button";
-import { ChatIcon, HeartIcon, HomeIcon, MapIcon, MenuIcon } from "@/components/icons";
+import { BellIcon, ChatIcon, HomeIcon, MapIcon, MenuIcon } from "@/components/icons";
 import {
   DEFAULT_SIDEBAR_STATE,
   SIDEBAR_ITEMS,
@@ -30,49 +30,48 @@ const iconClass = "h-5 w-5 shrink-0";
 
 const icons: Record<SidebarItemKey, ReactNode> = {
   home: <HomeIcon className={iconClass} />,
-  saved: <HeartIcon className={iconClass} />,
+  alerts: <BellIcon className={iconClass} />,
   map: <MapIcon className={iconClass} />,
   chat: <ChatIcon className={iconClass} />,
 };
 
-/** Desktop hamburger. Sits on the right (RTL start) of the header; the phone keeps its own menu. */
+/**
+ * Desktop hamburger. The header places it in the sidebar's icon column; it is the same w-12 square as a
+ * rail row, so its icon center matches the rail icons in both states. The phone keeps its own menu.
+ */
 export function DesktopSidebarToggle() {
   const expanded = useSidebarExpanded();
   const label = expanded ? "כיווץ סרגל הצד" : "הרחבת סרגל הצד";
   return (
-    <div className="hidden md:flex">
-      <button
-        type="button"
-        aria-controls={SIDEBAR_ID}
-        aria-expanded={expanded}
-        aria-label={label}
-        title={label}
-        onClick={sidebarStore.toggle}
-        className={buttonClass("secondary", "w-9 px-0")}
-      >
-        <MenuIcon />
-      </button>
-    </div>
+    <button
+      type="button"
+      aria-controls={SIDEBAR_ID}
+      aria-expanded={expanded}
+      aria-label={label}
+      title={label}
+      onClick={sidebarStore.toggle}
+      className="pointer-events-auto inline-flex h-12 w-12 items-center justify-center rounded-lg text-foreground transition-colors hover:bg-tint hover:text-title focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <MenuIcon />
+    </button>
   );
 }
 
 export function SiteSidebar() {
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  return <Sidebar pathname={pathname} search={searchParams.toString()} />;
+  return <Sidebar pathname={usePathname()} />;
 }
 
 export function SiteSidebarFallback() {
-  return <Sidebar pathname={null} search="" />;
+  return <Sidebar pathname={null} />;
 }
 
 /**
  * Desktop-only sidebar on the right. It sits in the page flow, so opening it pushes the content
  * instead of covering it. Collapsed it is an icon rail with tooltips; expanded it shows labels.
  */
-function Sidebar({ pathname, search }: { pathname: string | null; search: string }) {
+function Sidebar({ pathname }: { pathname: string | null }) {
   const expanded = useSidebarExpanded();
-  const current = sidebarCurrent(pathname, search);
+  const current = sidebarCurrent(pathname);
 
   return (
     <aside
