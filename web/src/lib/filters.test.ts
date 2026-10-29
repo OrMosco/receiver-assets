@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { feedHref, filtersFromSearchParams, queryFromSearchParam, resolveFeedView, viewFromSearchParams } from "./filters.ts";
+import { feedHref, filtersFromSearchParams, filtersFromUrlSearchParams, hasFeedFilters, queryFromSearchParam, resolveFeedView, selectionChipLabel, viewFromSearchParams } from "./filters.ts";
+import { foundPropertiesLabel } from "./labels.ts";
 import { applyActiveFilters, propertyMatchesQuery } from "./query.ts";
 import type { Property, PropertyType } from "./types.ts";
 
@@ -112,6 +113,57 @@ describe("propertyMatchesQuery", () => {
     assert.equal(propertyMatchesQuery(row, "6904/12"), true);
     assert.equal(propertyMatchesQuery(row, "גוש 6904 חלקה 12"), true);
     assert.equal(propertyMatchesQuery(row, "חיפה"), false);
+  });
+});
+
+describe("saved favorites param", () => {
+  it("reads saved=1 and writes it back beside the other filters", () => {
+    const filters = filtersFromSearchParams({ saved: "1", city: "עכו", type: "house" });
+    assert.equal(filters.saved, true);
+    assert.equal(filtersFromSearchParams({}).saved, false);
+    assert.equal(filtersFromSearchParams({ saved: "0" }).saved, false);
+    const href = feedHref({ ...filters, view: "cards" });
+    const query = params(href);
+    assert.equal(query.get("saved"), "1");
+    assert.deepEqual(query.getAll("city"), ["עכו"]);
+    assert.deepEqual(query.getAll("type"), ["house"]);
+  });
+
+  it("keeps repeated city params when they come from a URLSearchParams", () => {
+    const search = new URLSearchParams();
+    search.append("city", "חיפה");
+    search.append("city", "עכו");
+    search.append("type", "apartment");
+    search.set("saved", "1");
+    const filters = filtersFromUrlSearchParams(search);
+    assert.deepEqual(filters.cities, ["חיפה", "עכו"]);
+    assert.deepEqual(filters.propertyTypes, ["apartment"]);
+    assert.equal(filters.saved, true);
+  });
+});
+
+describe("selectionChipLabel", () => {
+  it("names one choice and counts several", () => {
+    assert.equal(selectionChipLabel("עיר", []), "עיר");
+    assert.equal(selectionChipLabel("עיר", ["ירושלים"]), "עיר: ירושלים");
+    assert.equal(selectionChipLabel("עיר", ["ירושלים", "חיפה"]), "2 נבחרו");
+  });
+});
+
+describe("foundPropertiesLabel", () => {
+  it("uses singular for one property", () => {
+    assert.equal(foundPropertiesLabel(0), "נמצאו 0 נכסים");
+    assert.equal(foundPropertiesLabel(1), "נמצא נכס אחד");
+    assert.equal(foundPropertiesLabel(4), "נמצאו 4 נכסים");
+  });
+});
+
+describe("hasFeedFilters", () => {
+  it("is false until a chip, query, area, or favorites filter is set", () => {
+    assert.equal(hasFeedFilters({ areaId: null, cities: [], propertyTypes: [] }), false);
+    assert.equal(hasFeedFilters({ areaId: null, cities: ["עכו"], propertyTypes: [], saved: false }), true);
+    assert.equal(hasFeedFilters({ areaId: null, cities: [], propertyTypes: [], saved: true }), true);
+    assert.equal(hasFeedFilters({ areaId: null, cities: [], propertyTypes: [], q: "   " }), false);
   });
 });
 

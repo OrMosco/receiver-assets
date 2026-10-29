@@ -19,7 +19,7 @@ export function PropertyMedia({
   illustrative: boolean;
   propertyType: PropertyType;
   alt: string;
-  variant: "card" | "list" | "hero" | "showcase" | "side";
+  variant: "card" | "list" | "hero" | "showcase" | "side" | "frame";
   /** City default. Ignored when `imageUrl` loads, so a property photo can replace it later. */
   city?: string | null;
 }) {
@@ -27,12 +27,13 @@ export function PropertyMedia({
   const showImage = Boolean(imageUrl) && !failed;
   const showcase = variant === "showcase";
   const side = variant === "side";
-  const cityPhoto = !showImage && (showcase || side) ? cityImage(city) : null;
+  const frame = variant === "frame";
+  const cityPhoto = !showImage && (showcase || side || frame) ? cityImage(city) : null;
 
   return (
     <div
       className={`absolute inset-0 origin-center transition duration-300 ease-out motion-reduce:scale-100 motion-reduce:transform-none motion-reduce:transition-none motion-reduce:group-hover:scale-100 motion-reduce:group-has-focus-visible:scale-100 ${
-        side
+        side || frame
           ? ""
           : showcase
             ? `group-hover:scale-105 group-has-focus-visible:scale-105${cityPhoto ? "" : " pb-10"}`
@@ -72,7 +73,9 @@ export function PropertyMedia({
             sizes={
               side
                 ? "(max-width: 767px) 33vw, 240px"
-                : "(min-width: 1280px) 25vw, (min-width: 1024px) 33vw, (min-width: 768px) 50vw, 100vw"
+                : frame
+                  ? "(min-width: 1024px) 25vw, (min-width: 768px) 50vw, 100vw"
+                  : "(min-width: 1280px) 25vw, (min-width: 1024px) 33vw, (min-width: 768px) 50vw, 100vw"
             }
             className="object-cover"
           />
