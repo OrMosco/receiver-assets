@@ -1,7 +1,22 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { FeedHomeLink } from "@/components/feed-view";
+import { BuildingIcon } from "@/components/icons";
 import { MobileMenu, SiteMobileMenu } from "@/components/mobile-menu";
 import { SiteNav, SiteNavFallback } from "@/components/site-nav";
+
+const wordmarkClass = "flex min-w-0 items-center gap-2.5";
+
+function Wordmark() {
+  return (
+    <>
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-title/15 text-title">
+        <BuildingIcon />
+      </span>
+      <span className="truncate text-type-title text-title">נכסים בכינוס</span>
+    </>
+  );
+}
 
 export function SiteHeader() {
   return (
@@ -12,9 +27,17 @@ export function SiteHeader() {
           <Suspense fallback={<MobileMenu pathname={null} />}>
             <SiteMobileMenu />
           </Suspense>
-          <Link href="/" className="truncate text-type-title text-title">
-            נכסים בכינוס
-          </Link>
+          <Suspense
+            fallback={
+              <Link href="/" className={wordmarkClass}>
+                <Wordmark />
+              </Link>
+            }
+          >
+            <FeedHomeLink className={wordmarkClass}>
+              <Wordmark />
+            </FeedHomeLink>
+          </Suspense>
         </div>
         <Suspense fallback={<SiteNavFallback />}>
           <SiteNav />

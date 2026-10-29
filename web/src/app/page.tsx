@@ -5,6 +5,7 @@ import { BuildingIcon } from "@/components/icons";
 import { PageHeader } from "@/components/page-header";
 import { HeroCarousel } from "@/components/hero-carousel";
 import { MobileFilters } from "@/components/mobile-filters";
+import { FeedViewMemory } from "@/components/feed-view";
 import { PropertyCard } from "@/components/property-card";
 import { getRepository, readRequestData } from "@/lib/data";
 import { feedHref, filtersFromSearchParams, viewFromSearchParams, type FeedView } from "@/lib/filters";
@@ -20,6 +21,9 @@ export default function HomePage(props: PageProps<"/">) {
         <PageHeader title="נכסים פעילים" icon={<BuildingIcon />} />
       </div>
       <div className="mx-auto w-full max-w-350 px-4 pt-2 sm:px-6">
+        <Suspense fallback={null}>
+          <FeedViewMemory />
+        </Suspense>
         <Suspense fallback={<FeedFallback />}>
           <PropertyFeed searchParams={props.searchParams} />
         </Suspense>
@@ -55,9 +59,9 @@ async function PropertyFeed({
       <FilterBar listings={listings} filters={filters} view={view} />
       <p className="mb-4 text-sm text-muted">{activeCountLabel(properties.length)}</p>
       {properties.length === 0 ? (
-        <EmptyFeed filtered={filtered} />
+        <EmptyFeed filtered={filtered} view={view} />
       ) : view === "list" ? (
-        <ul className="space-y-3 pb-6">
+        <ul className="flex flex-col gap-3 pb-6">
           {properties.map((property) => (
             <li key={property.id}>
               <PropertyCard property={property} layout="list" />
@@ -65,22 +69,13 @@ async function PropertyFeed({
           ))}
         </ul>
       ) : (
-        <>
-          <ul className="flex flex-col gap-3 pb-6 md:hidden">
-            {properties.map((property) => (
-              <li key={property.id}>
-                <PropertyCard property={property} layout="side" />
-              </li>
-            ))}
-          </ul>
-          <ul className="hidden grid-cols-1 gap-6 pb-6 md:grid md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {properties.map((property) => (
-              <li key={property.id} className="h-full">
-                <PropertyCard property={property} layout="cards" />
-              </li>
-            ))}
-          </ul>
-        </>
+        <ul className="grid grid-cols-1 gap-6 pb-6 md:grid-cols-2 lg:grid-cols-3">
+          {properties.map((property) => (
+            <li key={property.id} className="h-full min-w-0">
+              <PropertyCard property={property} layout="cards" />
+            </li>
+          ))}
+        </ul>
       )}
     </>
   );
@@ -199,7 +194,7 @@ function FilterChip({
   );
 }
 
-function EmptyFeed({ filtered }: { filtered: boolean }) {
+function EmptyFeed({ filtered, view }: { filtered: boolean; view: FeedView }) {
   return (
     <div className="rounded-2xl border border-dashed border-border bg-card px-4 py-10 text-center">
       <p className="text-h2 text-title">אין נכסים פעילים</p>
@@ -209,7 +204,7 @@ function EmptyFeed({ filtered }: { filtered: boolean }) {
           : "אין כרגע נכסים פעילים. אפשר להירשם להתראות ולקבל עדכון כשנכס חדש יפורסם."}
       </p>
       <Link
-        href={filtered ? "/" : "/alerts"}
+        href={filtered ? feedHref({ view }) : "/alerts"}
         className={`mt-4 ${buttonClass("secondary")}`}
       >
         {filtered ? "ניקוי סינון" : "הרשמה להתראות"}
@@ -223,9 +218,10 @@ function FeedFallback() {
     <div className="py-4" aria-busy="true">
       <p className="sr-only">טוענים את הנכסים</p>
       <div className="mb-6 h-16 animate-pulse rounded-lg bg-secondary" />
-      <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-        <div className="mx-auto h-105 w-full max-w-93 animate-pulse rounded-2xl bg-secondary" />
-        <div className="mx-auto hidden h-105 w-full max-w-93 animate-pulse rounded-2xl bg-secondary md:block" />
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+        <div className="h-105 animate-pulse rounded-2xl bg-secondary" />
+        <div className="hidden h-105 animate-pulse rounded-2xl bg-secondary md:block" />
+        <div className="hidden h-105 animate-pulse rounded-2xl bg-secondary lg:block" />
       </div>
     </div>
   );
