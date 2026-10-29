@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { BrandLogo } from "@/components/brand-logo";
+import { DesktopSidebarToggle } from "@/components/desktop-sidebar";
 import { FeedHomeLink } from "@/components/feed-view";
+import { HeaderAuthButtons } from "@/components/header-auth-buttons";
 import { MobileMenu, SiteMobileMenu } from "@/components/mobile-menu";
 import { SiteNav, SiteNavFallback } from "@/components/site-nav";
 
@@ -16,8 +18,9 @@ export function SiteHeader() {
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-background/95 pt-safe backdrop-blur">
       <div className="relative mx-auto h-16 w-full max-w-350">
-        {/* RTL start (right): the phone menu stays on its side. */}
+        {/* RTL start (right): the phone menu below md, the sidebar toggle from md. */}
         <div className="absolute inset-y-0 start-0 z-20 flex items-center ps-4 sm:ps-6">
+          <DesktopSidebarToggle />
           <Suspense fallback={<MobileMenu pathname={null} search="" />}>
             <SiteMobileMenu />
           </Suspense>
@@ -35,11 +38,12 @@ export function SiteHeader() {
             </FeedHomeLink>
           </Suspense>
         </div>
-        {/* RTL end (left): desktop nav, same vertical band as the menu. */}
-        <div className="absolute inset-y-0 end-0 z-20 flex items-center pe-4 sm:pe-6">
+        {/* RTL end (left): desktop nav and the sign-up / login pills, same vertical band as the menu. */}
+        <div className="absolute inset-y-0 end-0 z-20 flex items-center gap-3 pe-4 sm:pe-6">
           <Suspense fallback={<SiteNavFallback />}>
             <SiteNav />
           </Suspense>
+          <HeaderAuthButtons />
         </div>
       </div>
     </header>

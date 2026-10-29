@@ -1,0 +1,173 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname, useSearchParams } from "next/navigation";
+import { useSyncExternalStore, type ReactNode } from "react";
+import { buttonClass } from "@/components/button";
+import { ChatIcon, HeartIcon, HomeIcon, MapIcon, MenuIcon } from "@/components/icons";
+import {
+  DEFAULT_SIDEBAR_STATE,
+  SIDEBAR_ITEMS,
+  createSidebarStore,
+  sidebarCurrent,
+  type SidebarItemKey,
+} from "@/lib/sidebar";
+
+export const SIDEBAR_ID = "site-sidebar";
+
+const sidebarStore = createSidebarStore(() => (typeof window === "undefined" ? null : window.localStorage));
+
+function serverState() {
+  return DEFAULT_SIDEBAR_STATE;
+}
+
+/** Shared by the header toggle and the sidebar, so neither needs a context provider. */
+export function useSidebarExpanded(): boolean {
+  return useSyncExternalStore(sidebarStore.subscribe, sidebarStore.get, serverState) === "expanded";
+}
+
+const iconClass = "h-5 w-5 shrink-0";
+
+const icons: Record<SidebarItemKey, ReactNode> = {
+  home: <HomeIcon className={iconClass} />,
+  saved: <HeartIcon className={iconClass} />,
+  map: <MapIcon className={iconClass} />,
+  chat: <ChatIcon className={iconClass} />,
+};
+
+/** Desktop hamburger. Sits on the right (RTL start) of the header; the phone keeps its own menu. */
+export function DesktopSidebarToggle() {
+  const expanded = useSidebarExpanded();
+  const label = expanded ? "כיווץ סרגל הצד" : "הרחבת סרגל הצד";
+  return (
+    <div className="hidden md:flex">
+      <button
+        type="button"
+        aria-controls={SIDEBAR_ID}
+        aria-expanded={expanded}
+        aria-label={label}
+        title={label}
+        onClick={sidebarStore.toggle}
+        className={buttonClass("secondary", "w-9 px-0")}
+      >
+        <MenuIcon />
+      </button>
+    </div>
+  );
+}
+
+export function SiteSidebar() {
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  return <Sidebar pathname={pathname} search={searchParams.toString()} />;
+}
+
+export function SiteSidebarFallback() {
+  return <Sidebar pathname={null} search="" />;
+}
+
+/**
+ * Desktop-only sidebar on the right. It sits in the page flow, so opening it pushes the content
+ * instead of covering it. Collapsed it is an icon rail with tooltips; expanded it shows labels.
+ */
+function Sidebar({ pathname, search }: { pathname: string | null; search: string }) {
+  const expanded = useSidebarExpanded();
+  const current = sidebarCurrent(pathname, search);
+
+  return (
+    <aside
+      id={SIDEBAR_ID}
+      aria-label="סרגל צד"
+      data-state={expanded ? "expanded" : "collapsed"}
+      className={`hidden shrink-0 border-e border-border bg-background transition-all duration-200 ease-out md:block ${
+        expanded ? "w-60" : "w-18"
+      }`}
+    >
+      <nav aria-label="ניווט צדדי" className="sticky top-header px-3 py-4">
+        <ul className="flex flex-col gap-1">
+          {SIDEBAR_ITEMS.map((item) => (
+            <li key={item.key}>
+              <SidebarRow
+                href={item.href}
+                label={item.label}
+                icon={icons[item.key]}
+                current={current === item.key}
+                expanded={expanded}
+              />
+            </li>
+          ))}
+        </ul>
+      </nav>
+    </aside>
+  );
+}
+
+const rowBase =
+  "group relative flex h-12 items-center gap-3 rounded-lg text-button transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+function SidebarRow({
+  href,
+  label,
+  icon,
+  current,
+  expanded,
+}: {
+  href?: string;
+  label: string;
+  icon: ReactNode;
+  current: boolean;
+  expanded: boolean;
+}) {
+  // px-3.5 in a w-12 row puts the icon where the rail centers it, so it does not jump on toggle.
+  const shape = expanded ? "w-full px-3.5" : "w-12 justify-center";
+  const soon = !href;
+  const tooltip = soon ? `${label} · בקרוב` : label;
+
+  const content = (
+    <>
+      {icon}
+      <span className={expanded ? "min-w-0 flex-1 truncate whitespace-nowrap" : "sr-only"}>
+        {label}
+        {soon && !expanded ? " (בקרוב)" : null}
+      </span>
+      {soon && expanded ? (
+        <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-secondary px-2 text-micro font-medium text-foreground">
+          בקרוב
+        </span>
+      ) : null}
+      {expanded ? null : (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute start-full top-1/2 z-50 ms-2 -translate-y-1/2 whitespace-nowrap rounded-lg bg-title px-2 py-1 text-label text-primary-foreground opacity-0 shadow transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+        >
+          {tooltip}
+        </span>
+      )}
+    </>
+  );
+
+  if (soon) {
+    return (
+      <span
+        role="link"
+        aria-disabled="true"
+        tabIndex={0}
+        title={expanded ? undefined : tooltip}
+        className={`${rowBase} ${shape} cursor-not-allowed text-muted`}
+      >
+        {content}
+      </span>
+    );
+  }
+
+  return (
+    <Link
+      href={href}
+      aria-current={current ? "page" : undefined}
+      title={expanded ? undefined : label}
+      className={`${rowBase} ${shape} ${current ? "bg-tint text-primary" : "text-foreground hover:bg-tint hover:text-title"}`}
+    >
+      {content}
+    </Link>
+  );
+}

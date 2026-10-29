@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Assistant, Heebo, Rubik } from "next/font/google";
+import { Suspense } from "react";
+import { SiteSidebar, SiteSidebarFallback } from "@/components/desktop-sidebar";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import "./globals.css";
@@ -48,10 +50,16 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="min-h-full bg-background font-sans text-foreground">
         <SiteHeader />
-        <div className="flex min-h-page flex-col">
-          <main className="flex-1">{children}</main>
-          <div className="mx-auto w-full max-w-350 px-4 sm:px-6">
-            <SiteFooter />
+        {/* From md the sidebar sits in the flow on the right and pushes the column. Phones never see it. */}
+        <div className="flex">
+          <Suspense fallback={<SiteSidebarFallback />}>
+            <SiteSidebar />
+          </Suspense>
+          <div className="flex min-h-page min-w-0 flex-1 flex-col">
+            <main className="flex-1">{children}</main>
+            <div className="mx-auto w-full max-w-350 px-4 sm:px-6">
+              <SiteFooter />
+            </div>
           </div>
         </div>
       </body>

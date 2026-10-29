@@ -35,7 +35,7 @@ function NavChrome({ pathname, search }: { pathname: string | null; search: stri
   const homeView = resolveFeedView(onFeed ? params.get("view") : null, storedView);
 
   return (
-    <nav className="hidden shrink-0 overflow-hidden rounded-lg border border-border md:flex" aria-label="ראשי">
+    <nav className="hidden shrink-0 overflow-hidden rounded-lg border border-border lg:flex" aria-label="ראשי">
       {links.map((link) => {
         const current = pathname ? link.isCurrent(pathname) : false;
         return (

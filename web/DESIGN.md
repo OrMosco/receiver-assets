@@ -91,13 +91,14 @@ Two radii:
 | Cards, panels, hero media | `rounded-2xl` | 1rem |
 | Chips, buttons, inputs, menus, segmented controls | `rounded-lg` | 0.5rem |
 
-`rounded-full` is only for circular dots, avatars, and the countdown pill. `rounded-md` (0.375rem) is only for menu rows and checkboxes.
+`rounded-full` is only for circular dots, avatars, the countdown pill, and the desktop header sign-up / login pills. `rounded-md` (0.375rem) is only for menu rows and checkboxes.
 
 ## Layout
 
 - Hebrew, `dir="rtl"` on `html`. Keep physical `ltr:` / `rtl:` offsets only where a control must sit on a specific screen edge.
 - Mobile first. Base classes are the phone; `sm`, `md`, `lg`, and `xl` add width.
-- No sidebar. The wordmark is centered in the header. On a phone the menu button stays on the right; from `md` the segmented nav (נכסים / התראות) sits on the left. The cards/list switch (כרטיסיות / רשימה) sits on the left end of the feed filter row. Search sits on the right end of that row.
+- The wordmark is centered in the header. On a phone the menu button stays on the right. From `md` the right side holds the sidebar toggle instead, and the left side holds the הרשמה חינם / התחברות pills; from `lg` the segmented nav (נכסים / התראות) sits beside them.
+- Desktop sidebar (`md` and up only): on the right, in the page flow, so it pushes the content (no overlay, no dim). Collapsed by default to a `w-18` icon rail with tooltips; expanded to `w-60` with icon + label rows. The choice persists in `localStorage` key `receiver-sidebar`. Phones never render it. The cards/list switch (כרטיסיות / רשימה) sits on the left end of the feed filter row. Search sits on the right end of that row.
 - Page content sits in `max-w-350` (87.5rem). The property article sits in `max-w-300` (75rem).
 - The column under the header uses `min-h-page` so the footer can rest at the bottom of the viewport.
 - Desktop feed cards use `aspect-card` (3 / 4). `aspect-photo` (3 / 2) stays defined for a fixed photo frame and is unused by the product card. The desktop home banner uses `aspect-banner` (3 / 1). The phone carousel uses `aspect-mobile-banner` (1312 / 1199). Those ratios are utilities in `globals.css`, not spacing steps.
@@ -114,6 +115,8 @@ Two radii:
 | Feed search | `FeedSearch` in `src/components/feed-search.tsx` | Hebrew search of the loaded feed by city, address, title, and גוש/חלקה. The value is `?q`. It combines with the city and type filters. Placeholder: חיפוש לפי עיר, כתובת או גוש/חלקה. |
 | Days badge | `AuctionCountdownBadge` | Whole days until `auction_at`. Not record expiry. Phone and desktop grid cards use the full sentence on the image (נותרו 4 ימים, המועד עבר, טרם נקבע מועד, המועד היום, נותר יום אחד). |
 | Image | `PropertyMedia` | Card, list, and hero. A real `image_url` wins. Grid and list cards otherwise use a city photo from `src/lib/city-images.ts` (`next/image`, alt `תמונה להמחשה: <city>`, short top scrim). Every other city keeps the per-type illustration on `bg-media-gradient`. Illustrative photos get the label תמונה להמחשה של האזור. The detail hero shows the same city photo, with an always-visible `text-credit` line `צילום: <author>, ויקימדיה קומונס` in `text-photo-credit`. Hover, focus, and a tap turn that line solid white. Feed cards do not show it. |
+| Desktop sidebar | `SiteSidebar` and `DesktopSidebarToggle` in `src/components/desktop-sidebar.tsx`; items and state in `src/lib/sidebar.ts` | בית, מעקבים (`/?saved=1`), מפה (`/map`), צ'אט (בקרוב, not a link yet). The toggle sets `aria-expanded` and `aria-controls`. Rail rows keep the label as screen-reader text plus a hover/focus tooltip. |
+| Header auth pills | `HeaderAuthButtons` in `src/components/header-auth-buttons.tsx` | Desktop only. Filled `bg-primary` הרשמה חינם and outline `border-primary` התחברות. Placeholders until auth routes exist. |
 | Button | `Button` and `buttonClass` | Primary actions and quiet secondary actions. Links that look like buttons use `buttonClass`. |
 
 ## Anti-patterns
@@ -122,7 +125,7 @@ Two radii:
 - Arbitrary utilities: a hex color, a pixel padding, a pixel font size, a pixel height, or a custom z-index written in brackets.
 - A native `<button>` or a link styled as a button without `Button` / `buttonClass`.
 - AI-generated property images or a second illustration style. A city with no photo in `city-images.ts` keeps `PropertyMedia`'s type placeholder. The ten Wikimedia city photos are the only photo fallback. Their author, license, and source live in `city-images.ts` and are not rendered yet.
-- A sidebar, a new nav location, or a left-to-right page.
+- A second sidebar, an overlay sidebar, a new nav location, or a left-to-right page.
 - A third radius, a font outside Heebo, Assistant, and Rubik, or a type size that is not one of the roles above.
 
 ## Accessibility
