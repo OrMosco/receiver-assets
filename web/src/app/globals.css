@@ -178,14 +178,44 @@
   flex: 1.4;
 }
 
-/* Fills the viewport under the 4rem header. */
+/* Fills the viewport under the 4rem header. The status-bar inset is 0 until viewport-fit=cover. */
 @utility min-h-page {
-  min-height: calc(100vh - 4rem);
+  min-height: calc(100vh - 4rem - env(safe-area-inset-top, 0px));
 }
 
 /* Map mock: the map itself is exactly that same band, so the footer sits below it. */
 @utility h-page {
-  height: calc(100vh - 4rem);
+  height: calc(100vh - 4rem - env(safe-area-inset-top, 0px));
+}
+
+/* Sticky header keeps its 4rem row and adds the status bar above it. */
+@utility pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+/* Filter rows stick just under that header, including the status bar. */
+@utility top-header {
+  top: calc(4rem + env(safe-area-inset-top, 0px));
+}
+
+/* Footer keeps py-6 and clears the home indicator. */
+@utility pb-footer-safe {
+  padding-bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));
+}
+
+/* Feed pill: 1rem above the home indicator. */
+@utility bottom-feed-pill {
+  bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+}
+
+/* Clears the 3.5rem pill, its 1rem float, and another 1rem of air, plus the home indicator. */
+@utility pb-feed-pill {
+  padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+}
+
+/* Sheet body: 1rem plus the home indicator. */
+@utility pb-sheet-safe {
+  padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
 }
 
 /* Bottom sheet: short enough that the map and its attribution stay visible. */

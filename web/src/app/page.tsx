@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { DesktopFilterBar } from "@/components/desktop-filters";
+import { FeedActionPill } from "@/components/feed-action-pill";
 import { FeedResults } from "@/components/feed-results";
 import { FeedViewMemory } from "@/components/feed-view";
 import { HeroCarousel } from "@/components/hero-carousel";
@@ -25,6 +26,9 @@ export default function HomePage(props: PageProps<"/">) {
           <PropertyFeed searchParams={props.searchParams} />
         </Suspense>
       </div>
+      <Suspense fallback={null}>
+        <FeedActionPill />
+      </Suspense>
     </>
   );
 }
@@ -66,7 +70,7 @@ function FeedFallback() {
       <p className="sr-only">טוענים את הנכסים</p>
       <div className="mb-6 h-16 animate-pulse rounded-lg bg-secondary md:hidden" />
       <div className="mb-6 hidden h-24 animate-pulse rounded-lg bg-secondary md:block" />
-      <div className="grid grid-cols-1 gap-6 md:hidden">
+      <div className="grid grid-cols-1 gap-6 pb-feed-pill md:hidden">
         <div className="h-105 animate-pulse rounded-2xl bg-secondary" />
       </div>
       <div className="hidden gap-4 md:grid md:grid-cols-2 lg:grid-cols-4 lg:gap-6">
