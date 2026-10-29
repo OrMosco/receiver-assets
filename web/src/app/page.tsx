@@ -1,12 +1,11 @@
 import { Suspense } from "react";
 import { DesktopFilterBar } from "@/components/desktop-filters";
+import { DesktopHomeBanner } from "@/components/desktop-home-banner";
 import { FeedActionPill } from "@/components/feed-action-pill";
 import { FeedResults } from "@/components/feed-results";
 import { FeedViewMemory } from "@/components/feed-view";
 import { HeroCarousel } from "@/components/hero-carousel";
-import { BuildingIcon } from "@/components/icons";
 import { MobileFilters } from "@/components/mobile-filters";
-import { PageHeader } from "@/components/page-header";
 import { getRepository, readRequestData } from "@/lib/data";
 import { filtersFromSearchParams, hasFeedFilters, viewFromSearchParams } from "@/lib/filters";
 import { heroContent } from "@/lib/hero";
@@ -15,10 +14,8 @@ import { applyActiveFilters, feedFacets } from "@/lib/query";
 export default function HomePage(props: PageProps<"/">) {
   return (
     <>
-      <div className="hidden md:block">
-        <PageHeader title="נכסים פעילים" icon={<BuildingIcon />} />
-      </div>
-      <div className="mx-auto w-full max-w-350 px-4 pt-2 sm:px-6">
+      <DesktopHomeBanner />
+      <div className="mx-auto w-full max-w-350 px-4 pt-2 sm:px-6 md:pt-0">
         <Suspense fallback={null}>
           <FeedViewMemory />
         </Suspense>

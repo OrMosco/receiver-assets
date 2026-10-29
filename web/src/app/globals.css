@@ -232,6 +232,11 @@
   max-width: 78%;
 }
 
+/* Desktop home banner. A third of the viewport is not a spacing step. */
+@utility h-banner {
+  height: 33vh;
+}
+
 /* Desktop feed card: portrait 3:4, photo 3:2. Not spacing steps. */
 @utility aspect-card {
   aspect-ratio: 3 / 4;

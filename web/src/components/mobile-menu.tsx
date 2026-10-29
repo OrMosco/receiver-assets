@@ -57,6 +57,8 @@ function useWideScreen() {
   return useSyncExternalStore(subscribeWide, wideSnapshot, wideServer);
 }
 
+type Anchor = { top: number; right: number };
+
 function measureAnchor(button: HTMLButtonElement): Anchor {
   const header = button.closest("header");
   const top = (header ?? button).getBoundingClientRect().bottom;

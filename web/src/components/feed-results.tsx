@@ -82,11 +82,11 @@ function PropertyList({ properties }: { properties: PropertyListItem[] }) {
 function EmptyFeed({ filtered, view }: { filtered: boolean; view: FeedView }) {
   return (
     <div className="rounded-2xl border border-dashed border-border bg-card px-4 py-10 text-center">
-      <p className="text-h2 text-title">אין מכרזים פעילים</p>
+      <p className="text-h2 text-title">אין נכסים פעילים</p>
       <p className="mt-2 text-sm leading-6 text-muted">
         {filtered
           ? "אין נכסים פעילים התואמים את הסינון."
-          : "אין כרגע מכרזים פעילים. אפשר להירשם להתראות ולקבל עדכון כשמכרז חדש יפורסם."}
+          : "אין כרגע נכסים פעילים. אפשר להירשם להתראות ולקבל עדכון כשנכס חדש יפורסם."}
       </p>
       <Link href={filtered ? feedHref({ view }) : "/alerts"} className={`mt-4 ${buttonClass("secondary")}`}>
         {filtered ? "ניקוי סינון" : "הרשמה להתראות"}

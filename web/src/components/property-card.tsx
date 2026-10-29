@@ -2,7 +2,6 @@ import Link from "next/link";
 import { buttonClass } from "@/components/button";
 import { AuctionCountdownBadge } from "@/components/days-left-badge";
 import { PropertyMedia } from "@/components/property-media";
-import { FeaturePropertyCard } from "@/components/feature-property-card";
 import { SaveHeart } from "@/components/save-heart";
 import { formatShekel, formatShortDateTime, formatSqm } from "@/lib/format";
 import { auctionCountdownLabel, propertyTypeLabel } from "@/lib/labels";
@@ -22,13 +21,67 @@ export function PropertyCard({
   detailsHref?: string;
   /** Omitted on the feed, so those cards render exactly as before. */
   saleLabel?: string;
-  /** Desktop feed grid. Phone cards and the map keep `classic`. */
+  /** Desktop feed grid: the product card fitted to a 3:4 frame. Phone cards and the map keep `classic`. */
   frame?: "classic" | "feature";
 }) {
   const href = detailsHref ?? `/properties/${property.id}`;
   if (layout === "list") return <PropertySideCard property={property} href={href} />;
-  if (frame === "feature") return <FeaturePropertyCard property={property} href={href} />;
+  if (frame === "feature") return <PropertySizedCard property={property} href={href} />;
   return <PropertyGridCard property={property} href={href} saleLabel={saleLabel} />;
+}
+
+/** Same vertical product card as the phone, fitted to the desktop 3:4 frame. */
+function PropertySizedCard({ property, href }: { property: PropertyListItem; href: string }) {
+  const title = property.name ?? property.address;
+  const rooms = roomsLabel(property.rooms, property.name);
+  const priceLabel = property.min_price !== null ? `מחיר מינימום ${formatShekel(property.min_price)}` : null;
+  const auctionLine = property.auction_at
+    ? `המכרז ב-${formatShortDateTime(property.auction_at)}`
+    : "טרם נקבע מועד מכרז";
+  return (
+    <article className="group relative flex aspect-card w-full min-w-0 flex-col overflow-hidden rounded-2xl bg-card text-card-foreground shadow-lg transition duration-300 ease-out hover:-translate-y-1 hover:shadow-xl has-focus-visible:-translate-y-1 has-focus-visible:shadow-xl motion-reduce:translate-none motion-reduce:transform-none motion-reduce:transition-none motion-reduce:hover:translate-none motion-reduce:has-focus-visible:translate-none">
+      <div className="relative min-h-0 flex-1 overflow-hidden bg-media-gradient">
+        <PropertyMedia
+          imageUrl={property.image_url}
+          illustrative={property.image_is_illustrative}
+          propertyType={property.property_type}
+          alt={title}
+          variant="showcase"
+          city={property.city}
+        />
+        <div className="pointer-events-none absolute top-3 z-20 ltr:left-3 rtl:right-3">
+          <AuctionCountdownBadge days={property.days_to_auction} />
+        </div>
+        <SaveHeart id={property.id} className="top-3 ltr:right-3 rtl:left-3" />
+      </div>
+      <div className="relative z-10 -mt-6 flex shrink-0 flex-col rounded-t-2xl bg-card px-3 pt-3 pb-3">
+        <h2 className="truncate text-type-title text-foreground">{property.city}</h2>
+        <p className="mt-0.5 truncate text-meta leading-5 text-muted">{property.address}</p>
+        <div className="mt-2 flex h-12 flex-wrap content-start gap-1.5 overflow-hidden">
+          <OutlineChip label={propertyTypeLabel(property.property_type)} />
+          {property.size_sqm ? <OutlineChip label={formatSqm(property.size_sqm)} /> : null}
+          {rooms ? <OutlineChip label={rooms} /> : null}
+        </div>
+        <p className={`mt-1 h-5 truncate text-meta font-medium leading-5 text-foreground ${priceLabel ? "" : "invisible"}`}>
+          {priceLabel ?? "מחיר"}
+        </p>
+        <p className="h-5 truncate text-meta leading-5 text-muted">{auctionLine}</p>
+        <p className="h-5 truncate text-meta leading-5 text-muted">כונס הנכסים: {property.law_firm}</p>
+        <div className="mt-3">
+          <Link
+            href={href}
+            aria-label={`לפרטים, ${property.city}, ${property.address}`}
+            className={buttonClass(
+              "primary",
+              "w-full px-3 duration-200 ease-out group-hover:bg-primary-hover group-has-focus-visible:bg-primary-hover focus-visible:bg-primary-hover motion-reduce:transition-none",
+            )}
+          >
+            לפרטים
+          </Link>
+        </div>
+      </div>
+    </article>
+  );
 }
 
 function PropertyGridCard({
