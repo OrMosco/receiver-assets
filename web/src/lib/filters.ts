@@ -134,8 +134,8 @@ export function feedHref(options: {
   return query ? `/?${query}` : "/";
 }
 
-/** Draft map. The feed has no map toggle, so the pill links here. */
-export const MAP_ROUTE = "/mock/map";
+/** Live property map. The phone pill and the desktop map link both use this. */
+export const MAP_ROUTE = "/map";
 
 /**
  * Same query string as the feed (`city`, `type`, `q`, `saved`, `view`, `area`).

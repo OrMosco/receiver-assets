@@ -4,7 +4,7 @@ import { useEffect, useId, useRef } from "react";
 import { Button } from "@/components/button";
 import { CloseIcon } from "@/components/icons";
 import { PropertyCard } from "@/components/property-card";
-import { saleKindLabel, type MapListing } from "@/lib/map/listings";
+import type { MapListing } from "@/lib/map/listings";
 
 export function PropertySheet({
   property,
@@ -16,7 +16,7 @@ export function PropertySheet({
   const titleId = useId();
   const closeId = useId();
   const scrollerRef = useRef<HTMLDivElement>(null);
-  const label = saleKindLabel(property.sale_kind);
+  const label = `${property.city}, ${property.address}`;
 
   useEffect(() => {
     document.getElementById(closeId)?.focus();
@@ -56,18 +56,13 @@ export function PropertySheet({
           </Button>
         </div>
         <h2 id={titleId} className="sr-only">
-          {label}, {property.city}, {property.address}
+          {label}
         </h2>
         <p className="sr-only" aria-live="polite">
-          נבחר {label}: {property.city}, {property.address}
+          נבחר: {label}
         </p>
         <div ref={scrollerRef} className="min-h-0 overflow-y-auto overscroll-contain">
-          <PropertyCard
-            property={property}
-            layout="cards"
-            saleLabel={label}
-            detailsHref={`/mock/map/${property.id}`}
-          />
+          <PropertyCard property={property} layout="cards" />
         </div>
       </div>
     </div>

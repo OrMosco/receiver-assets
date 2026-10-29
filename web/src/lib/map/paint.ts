@@ -5,7 +5,7 @@ import { HEBREW_FONT } from "@/lib/map/hebrew-labels";
 export const POINT_RADIUS_PX = 8;
 export const POINT_STROKE_PX = 2;
 export const CLUSTER_CIRCLE_RADIUS_PX = 20;
-/** GeoJSON cluster radius, in pixels. Nearby Tel Aviv points share a bubble when zoomed out. */
+/** GeoJSON cluster radius, in pixels. Nearby points share a bubble when zoomed out. */
 export const CLUSTER_RADIUS_PX = 48;
 export const CLUSTER_MAX_ZOOM = 16;
 
@@ -17,7 +17,8 @@ export const POINT_LAYER_ID = "property-points";
 export const LIGHT_STYLE = "mapbox://styles/mapbox/light-v11";
 export const SATELLITE_STYLE = "mapbox://styles/mapbox/satellite-streets-v12";
 
-export const TEL_AVIV_VIEW = { longitude: 34.778, latitude: 32.075, zoom: 12 } as const;
+/** Country view when no property has a point. Properties are not only in Tel Aviv. */
+export const ISRAEL_VIEW = { longitude: 35.05, latitude: 31.46, zoom: 7 } as const;
 
 export type MapColors = {
   primary: string;

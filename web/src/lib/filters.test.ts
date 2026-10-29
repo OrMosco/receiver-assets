@@ -160,14 +160,14 @@ describe("foundPropertiesLabel", () => {
 
 describe("mapHref", () => {
   it("opens the map with no query when the feed has none", () => {
-    assert.equal(mapHref(""), "/mock/map");
-    assert.equal(mapHref("?"), "/mock/map");
+    assert.equal(mapHref(""), "/map");
+    assert.equal(mapHref("?"), "/map");
   });
 
   it("keeps the current feed filters on the map url", () => {
     const href = mapHref("city=חיפה&city=עכו&type=apartment&q=הרצל&saved=1&view=list&area=11111111-1111-4111-8111-111111111111");
     const query = params(href);
-    assert.equal(href.startsWith("/mock/map?"), true);
+    assert.equal(href.startsWith("/map?"), true);
     assert.deepEqual(query.getAll("city"), ["חיפה", "עכו"]);
     assert.equal(query.get("type"), "apartment");
     assert.equal(query.get("q"), "הרצל");

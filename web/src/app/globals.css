@@ -183,9 +183,28 @@
   min-height: calc(100vh - 4rem - env(safe-area-inset-top, 0px));
 }
 
-/* Map mock: the map itself is exactly that same band, so the footer sits below it. */
+/* Property map: the map itself is exactly that same band, so the footer sits below it. */
 @utility h-page {
   height: calc(100vh - 4rem - env(safe-area-inset-top, 0px));
+}
+
+/*
+  Brand lockup (BrandLogo). Same proportions as the logo artwork: height 340,
+  type size 262, icon-to-words gap 53. logo-h-* picks the height.
+*/
+@utility logo-h-9 {
+  --logo-height: 2.25rem;
+}
+
+@utility logo-h-11 {
+  --logo-height: 2.75rem;
+}
+
+@utility brand-lockup {
+  height: var(--logo-height, 2.25rem);
+  font-size: calc(var(--logo-height, 2.25rem) * 262 / 340);
+  column-gap: calc(var(--logo-height, 2.25rem) * 53 / 340);
+  font-family: var(--font-heebo), sans-serif;
 }
 
 /* Sticky header keeps its 4rem row and adds the status bar above it. */

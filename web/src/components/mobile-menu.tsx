@@ -256,7 +256,7 @@ function MenuDialog({
               onClick={onClose}
               className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <BrandLogo className="h-9 w-auto shrink-0" />
+              <BrandLogo className="logo-h-9" />
             </Link>
             <button
               type="button"
