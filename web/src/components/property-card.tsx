@@ -2,6 +2,7 @@ import Link from "next/link";
 import { buttonClass } from "@/components/button";
 import { AuctionCountdownBadge } from "@/components/days-left-badge";
 import { PropertyMedia } from "@/components/property-media";
+import { FeaturePropertyCard } from "@/components/feature-property-card";
 import { SaveHeart } from "@/components/save-heart";
 import { formatShekel, formatShortDateTime, formatSqm } from "@/lib/format";
 import { auctionCountdownLabel, propertyTypeLabel } from "@/lib/labels";
@@ -13,6 +14,7 @@ export function PropertyCard({
   layout,
   detailsHref,
   saleLabel,
+  frame = "classic",
 }: {
   property: PropertyListItem;
   layout: "cards" | "list";
@@ -20,9 +22,12 @@ export function PropertyCard({
   detailsHref?: string;
   /** Omitted on the feed, so those cards render exactly as before. */
   saleLabel?: string;
+  /** Desktop feed grid. Phone cards and the map keep `classic`. */
+  frame?: "classic" | "feature";
 }) {
   const href = detailsHref ?? `/properties/${property.id}`;
   if (layout === "list") return <PropertySideCard property={property} href={href} />;
+  if (frame === "feature") return <FeaturePropertyCard property={property} href={href} />;
   return <PropertyGridCard property={property} href={href} saleLabel={saleLabel} />;
 }
 
@@ -56,7 +61,7 @@ function PropertyGridCard({
         <div className="pointer-events-none absolute top-4 z-20 ltr:left-4 rtl:right-4">
           <AuctionCountdownBadge days={property.days_to_auction} />
         </div>
-        <SaveHeart />
+        <SaveHeart id={property.id} />
       </div>
       <div className="relative z-10 -mt-10 flex flex-1 flex-col rounded-t-3xl bg-card px-6 pt-6 pb-6">
         {saleLabel ? (

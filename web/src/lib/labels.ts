@@ -55,3 +55,9 @@ export function activeCountLabel(count: number): string {
   if (count === 1) return "נכס פעיל אחד";
   return `${count} נכסים פעילים`;
 }
+
+/** Desktop feed count. One property is singular; every other count uses נמצאו. */
+export function foundPropertiesLabel(count: number): string {
+  if (count === 1) return "נמצא נכס אחד";
+  return `נמצאו ${count} נכסים`;
+}

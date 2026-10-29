@@ -150,6 +150,7 @@ export function MobileFilters({
         cities: sheet === "type" ? filters.cities : draftCities,
         view,
         q: filters.q,
+        saved: filters.saved,
       }),
     );
     requestClose();
