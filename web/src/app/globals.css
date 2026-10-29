@@ -183,7 +183,7 @@
   min-height: calc(100vh - 4rem - env(safe-area-inset-top, 0px));
 }
 
-/* Map mock: the map itself is exactly that same band, so the footer sits below it. */
+/* Property map: the map itself is exactly that same band, so the footer sits below it. */
 @utility h-page {
   height: calc(100vh - 4rem - env(safe-area-inset-top, 0px));
 }

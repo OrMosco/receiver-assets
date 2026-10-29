@@ -1,11 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState, type Ref } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { buttonClass } from "@/components/button";
 import { FeedSearch } from "@/components/feed-search";
 import { FeedViewSwitch } from "@/components/feed-view";
-import { ChevronDownIcon, CloseIcon, SearchIcon } from "@/components/icons";
-import { cityFromSearchParam, selectionChipLabel } from "@/lib/filters";
+import { ChevronDownIcon, CloseIcon, MapIcon, SearchIcon } from "@/components/icons";
+import { cityFromSearchParam, mapHref, selectionChipLabel } from "@/lib/filters";
 import { propertyTypeLabel } from "@/lib/labels";
 import type { CityFacet, TypeFacet } from "@/lib/query";
 import { isPropertyType } from "@/lib/types";
@@ -120,6 +122,10 @@ export function DesktopFilterBar({ cities, types }: { cities: CityFacet[]; types
             {saved ? <CloseIcon className="h-4 w-4" /> : null}
           </button>
         </div>
+      <Link href={mapHref(searchParams.toString())} className={buttonClass("secondary", "shrink-0 px-3")}>
+        <MapIcon className="h-4 w-4" />
+        מפה
+      </Link>
       <FeedViewSwitch />
     </div>
   );

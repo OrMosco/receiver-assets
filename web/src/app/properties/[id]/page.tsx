@@ -5,10 +5,14 @@ import { Suspense } from "react";
 import { buttonClass } from "@/components/button";
 import { AuctionCountdownBadge } from "@/components/days-left-badge";
 import { BuildingIcon, FileIcon } from "@/components/icons";
+import { MapPlaceholder } from "@/components/map/map-placeholder";
+import { PropertyDetailMap } from "@/components/map/map-clients";
 import { PageHeader } from "@/components/page-header";
 import { CityHeroPhoto } from "@/components/city-hero-photo";
 import { PropertyMedia } from "@/components/property-media";
 import { getRepository, readRequestData } from "@/lib/data";
+import { locatedPoint } from "@/lib/map/listings";
+import { mapboxPublicToken } from "@/lib/map/token";
 import { cityImage } from "@/lib/city-images";
 import type { PropertyDetail } from "@/lib/data/repository";
 import {
@@ -50,6 +54,8 @@ async function PropertyDetailView({ params }: { params: PageProps<"/properties/[
 
 function PropertyArticle({ property }: { property: PropertyDetail }) {
   const title = property.name ?? property.address;
+  const point = locatedPoint(property);
+  const token = mapboxPublicToken();
   const showCityPhoto = !property.image_url && cityImage(property.city) !== null;
   const place = areaPlaceLabel(property.area, property.city);
   const documentUrl = safeHttpUrl(property.document_url);
@@ -184,6 +190,21 @@ function PropertyArticle({ property }: { property: PropertyDetail }) {
             )}
           </div>
         </div>
+
+        {point ? (
+          <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm" aria-labelledby="location-heading">
+            <h2 id="location-heading" className="px-5 pt-5 text-lead font-semibold text-foreground">
+              מיקום
+            </h2>
+            <div className="mt-3">
+              {token ? (
+                <PropertyDetailMap token={token} listing={point} />
+              ) : (
+                <MapPlaceholder layout="mini" reason="missing-token" />
+              )}
+            </div>
+          </section>
+        ) : null}
 
         <FactList title="המכרז" rows={saleRows} />
         {priceRows.length > 0 ? <FactList title="מחירים" rows={priceRows} /> : null}

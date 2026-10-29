@@ -1,69 +1,86 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { distanceMeters, mockMapListings, saleKindLabel, toPropertyFeatures } from "./listings.ts";
+import type { PropertyListItem } from "@/lib/data/repository";
+import { locatedProperties, locatedPoint, toPropertyFeatures } from "./listings.ts";
 import { CLUSTER_RADIUS_PX, POINT_RADIUS_PX, clusterCirclePaint, pointCirclePaint, readMapColors } from "./paint.ts";
 
-const now = new Date("2026-10-27T12:00:00.000Z");
+function item(overrides: Partial<PropertyListItem> & { id: string }): PropertyListItem {
+  return {
+    id: overrides.id,
+    lawyer_email: null,
+    lawyer_phone: null,
+    law_firm: "משרד",
+    address: "הרצל 1",
+    city: "חיפה",
+    property_type: "apartment",
+    name: null,
+    normalized_address: "הרצל 1",
+    area_id: null,
+    area: null,
+    size_sqm: null,
+    gush: null,
+    helka: null,
+    sub_helka: null,
+    rooms: null,
+    lat: null,
+    lng: null,
+    min_price: null,
+    auction_at: null,
+    market_comparison: null,
+    avg_price_per_sqm: null,
+    recommended_bid: null,
+    receiver_id: null,
+    document_url: null,
+    image_url: null,
+    image_source: null,
+    image_is_illustrative: false,
+    image_captured_at: null,
+    status: "active",
+    scanned_at: "2026-01-01T00:00:00.000Z",
+    expires_at: "2026-02-01T00:00:00.000Z",
+    is_archived: false,
+    archived_at: null,
+    dedup_key: "k",
+    created_at: "2026-01-01T00:00:00.000Z",
+    updated_at: "2026-01-01T00:00:00.000Z",
+    days_left: 10,
+    days_to_auction: null,
+    ...overrides,
+  };
+}
 
-describe("mock map listings", () => {
-  const listings = mockMapListings(now);
-
-  it("ships fifteen active Tel Aviv points with lat and lng", () => {
-    assert.equal(listings.length, 15);
-    const ids = new Set(listings.map((listing) => listing.id));
-    assert.equal(ids.size, 15);
-    for (const listing of listings) {
-      assert.equal(listing.city, "תל אביב-יפו");
-      assert.equal(listing.status, "active");
-      assert.equal(listing.is_archived, false);
-      assert.equal(typeof listing.lat, "number");
-      assert.equal(typeof listing.lng, "number");
-      assert.ok(listing.lat > 32.03 && listing.lat < 32.15);
-      assert.ok(listing.lng > 34.74 && listing.lng < 34.85);
-      assert.equal(typeof listing.days_left, "number");
-      assert.ok(listing.address.length > 0);
-      assert.ok(listing.normalized_address.length > 0);
-      assert.ok(listing.dedup_key.length > 0);
-      assert.ok(listing.area);
-    }
+describe("located properties", () => {
+  it("keeps a finite coordinate pair and drops a property with no point", () => {
+    const placed = item({ id: "placed", lat: 32.08, lng: 34.78, city: "תל אביב-יפו" });
+    const missing = item({ id: "missing", city: "פתח תקווה" });
+    const half = item({ id: "half", lat: 31.9, lng: null });
+    const listings = locatedProperties([placed, missing, half]);
+    assert.equal(listings.length, 1);
+    assert.equal(listings[0]?.id, "placed");
+    assert.equal(listings[0]?.lat, 32.08);
+    assert.equal(listings[0]?.lng, 34.78);
+    assert.equal(locatedPoint(missing), null);
+    assert.equal(locatedPoint(half), null);
   });
 
-  it("tags both a tender and a regular sale", () => {
-    assert.equal(saleKindLabel("tender"), "מכרז");
-    assert.equal(saleKindLabel("regular"), "מכר רגיל");
-    assert.ok(listings.some((listing) => listing.sale_kind === "tender"));
-    assert.ok(listings.some((listing) => listing.sale_kind === "regular"));
-    for (const listing of listings) {
-      if (listing.sale_kind === "regular") assert.equal(listing.auction_at, null);
-      if (listing.sale_kind === "tender") assert.ok(listing.auction_at);
-    }
+  it("rejects a coordinate outside the WGS84 range", () => {
+    assert.equal(locatedPoint(item({ id: "lat", lat: 91, lng: 34.7 })), null);
+    assert.equal(locatedPoint(item({ id: "lng", lat: 32, lng: 181 })), null);
+    assert.equal(locatedPoint(item({ id: "nan", lat: Number.NaN, lng: 34.7 })), null);
   });
 
-  it("keeps neighborhood groups tight and separate", () => {
-    const groups = [listings.slice(0, 4), listings.slice(4, 8), listings.slice(8, 12)];
-    for (const group of groups) {
-      for (const left of group) {
-        for (const right of group) {
-          assert.ok(distanceMeters(left, right) < 500);
-        }
-      }
-    }
-    const centroids = groups.map((group) => ({
-      lat: group.reduce((sum, listing) => sum + listing.lat, 0) / group.length,
-      lng: group.reduce((sum, listing) => sum + listing.lng, 0) / group.length,
-    }));
-    for (let i = 0; i < centroids.length; i += 1) {
-      for (let j = i + 1; j < centroids.length; j += 1) {
-        assert.ok(distanceMeters(centroids[i], centroids[j]) > 2_000);
-      }
-    }
-  });
-
-  it("builds GeoJSON points as lng, lat", () => {
+  it("builds one GeoJSON point per property, as lng then lat", () => {
+    const listings = locatedProperties([
+      item({ id: "a", lat: 32.08, lng: 34.78 }),
+      item({ id: "b", lat: 31.25, lng: 34.79 }),
+    ]);
     const collection = toPropertyFeatures(listings);
-    assert.equal(collection.features.length, 15);
-    assert.deepEqual(collection.features[0].geometry.coordinates, [listings[0].lng, listings[0].lat]);
-    assert.equal(collection.features[0].properties.id, listings[0].id);
+    assert.equal(collection.type, "FeatureCollection");
+    assert.equal(collection.features.length, 2);
+    assert.equal(collection.features[0]?.geometry.type, "Point");
+    assert.deepEqual(collection.features[0]?.geometry.coordinates, [34.78, 32.08]);
+    assert.equal(collection.features[0]?.properties.id, "a");
+    assert.equal(collection.features[0]?.geometry.coordinates.length, 2);
   });
 });
 

@@ -2,24 +2,33 @@
 
 import { useCallback, useRef, useState } from "react";
 import Map, { Layer, Source } from "react-map-gl/mapbox";
-import type { ErrorEvent, ExpressionSpecification, GeoJSONSource, Map as MapboxMap, MapMouseEvent } from "mapbox-gl";
+import {
+  LngLatBounds,
+  type ErrorEvent,
+  type ExpressionSpecification,
+  type GeoJSONSource,
+  type Map as MapboxMap,
+  type MapMouseEvent,
+} from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import { MapStyleToggle, type Basemap } from "@/components/map/map-style-toggle";
 import { MapPlaceholder } from "@/components/map/map-placeholder";
 import { PropertySheet } from "@/components/map/property-sheet";
 import { applyHebrewPlaceNames, type StyleLayerLike } from "@/lib/map/hebrew-labels";
-import { saleKindLabel, toPropertyFeatures, type MapListing } from "@/lib/map/listings";
+import { toPropertyFeatures, type MapListing } from "@/lib/map/listings";
 import { mapboxPublicToken } from "@/lib/map/token";
 import {
   CLUSTER_COUNT_LAYER_ID,
   CLUSTER_LAYER_ID,
   CLUSTER_MAX_ZOOM,
   CLUSTER_RADIUS_PX,
+  ISRAEL_VIEW,
   LIGHT_STYLE,
+  MAP_FIT_MAX_ZOOM,
+  MAP_FIT_PADDING_PX,
   POINT_LAYER_ID,
   PROPERTY_SOURCE_ID,
   SATELLITE_STYLE,
-  TEL_AVIV_VIEW,
   clusterCirclePaint,
   clusterCountLayout,
   clusterCountPaint,
@@ -80,6 +89,7 @@ export function PropertyMap({ token, listings }: { token: string; listings: MapL
   const accessToken = mapboxPublicToken() ?? token;
   const frameRef = useRef<HTMLDivElement>(null);
   const labeled = useRef(false);
+  const fitted = useRef(false);
   const [basemap, setBasemap] = useState<Basemap>("map");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
@@ -93,12 +103,18 @@ export function PropertyMap({ token, listings }: { token: string; listings: MapL
   }, []);
 
   const onLoad = useCallback((event: { target: MapboxMap }) => {
-    if (labeled.current) return;
-    labeled.current = true;
     const map = event.target;
-    applyHebrewPlaceNames(labelMap(map), skipLabels);
-    map.on("style.load", () => applyHebrewPlaceNames(labelMap(map), skipLabels));
-  }, []);
+    if (!labeled.current) {
+      labeled.current = true;
+      applyHebrewPlaceNames(labelMap(map), skipLabels);
+      map.on("style.load", () => applyHebrewPlaceNames(labelMap(map), skipLabels));
+    }
+    if (fitted.current || listings.length === 0) return;
+    fitted.current = true;
+    const bounds = new LngLatBounds();
+    for (const listing of listings) bounds.extend([listing.lng, listing.lat]);
+    map.fitBounds(bounds, { padding: MAP_FIT_PADDING_PX, maxZoom: MAP_FIT_MAX_ZOOM, duration: 0 });
+  }, [listings]);
 
   const onClick = useCallback((event: MapMouseEvent) => {
     const feature = readClickedFeature(event.features?.[0]);
@@ -132,13 +148,13 @@ export function PropertyMap({ token, listings }: { token: string; listings: MapL
 
   return (
     <div ref={frameRef} tabIndex={-1} className="relative h-page w-full outline-none">
-      <h1 className="sr-only">מפת נכסים בתל אביב</h1>
+      <h1 className="sr-only">מפת נכסים</h1>
       <nav aria-label="נכסים על המפה" className="sr-only">
         <ul>
           {listings.map((listing) => (
             <li key={listing.id}>
               <button type="button" onClick={() => setSelectedId(listing.id)}>
-                {saleKindLabel(listing.sale_kind)}, {listing.city}, {listing.address}
+                {listing.city}, {listing.address}
               </button>
             </li>
           ))}
@@ -146,7 +162,7 @@ export function PropertyMap({ token, listings }: { token: string; listings: MapL
       </nav>
       <Map
         mapboxAccessToken={accessToken}
-        initialViewState={TEL_AVIV_VIEW}
+        initialViewState={ISRAEL_VIEW}
         mapStyle={basemap === "satellite" ? SATELLITE_STYLE : LIGHT_STYLE}
         interactiveLayerIds={[CLUSTER_LAYER_ID, POINT_LAYER_ID]}
         onLoad={onLoad}
@@ -179,6 +195,11 @@ export function PropertyMap({ token, listings }: { token: string; listings: MapL
         </Source>
       </Map>
       <MapStyleToggle value={basemap} onChange={setBasemap} />
+      {listings.length === 0 ? (
+        <p className="pointer-events-none absolute inset-x-4 top-16 z-10 mx-auto max-w-lg rounded-2xl border border-border bg-card px-4 py-3 text-center text-body text-muted shadow">
+          אין נכסים עם מיקום להצגה
+        </p>
+      ) : null}
       {selected ? <PropertySheet property={selected} onClose={close} /> : null}
     </div>
   );

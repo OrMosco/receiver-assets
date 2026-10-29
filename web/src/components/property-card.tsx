@@ -16,7 +16,7 @@ export function PropertyCard({
 }: {
   property: PropertyListItem;
   layout: "cards" | "list";
-  /** Live feed keeps `/properties/[id]`. The map mock passes its own detail route. */
+  /** Defaults to `/properties/[id]`. */
   detailsHref?: string;
   /** Omitted on the feed, so those cards render exactly as before. */
   saleLabel?: string;
