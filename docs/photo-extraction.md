@@ -2,14 +2,16 @@
 
 # חילוץ תמונות נכס מתשובות של משרדי עורכי דין: מסמך תכנון טכני
 
-טיוטה של בובו מ-29/10/2026, לפי ההחלטות של אור מאותו יום. זה מסמך תכנון בלבד. לא נכתב קוד, לא הורצה מיגרציה ולא נכתב דבר למסד. מיזוג, מיגרציה ופריסה רק אחרי אישור מפורש של אור.
+טיוטה של בובו מ-29/10/2026, לפי ההחלטות של אור מאותו יום. מיגרציה 017 כתובה בריפו (`migrations/017_property_photos.sql`) עם בדיקות ועם `db/verify_017_property_photos.sql`, אבל **לא הורצה על המסד** ולא נכתב דבר למסד. מיזוג, הרצת מיגרציה ופריסה רק אחרי אישור מפורש של אור.
 
 ## ההחלטות של אור (29/10/2026)
 
 - ✅ סריקה קבועה שמוציאה תמונות נכס מתשובות של משרדי עורכי הדין.
 - ✅ שני מקורות: תמונות שנשלחו ישירות (למשל 8 תמונות JPEG מוואטסאפ לכפר ורדים), ותמונות שמוטמעות במסמכי שמאות ומכרז (PDF).
 - ✅ מותר להציג באתר תמונה מתוך שמאות.
-- ✅ מודל הראייה: Claude, דרך Vercel AI Gateway. מתחילים ככה, ואפשר להחליף אחר כך.
+- ✅ **עדכון: מתחילים ידנית.** בובו מחלץ ומסווג את התמונות בעצמו, בשגרה יומית, וכותב את המועמדות עם סקריפט (כ-`service_role` או כבעלים של המסד), עם `classifier = 'bobo-manual'`. אין עדיין קריאה למודל ראייה ואין עלות.
+- ✅ **בהמשך, אם הנפח יגדל:** מודל ראייה אוטומטי, Gemini דרך השכבה החינמית של Vercel AI Gateway (למשל `google/gemini-2.5-flash`), לפי המשתנה `PHOTO_VISION_MODEL`. ‏Claude לא כלול בשכבה החינמית (ראו למטה), ולכן הוא כבר לא ברירת המחדל.
+- ✅ אור מאשר דרך פונקציה לאדמין בלבד. כל עוד אין משתמש אדמין, מותר גם אישור שמורץ כבעלים של המסד (SQL Editor או psql).
 - ✅ כל תמונה עוברת אישור של אור לפני שהיא מופיעה באתר, כמו נכסים.
 - ✅ סורקים רק מסמכים חדשים, לפי sha256, כך שהרצה חוזרת לא עושה כלום. ההפעלה: cron יומי ו/או בעת הכנסת מסמך.
 
@@ -22,7 +24,7 @@
 | באקט `property-documents` וטבלת `property_documents` | 012 | פרטי. נתיב `properties/<uuid>/<file>`, ‏`sha256` ייחודי לכל נכס, `approved_for_publish`. | `mime_type` מתיר רק PDF ו-XLSX. ב-`doc_type` אין `photo` |
 | `approve_property()`, ‏`is_admin()`, ‏`audit_log` | 010 | אישור נכס רק דרך אדמין. טריגר שמירה חוסם את תפקידי האפליקציה. | מקבילה לתמונות |
 
-המיגרציה האחרונה בשימוש היא 016. המיגרציה הבאה היא **017**.
+המיגרציה האחרונה שהורצה היא 016. מיגרציה **017** כתובה בריפו ומחכה לאישור הרצה.
 
 ### 9 הקבצים שדולגו
 
@@ -45,7 +47,7 @@
 2. **PDF דיגיטלי עם תמונות פרוסות לרצועות** (ניר 17): רינדור הדף וחיתוך לפי מסגרת (bbox), או איחוד של רצועות סמוכות.
 3. **PDF סרוק**, דף שלם כתמונה (מודיעין): רינדור וחיתוך בלבד.
 
-לכן הצינור עושה את שני הדברים בכל דף. הוא מרנדר את הדף ל-Claude לזיהוי מסגרות וסיווג, ואז חותך מהמקור הכי טוב שקיים: תמונה מוטמעת שתואמת למסגרת, אם יש כזו, ואם אין, רינדור ב-200dpi.
+לכן הצינור עושה את שני הדברים בכל דף. הוא מרנדר את הדף למסווג (בובו, ובהמשך המודל) לזיהוי מסגרות וסיווג, ואז חותך מהמקור הכי טוב שקיים: תמונה מוטמעת שתואמת למסגרת, אם יש כזו, ואם אין, רינדור ב-200dpi.
 
 ## הצינור
 
@@ -62,10 +64,10 @@ flowchart TD
   K -->|"DOCX"| D["חילוץ word/media/*"]
   K -->|"PDF שמאות / מכרז"| P["pdfimages -list<br/>+ pdftoppm 100dpi לכל דף"]
   P --> F{"דף טקסט בלבד?<br/>(דיגיטלי, בלי תמונה גדולה)"}
-  F -->|כן| X2["דילוג על הדף, בלי קריאה ל-Claude"]
-  F -->|לא| C1["Claude: מסגרות וסיווג לכל אזור"]
+  F -->|כן| X2["דילוג על הדף, בלי סיווג"]
+  F -->|לא| C1["מסגרות וסיווג לכל אזור<br/>עכשיו: בובו ידנית. בהמשך: PHOTO_VISION_MODEL"]
   C1 --> CR["חיתוך: תמונה מוטמעת שתואמת למסגרת,<br/>אחרת רינדור 200dpi"]
-  I --> C2["Claude: סיווג תמונה בודדת"]
+  I --> C2["סיווג תמונה בודדת<br/>(בובו / PHOTO_VISION_MODEL)"]
   D --> C2
   CR --> G["סינון: גודל מינימלי, לוגו חוזר,<br/>sha256 ו-dHash"]
   C2 --> G
@@ -92,18 +94,20 @@ flowchart TD
 
 ## שיטת החילוץ
 
+**שלב ידני (עכשיו):** בובו מריץ את אותם כלים (`pdfimages`, ‏`pdftoppm`) בבוקס, מסתכל על הדפים בעצמו, קובע מסגרת (`bbox`) וסיווג, וכותב את השורות. השלבים למטה זהים. ההבדל היחיד הוא מי מסווג: בובו במקום מודל. בכל מקום שכתוב למטה "Claude" או "המודל", בשלב הזה זה בובו, ובהמשך זה המודל שב-`PHOTO_VISION_MODEL`.
+
 1. **סינון מסמכים:** סורקים רק `doc_type` מסוג `appraisal`, ‏`tender`, ‏`photo` ו-`other`. נסחי טאבו, טפסי הצעה וטבלאות זכויות לא נסרקים, וזה חוסך את רוב העלות.
-2. **PDF, מיפוי:** ‏`pdfimages -list` לכל דף. דף נחשב סרוק אם יש בו תמונה אחת שמכסה יותר מ-90% מהדף. דף טקסט הוא דף דיגיטלי שאין בו תמונה מעל 300×200 (אחרי איחוד רצועות). דף טקסט מדולג בלי Claude. בניר 17, למשל, נחסכים כך 5 עד 6 מתוך 13 דפים.
-3. **רינדור:** ‏`pdftoppm -r 100 -png` לדף שנשלח ל-Claude (כ-830×1170, בערך 1,300 טוקנים). אחרי שהתקבלה מסגרת: ‏`pdftoppm -r 200 -x -y -W -H` לחיתוך האזור באיכות גבוהה.
+2. **PDF, מיפוי:** ‏`pdfimages -list` לכל דף. דף נחשב סרוק אם יש בו תמונה אחת שמכסה יותר מ-90% מהדף. דף טקסט הוא דף דיגיטלי שאין בו תמונה מעל 300×200 (אחרי איחוד רצועות). דף טקסט מדולג בלי סיווג. בניר 17, למשל, נחסכים כך 5 עד 6 מתוך 13 דפים.
+3. **רינדור:** ‏`pdftoppm -r 100 -png` לדף שנשלח למסווג (כ-830×1170, בערך 1,300 טוקנים). אחרי שהתקבלה מסגרת: ‏`pdftoppm -r 200 -x -y -W -H` לחיתוך האזור באיכות גבוהה.
 4. **עדיפות למקור:** אם תמונה מוטמעת אחת (מ-`pdfimages`) תואמת למסגרת, לפי מיקום מ-pdf.js ‏`getOperatorList`, או לפי יחס ממדים כשיש תמונה גדולה אחת בדף, לוקחים אותה כמו שהיא. אחרת משתמשים בחיתוך מהרינדור.
 5. **מינימום:** צלע ארוכה של 400px וצלע קצרה של 300px לפחות. מתחת ל-800px בצלע הארוכה, `quality` לא יותר מ-`medium`.
-6. **לוגו וכותרות:** תמונה שאותו hash שלה מופיע ב-3 דפים או יותר באותו מסמך נזרקת לפני Claude. זה מוריד את 24 התמונות החוזרות בכפר ורדים ואת רצועות הכותרת בניר 17.
-7. **תמונות ישירות:** נרמול כיוון לפי EXIF, המרה ל-JPEG (גם HEIC), הקטנה ל-1568px בצלע הארוכה לפני השליחה ל-Claude. המקור נשמר.
+6. **לוגו וכותרות:** תמונה שאותו hash שלה מופיע ב-3 דפים או יותר באותו מסמך נזרקת לפני הסיווג. זה מוריד את 24 התמונות החוזרות בכפר ורדים ואת רצועות הכותרת בניר 17.
+7. **תמונות ישירות:** נרמול כיוון לפי EXIF, המרה ל-JPEG (גם HEIC), הקטנה ל-1568px בצלע הארוכה לפני השליחה למסווג. המקור נשמר.
 8. **שמירה:** החיתוך נשמר בבאקט פרטי חדש `property-photo-candidates` בנתיב `properties/<property_id>/<sha256>.jpg`. בובו ואור רואים אותו בכתובות חתומות קצרות-מועד.
 
-## הפרומפט ל-Claude וסכמת ה-JSON
+## הפרומפט למודל וסכמת ה-JSON (לשלב האוטומטי)
 
-הקריאה עוברת דרך AI SDK עם `generateObject` ו-Zod, למודל `anthropic/claude-haiku-5.5` ב-AI Gateway. שם המודל מגיע מהמשתנה `PHOTO_VISION_MODEL`, כך שאפשר להחליף אותו בלי קוד. אין כלים (tools) ואין גישה לרשת. הפלט מוגבל לסכמה.
+לא בשימוש בשלב הידני. כשנעבור לאוטומטי, הקריאה תעבור דרך AI SDK עם `generateObject` ו-Zod, למודל מהשכבה החינמית של AI Gateway, ברירת מחדל `google/gemini-2.5-flash`. שם המודל מגיע מהמשתנה `PHOTO_VISION_MODEL`, כך שאפשר להחליף אותו (גם ל-Claude, אם יקנו קרדיט) בלי קוד. בובו משתמש באותה סכמה גם בשלב הידני, כדי שהנתונים יהיו זהים. אין כלים (tools) ואין גישה לרשת. הפלט מוגבל לסכמה.
 
 **System:**
 
@@ -180,98 +184,32 @@ If the page has no picture regions, return regions: [].
 
 `blur_required = faces OR license_plates`. תמונה עם `blur_required` לא מתפרסמת בלי טשטוש או החלטה מפורשת של אור. בשלב הראשון הטשטוש ידני. אם יתברר שזה קורה הרבה, נוסיף טשטוש אוטומטי לפי מסגרת.
 
-## מודל הנתונים: מיגרציה 017 (טיוטה, לא להריץ)
+## מודל הנתונים: מיגרציה 017 (כתובה, לא הורצה)
 
-```sql
--- 017_property_photos.sql (draft)
+הקובץ המלא: [`migrations/017_property_photos.sql`](../migrations/017_property_photos.sql). בקצרה:
 
--- 1. property_documents: allow photos and DOCX
-ALTER TABLE property_documents DROP CONSTRAINT property_documents_mime_type_check;
-ALTER TABLE property_documents ADD CONSTRAINT property_documents_mime_type_check CHECK (
-  mime_type IN (
-    'application/pdf',
-    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    'image/jpeg', 'image/png', 'image/webp', 'image/heic'
-  )
-);
-ALTER TABLE property_documents DROP CONSTRAINT property_documents_doc_type_check;
-ALTER TABLE property_documents ADD CONSTRAINT property_documents_doc_type_check CHECK (
-  doc_type IN ('appraisal','registry_extract','floor_plan','rights_calc','areas_table',
-               'tender','photo','other')
-);
--- and the same list in storage.buckets.allowed_mime_types for 'property-documents' (DO block like 012)
+1. **`property_documents` (012):** מותרים גם JPEG, ‏PNG, ‏WebP, ‏HEIC ו-DOCX, ו-`doc_type` חדשים `photo` ו-`tender`. אותה רשימה ב-`allowed_mime_types` של הבאקט. **קובץ תמונה גולמי לא יכול להיות `approved_for_publish`**, כי יש בו EXIF (מיקום, טלפון, שעה) ואולי פנים. הוא מתפרסם רק כעותק נקי דרך המועמדות. שאר הכללים של 012 לא השתנו.
+2. **`property_document_photo_scans`:** שורה לכל מסמך ו-`scanner_version`, ייחודית. ‏`classifier` שומר מי סיווג (`bobo-manual`, או מזהה מודל), ויש עמודות לדפים, טוקנים ועלות.
+3. **`property_photo_candidates`:** שורה לכל תמונה. ‏`source_kind`, ‏`page` (חובה ב-PDF), ‏`bbox` ‏(4 מספרים, 0..1000, ‏x0<x1, ‏y0<y1), ‏`sha256`, ‏`dhash`, ממדים, `classification`, ‏`quality`, ‏`flags`, ‏`blur_required` (חובה כשיש `faces` או `license_plates`), ‏`classifier`, ‏`duplicate_of`, ‏`status` (`pending`/`approved`/`rejected`), ‏`decided_via` (`admin`, ‏`owner`, או `auto` לדחייה אוטומטית של junk או כפילות), ‏`public_path`, ‏`is_cover`, ‏`published_at`.
+   - מסמך המקור חייב להיות של אותו נכס (מפתח זר מורכב `(source_document_id, property_id)`).
+   - הקובץ בבאקט הפרטי בנתיב `properties/<property_id>/<sha256>.jpg|png|webp`, ונבדק מול ה-sha256.
+   - ‏`public_path` נקבע רק באישור, תמיד `properties/<property_id>/<sha256>.jpg` בבאקט `property-images`.
+4. **שומר כתיבה (טריגר):** ‏`service_role` (הסקריפט) יכול להכניס שורות `pending`, לתקן סיווג כל עוד השורה ממתינה, ולדחות אוטומטית `auto_junk` או `duplicate`. הוא **לא** יכול לאשר, לפרסם, לבחור קאבר, לשנות `public_path` או לגעת בשורה שכבר הוחלט עליה. כל שינוי נרשם ב-`audit_log`.
+5. **פונקציות:**
+   - ‏`approve_property_photo(id, p_allow_flagged, p_sort_order, p_note)` ו-`reject_property_photo(id, reason, note)`: רק אדמין (`is_admin()`) או הבעלים של המסד. ‏`EXECUTE` ניתן רק ל-`authenticated`; ‏`service_role` ו-`anon` לא יכולים לקרוא להן. תמונה עם `blur_required` נדחית אלא אם `p_allow_flagged => true`.
+   - ‏`mark_property_photo_published(id)`: הסקריפט קורא לה אחרי שהעלה את העותק הנקי ל-`property-images`. עובדת רק על תמונה מאושרת, ובודקת שהקובץ באמת קיים בבאקט.
+   - ‏`set_property_cover_photo(id, url)`: קאבר. רק אדמין או בעלים, רק לתמונה מאושרת ומפורסמת, וה-URL חייב להיות https שנגמר ב-`property-images/<public_path>`. מעדכנת `image_url`, ‏`image_source = 'uploaded'`, ‏`image_captured_at = document_date`. רצה כבעלים, כך שטריגר 016 לא הופך את זה להצעה.
+   - דחייה של תמונה שכבר פורסמה מורידה אותה מהתצוגה, מנקה את `image_url` אם היא הייתה הקאבר, ומשאירה את `public_path` כדי שהסקריפט ימחק את הקובץ.
+6. **`property_photos_public`:** התצוגה היחידה ש-`anon` רואה. רק תמונות `approved` עם `published_at`, של נכס `active` ולא בארכיון. עמודות: `id`, ‏`property_id`, ‏`public_path`, ‏`classification`, ‏`subject`, ‏`width`, ‏`height`, ‏`is_cover`, ‏`sort_order`, ‏`published_at`. בלי מסמך מקור, דף, hash, דגלים, מסווג או פרטי החלטה.
+7. **באקט `property-photo-candidates`:** פרטי, JPEG/PNG/WebP בלבד, עד 15MB. מדיניות ל-`service_role` ולקריאה של אדמין בלבד. אין מדיניות ל-`anon`.
 
--- 2. Scan log (idempotency)
-CREATE TABLE property_document_photo_scans (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  document_id uuid NOT NULL REFERENCES property_documents (id) ON DELETE CASCADE,
-  scanner_version text NOT NULL,
-  status text NOT NULL CHECK (status IN ('running','done','failed')),
-  model text,
-  pages_total int, pages_sent int,
-  candidates_found int,
-  input_tokens int, output_tokens int, cost_usd numeric(10,5),
-  error text,
-  started_at timestamptz NOT NULL DEFAULT now(),
-  finished_at timestamptz,
-  UNIQUE (document_id, scanner_version)
-);
+**איך מזהים "בעלים":** פונקציה `SECURITY DEFINER` משנה את `current_user` אבל לא את `session_user` ולא את ההגדרה `role`. בקשה דרך ה-API מגיעה עם `session_user = authenticator` ו-`role` של anon, ‏authenticated או service_role. כל קריאה אחרת (SQL Editor או psql כ-`postgres`) נחשבת בעלים ונרשמת עם `decided_via = 'owner'`.
 
--- 3. Candidates (pending / approved / rejected)
-CREATE TABLE property_photo_candidates (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  property_id uuid NOT NULL REFERENCES properties (id) ON DELETE CASCADE,
-  source_document_id uuid NOT NULL REFERENCES property_documents (id) ON DELETE CASCADE,
-  source_kind text NOT NULL CHECK (source_kind IN ('pdf_embedded','pdf_render_crop','direct_image','docx_media')),
-  page int CHECK (page IS NULL OR page >= 1),
-  bbox int[] CHECK (bbox IS NULL OR (array_length(bbox,1) = 4)),   -- 0..1000 page coords
-  sha256 text NOT NULL CHECK (sha256 ~ '^[0-9a-f]{64}$'),
-  dhash bit(64),
-  width int NOT NULL CHECK (width > 0), height int NOT NULL CHECK (height > 0),
-  storage_path text NOT NULL UNIQUE,                                -- property-photo-candidates bucket
-  classification text NOT NULL CHECK (classification IN ('facade','interior','view','plan','map','junk')),
-  subject text,
-  quality text NOT NULL CHECK (quality IN ('high','medium','low')),
-  quality_score smallint CHECK (quality_score BETWEEN 1 AND 5),
-  flags jsonb NOT NULL DEFAULT '{}'::jsonb,                         -- faces, license_plates, personal_items, ...
-  blur_required boolean NOT NULL DEFAULT false,
-  confidence real,
-  model text NOT NULL, scanner_version text NOT NULL,
-  duplicate_of uuid REFERENCES property_photo_candidates (id),
-  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected')),
-  rejected_reason text,                                             -- 'auto_junk', 'duplicate', 'or', ...
-  decided_at timestamptz, decided_by uuid, decided_via text CHECK (decided_via IN ('chat','admin')),
-  public_path text UNIQUE,                                          -- property-images/properties/<id>/<sha>.jpg
-  is_cover boolean NOT NULL DEFAULT false,
-  sort_order int,
-  published_at timestamptz,
-  created_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (property_id, sha256),
-  CHECK (status <> 'approved' OR (decided_at IS NOT NULL AND public_path IS NOT NULL))
-);
-CREATE UNIQUE INDEX property_photo_one_cover ON property_photo_candidates (property_id) WHERE is_cover;
-
--- 4. Public view: approved + active listing only. Same pattern as property_documents_public (012).
-CREATE VIEW property_photos_public WITH (security_barrier = true) AS
-SELECT c.id, c.property_id, c.public_path, c.classification, c.subject, c.is_cover, c.sort_order
-FROM property_photo_candidates c JOIN properties p ON p.id = c.property_id
-WHERE c.status = 'approved' AND p.status = 'active' AND NOT p.is_archived;
-GRANT SELECT ON property_photos_public TO anon;
--- No anon grant on the base table.
-
--- 5. Guard: service_role cannot set status = 'approved' (like the 010 guard on properties).
---    Approval only via approve_property_photo(id, set_cover) / reject_property_photo(id, reason),
---    SECURITY DEFINER + is_admin(), with an audit_log row.
-
--- 6. Private bucket property-photo-candidates (DO block like 012: public = false,
---    image/jpeg|png|webp only, service_role + is_admin() policies, no anon policy).
-```
+**לא השתנה:** ‏`properties_guard_publication` ו-`properties_with_days_left` (016), ‏`approve_property` (010), התצוגה והמדיניות של 012, עמודות הפנייה של 014 והטבלאות של 015.
 
 הערות:
-- פרסום לבאקט `property-images` הוא העתקה של הקובץ אחרי ניקוי: הסרת EXIF ומיקום, ‏JPEG באיכות 82, עד 2000px. הנתיב הוא `properties/<property_id>/<sha256>.jpg`, כך שהוא יציב ואידמפוטנטי. כתיבה רק ל-`service_role`, כמו ב-007.
-- תמונה ראשית: אם לנכס אין `image_url`, או שאור ביקש "קאבר", הפונקציה מעדכנת `image_url`, ‏`image_source = 'uploaded'`, ‏`image_is_illustrative = false`, ‏`image_captured_at = document_date`. על נכס שכבר אושר, טריגר 010 ו-016 נועל עמודות מפני `service_role`. לכן העדכון חייב לעבור בפונקציה `SECURITY DEFINER`, כמו `approve_property()`. צריך לוודא בבדיקות שהטריגר לא הופך את זה להצעה (`property_change_proposals`).
-- דחייה הפיכה: `rejected` אפשר להחזיר ל-`pending`. ביטול אישור מוחק את הקובץ מ-`property-images` ומנקה את `public_path`.
+- פרסום לבאקט `property-images` הוא העתקה של הקובץ אחרי ניקוי: הסרת EXIF ומיקום, ‏JPEG באיכות 82, עד 2000px. הנתיב יציב ואידמפוטנטי. כתיבה רק ל-`service_role`, כמו ב-007.
+- תמונה שנדחתה אפשר לאשר שוב ישירות דרך `approve_property_photo`.
 
 ## תהליך האישור של אור
 
@@ -284,13 +222,16 @@ GRANT SELECT ON property_photos_public TO anon;
 > (תמונות ממוזערות מצורפות. מפות ותשריטים ממתינים בנפרד. junk נדחה אוטומטית: 0)
 > תענה למשל: "אשר 1,3-8, קאבר 1, דחה 2"
 
-- בובו רושם את ההחלטה עם `decided_via = 'chat'` ועם הפניה להודעה. ההחלטה מתבצעת דרך פונקציית האישור, כמשתמש אדמין של אור או כבעלים מהמק של אור, כמו המיגרציות. `service_role` לא יכול לאשר.
+- בובו מבצע את ההחלטה של אור דרך `approve_property_photo` / `reject_property_photo`: כבעלים של המסד כל עוד אין משתמש אדמין (`decided_via = 'owner'`), ובהמשך כמשתמש האדמין של אור (`decided_via = 'admin'`, עם `decided_by`). הפניה להודעה בצ'אט נשמרת ב-`decision_note`. `service_role` לא יכול לאשר.
+- אחרי האישור הסקריפט מעלה עותק נקי ל-`property-images` וקורא ל-`mark_property_photo_published`. רק אז התמונה מופיעה ב-`property_photos_public`.
 - תמונה עם `blur_required` מוצגת עם אזהרה ולא מתפרסמת עד שאור מחליט: לטשטש או לדחות.
 - מפות ותשריטים (`plan`, ‏`map`) לא יוצגו באתר כברירת מחדל. ראו החלטות פתוחות.
 
 **שלב 4, מסך אדמין:** מסך `/photos` באפליקציית `admin/`. תור לפי נכס, תמונות ממוזערות בכתובות חתומות, כפתורים לאשר, לדחות, לסמן קאבר, לסמן לטשטוש ולשנות סדר, וסינון לפי סיווג ודגלים. ההרשאה כמו בשאר האדמין: ‏`is_admin()`.
 
 ## הערכת עלות
+
+**בשלב הידני העלות היא $0:** אין קריאה למודל. הטבלה למטה רלוונטית רק אם נעבור לסיווג אוטומטי. ב-Gemini 2.5 Flash בשכבה החינמית, הנפח הצפוי (כ-600 דפים בחודש) נכנס בקרדיט החינמי של $5.
 
 **מחירים (נבדקו ב-29/10/2026):** ‏Vercel AI Gateway גובה את מחיר המחירון של הספק, בלי תוספת ([AI Gateway Pricing](https://vercel.com/docs/ai-gateway/pricing)). המחירון של Anthropic ([Pricing](https://platform.claude.com/docs/en/about-claude/pricing)) לכל מיליון טוקנים:
 
@@ -311,7 +252,7 @@ GRANT SELECT ON property_photos_public TO anon;
 | 8 תמונות וואטסאפ | ‏≈ $0.003 | ‏≈ $0.03 | ‏≈ $0.06 |
 | **חודש:** 50 מסמכים, כ-600 דפים | **≈ $0.21** | **≈ $2.1** | **≈ $4.3** |
 
-המלצה: Haiku 5.5 כברירת מחדל. אפשר לשלוח ל-Sonnet 5.5 רק דפים ש-Haiku סימן ב-`confidence` מתחת ל-0.6.
+ההמלצה המקורית הייתה Haiku 5.5. **ההחלטה של אור:** קודם ידני, ואחר כך Gemini בשכבה החינמית, כדי לא לקנות קרדיט ולא לוותר על ה-$5 החינמיים.
 
 ### ⚠️ ממצא חשוב: Claude לא נכלל בקרדיט החינמי של AI Gateway
 
@@ -320,8 +261,8 @@ GRANT SELECT ON property_photos_public TO anon;
 - **רכישה של AI Gateway Credits** (אפשר גם $5) מעבירה את הצוות לשכבה בתשלום: כל המודלים, בלי מגבלות קצב של Gateway. **אז הקרדיט החינמי החודשי מפסיק.** קרדיט שנרכש פג אחרי שנה. תוכנית ה-Hosting נשארת Hobby. בעלות של כ-$0.2 לחודש עם Haiku 5.5, ‏$5 יספיקו לתקופה ארוכה. צריך להגדיר Budget בדשבורד.
 
 **האפשרויות לאור:**
-1. **(מומלץ)** לקנות $5 של AI Gateway Credits, לעבוד עם Claude Haiku 5.5 ולהגדיר Budget. זה מוותר על ה-$5 החינמיים לחודש.
-2. להישאר בחינם עם מודל ראייה שכלול בשכבה החינמית (למשל `google/gemini-2.5-flash`), ולעבור ל-Claude אחר כך. הקוד זהה, רק `PHOTO_VISION_MODEL` משתנה.
+1. לקנות $5 של AI Gateway Credits, לעבוד עם Claude Haiku 5.5 ולהגדיר Budget. זה מוותר על ה-$5 החינמיים לחודש.
+2. **(נבחר, לשלב האוטומטי)** להישאר בחינם עם מודל ראייה שכלול בשכבה החינמית (`google/gemini-2.5-flash`), ולעבור ל-Claude אחר כך אם צריך. הקוד זהה, רק `PHOTO_VISION_MODEL` משתנה.
 3. מפתח API ישיר של Anthropic, מחוץ ל-Gateway. ‏BYOK דרך Gateway דורש בכל מקרה קרדיט שנרכש.
 
 ## סיכונים
@@ -330,7 +271,7 @@ GRANT SELECT ON property_photos_public TO anon;
 |---|---|---|
 | זכויות יוצרים על תמונות השמאי | תלונה מהשמאי או מהכונס | אור אישר להציג. כדאי לבקש מהמשרד אישור כללי בפנייה, ולהסיר מיד אם מבקשים |
 | פרטיות: פנים, לוחיות רישוי, דירה מאוכלסת (כפר ורדים) | פגיעה בדיירים | דגלים, `blur_required`, אור מאשר כל תמונה, ‏EXIF מוסר |
-| מסגרות לא מדויקות מ-Claude | חיתוך חלקי | ריפוד של 2%, הצמדה לתמונה המוטמעת או לרצועות, אור רואה את החיתוך לפני פרסום |
+| מסגרות לא מדויקות מהמסווג | חיתוך חלקי | ריפוד של 2%, הצמדה לתמונה המוטמעת או לרצועות, אור רואה את החיתוך לפני פרסום |
 | סריקות אפורות באיכות נמוכה (מודיעין) | תמונה לא אטרקטיבית | `quality = low`, ‏אור מחליט. עדיף לבקש מהמשרד קבצים מקוריים |
 | הזרקת פרומפט מטקסט במסמך | סיווג שגוי | אין כלים, הפלט מוגבל לסכמה, אור מאשר הכל |
 | שליחת מסמכים פרטיים לספק ה-AI | חשיפת מידע | שולחים רק דפים שיש בהם תמונות (דפי טקסט עם שמות לא נשלחים). ‏ZDR ב-Gateway זמין רק ב-Pro. מדיניות השמירה של Anthropic חלה |
@@ -343,14 +284,14 @@ GRANT SELECT ON property_photos_public TO anon;
 | שלב | מה | גודל | מותנה ב |
 |---|---|---|---|
 | 0 | המסמך הזה (PR טיוטה) | S | — |
-| 1 | מיגרציה 017 עם בדיקות. ‏`scripts/photos-scan.ts` במצב `--dry-run`, שכותב רק לתיקייה מקומית ולדוח. הרצה על ניר 17, מודיעין וכפר ורדים, והשוואה לממצאים כאן | M | אישור אור למיגרציה ולמסלול החיוב |
-| 2 | כתיבה למועמדות, אישור בצ'אט, פרסום ל-`property-images`, ‏`property_photos_public`, גלריה בעמוד הנכס (Personal Fronti) | M | שלב 1 |
-| 3 | הפעלה אוטומטית: GitHub Actions יומי ו-webhook של Supabase על הכנסת מסמך | S | שלב 2 |
+| 1 | ✍️ מיגרציה 017 עם בדיקות ו-verify (כתובה, לא הורצה). אחרי הרצה: בובו מחלץ ומסווג ידנית בשגרה יומית, כותב מועמדות, אור מאשר בצ'אט | M | אישור אור להרצת 017 |
+| 2 | פרסום ל-`property-images`, ‏`property_photos_public`, גלריה בעמוד הנכס (Personal Fronti) | M | שלב 1 |
+| 3 | רק אם הנפח יגדל: `scripts/photos-scan.ts` עם Gemini בשכבה החינמית (`PHOTO_VISION_MODEL`), GitHub Actions יומי ו-webhook של Supabase על הכנסת מסמך | M | שלב 2 |
 | 4 | מסך `/photos` באדמין | M | שלב 2 ואדמין חי |
 
 ## החלטות פתוחות לאור
 
-1. 💭 מסלול החיוב ל-Claude: לקנות $5 קרדיט (מומלץ), או להתחיל במודל מהשכבה החינמית.
+1. ✅ הוחלט: ידני קודם, Gemini בשכבה החינמית אחר כך. אין קנייה של קרדיט.
 2. 💭 להציג תשריטים ומפות באתר, או רק חזית, פנים ונוף?
 3. 💭 תמונה עם פנים או לוחית: לטשטש ידנית או לדחות?
 4. 💭 איך בוחרים תמונה ראשית: החזית באיכות הכי גבוהה כברירת מחדל, או תמיד אור?

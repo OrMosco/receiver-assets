@@ -178,10 +178,11 @@ before(async () => {
     '014_outreach_tracking.sql',
     '015_ad_sources.sql',
     '016_property_location.sql',
+    '017_property_photos.sql',
   ]);
   const second = await migrate(url);
   assert.deepEqual(second.applied, []);
-  assert.equal(second.skipped.length, 15);
+  assert.equal(second.skipped.length, 16);
   pool = new pg.Pool({
     ...pgConfig(url),
     options: '-c search_path=public',
@@ -2021,5 +2022,432 @@ describe('original ads (015)', { concurrency: 1 }, () => {
       assert.equal(written.rows[0]?.lat, 31.5);
       assert.equal(written.rows[0]?.geo_source, 'address');
     });
+  });
+});
+
+const PHOTO_DOC_SHA = 'd'.repeat(64);
+
+async function insertPhotoDocument(propertyId: string, options: { mime?: string; docType?: string; sha?: string } = {}) {
+  const sha = options.sha ?? PHOTO_DOC_SHA;
+  const mime = options.mime ?? 'application/pdf';
+  const row = await one<{ id: string }>(
+    `INSERT INTO property_documents (
+       property_id, doc_type, file_name, storage_path, mime_type, size_bytes, sha256, document_date
+     ) VALUES ($1, $2, 'shuma.pdf', $3, $4, 1000, $5, '2026-09-01')
+     RETURNING id`,
+    [propertyId, options.docType ?? 'appraisal', `properties/${propertyId}/${sha}-shuma`, mime, sha],
+  );
+  return row.id;
+}
+
+const CANDIDATE_INSERT = `
+  INSERT INTO property_photo_candidates (
+    property_id, source_document_id, source_kind, page, bbox, sha256, width, height,
+    storage_path, classification, quality, flags, blur_required, classifier, scanner_version
+  ) VALUES ($1, $2, 'pdf_embedded', 7, $3, $4, 1600, 1200, $5, $6, 'high', $7, $8, 'bobo-manual', 'v1')
+  RETURNING id`;
+
+function candidateParams(
+  propertyId: string,
+  documentId: string,
+  sha: string,
+  options: { bbox?: number[] | null; path?: string; classification?: string; flags?: object; blur?: boolean } = {},
+) {
+  return [
+    propertyId,
+    documentId,
+    options.bbox === undefined ? [100, 120, 900, 700] : options.bbox,
+    sha,
+    options.path ?? `properties/${propertyId}/${sha}.jpg`,
+    options.classification ?? 'facade',
+    JSON.stringify(options.flags ?? {}),
+    options.blur ?? false,
+  ];
+}
+
+async function insertCandidate(
+  propertyId: string,
+  documentId: string,
+  sha: string,
+  options: Parameters<typeof candidateParams>[3] = {},
+): Promise<string> {
+  const row = await one<{ id: string }>(CANDIDATE_INSERT, candidateParams(propertyId, documentId, sha, options));
+  return row.id;
+}
+
+async function asService<T>(run: (client: pg.PoolClient) => Promise<T>): Promise<T> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(`SELECT set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ role: 'service_role' })]);
+    await client.query('SET LOCAL ROLE service_role');
+    const result = await run(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+describe('property photos (017)', { concurrency: 1 }, () => {
+  beforeEach(async () => {
+    await pool.query(`
+      TRUNCATE property_photo_candidates, property_document_photo_scans, property_documents,
+        audit_log, admin_users, alerts, subscriber_preferences, properties, subscribers, receivers, areas
+      RESTART IDENTITY CASCADE
+    `);
+    await pool.query(`DELETE FROM storage.objects WHERE bucket_id IN ('property-images', 'property-photo-candidates')`);
+    await pool.query(`INSERT INTO admin_users (user_id, email) VALUES ($1, 'or@example.org')`, [ADMIN_ID]);
+  });
+
+  it('accepts photos, DOCX, and tenders in property_documents and never publishes a raw image', async () => {
+    const propertyId = await insertProperty({ address: 'Photo docs 1', status: 'active' });
+    await insertPhotoDocument(propertyId, { mime: 'image/jpeg', docType: 'photo', sha: '1'.repeat(64) });
+    await insertPhotoDocument(propertyId, { mime: 'image/heic', docType: 'photo', sha: '2'.repeat(64) });
+    await insertPhotoDocument(propertyId, {
+      mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      docType: 'tender',
+      sha: '3'.repeat(64),
+    });
+    // 012 rules still hold.
+    await expectPgCode(() => insertPhotoDocument(propertyId, { mime: 'image/gif', sha: '4'.repeat(64) }), '23514');
+    await expectPgCode(() => insertPhotoDocument(propertyId, { docType: 'selfie', sha: '5'.repeat(64) }), '23514');
+    await expectPgCode(
+      () =>
+        pool.query(
+          `UPDATE property_documents
+           SET approved_for_publish = true, approved_at = now(), approved_by = $1
+           WHERE mime_type = 'image/jpeg'`,
+          [ADMIN_ID],
+        ),
+      '23514',
+    );
+    const pdf = await insertPhotoDocument(propertyId, { sha: '6'.repeat(64) });
+    await pool.query(
+      `UPDATE property_documents SET approved_for_publish = true, approved_at = now(), approved_by = $1 WHERE id = $2`,
+      [ADMIN_ID, pdf],
+    );
+    const publicDocs = await withRole('anon', (client) =>
+      client.query<{ id: string }>('SELECT id FROM property_documents_public'),
+    );
+    assert.deepEqual(publicDocs.rows.map((row) => row.id), [pdf]);
+  });
+
+  it('creates a private candidate bucket and keeps candidates and scans away from anon', async () => {
+    const bucket = await one<{ public: boolean }>(
+      `SELECT public FROM storage.buckets WHERE id = 'property-photo-candidates'`,
+    );
+    assert.equal(bucket.public, false);
+    const policies = await pool.query<{ policyname: string; roles: string; qual: string | null }>(`
+      SELECT policyname, roles::text AS roles, qual
+      FROM pg_policies
+      WHERE schemaname = 'storage' AND tablename = 'objects' AND policyname LIKE 'property_photo_candidates_%'
+    `);
+    assert.deepEqual(policies.rows.map((row) => row.policyname).sort(), [
+      'property_photo_candidates_admin_read',
+      'property_photo_candidates_service_all',
+    ]);
+    for (const row of policies.rows) {
+      assert.doesNotMatch(row.roles, /anon/);
+      if (row.roles.includes('authenticated')) {
+        assert.match(row.qual ?? '', /is_admin/);
+      }
+    }
+
+    for (const table of ['property_photo_candidates', 'property_document_photo_scans']) {
+      await expectRoleDenied('anon', `SELECT 1 FROM ${table}`);
+      const rls = await one<{ relrowsecurity: boolean }>(
+        `SELECT relrowsecurity FROM pg_class WHERE oid = $1::regclass`,
+        [table],
+      );
+      assert.equal(rls.relrowsecurity, true);
+    }
+    await expectRoleDenied('service_role', 'DELETE FROM property_photo_candidates');
+
+    const privileges = await one<Record<string, boolean>>(`
+      SELECT
+        has_function_privilege('anon', 'approve_property_photo(uuid, boolean, integer, text)', 'EXECUTE') AS anon_approve,
+        has_function_privilege('service_role', 'approve_property_photo(uuid, boolean, integer, text)', 'EXECUTE')
+          AS service_approve,
+        has_function_privilege('service_role', 'reject_property_photo(uuid, text, text)', 'EXECUTE') AS service_reject,
+        has_function_privilege('authenticated', 'approve_property_photo(uuid, boolean, integer, text)', 'EXECUTE')
+          AS authenticated_approve,
+        has_function_privilege('service_role', 'mark_property_photo_published(uuid)', 'EXECUTE') AS service_publish,
+        has_function_privilege('anon', 'mark_property_photo_published(uuid)', 'EXECUTE') AS anon_publish,
+        has_table_privilege('anon', 'property_photos_public', 'SELECT') AS anon_view
+    `);
+    assert.deepEqual(privileges, {
+      anon_approve: false,
+      service_approve: false,
+      service_reject: false,
+      authenticated_approve: true,
+      service_publish: true,
+      anon_publish: false,
+      anon_view: true,
+    });
+
+    // A logged-in user who is not an admin sees no rows.
+    const propertyId = await insertProperty({ address: 'Photo hidden 2', status: 'active' });
+    const documentId = await insertPhotoDocument(propertyId);
+    await insertCandidate(propertyId, documentId, 'e'.repeat(64));
+    const outsider = await asUser(OUTSIDER_ID, (client) => client.query('SELECT 1 FROM property_photo_candidates'));
+    assert.equal(outsider.rowCount, 0);
+    const admin = await asUser(ADMIN_ID, (client) => client.query('SELECT 1 FROM property_photo_candidates'));
+    assert.equal(admin.rowCount, 1);
+  });
+
+  it('lets the script write pending candidates and scans but never approve or publish', async () => {
+    const propertyId = await insertProperty({ address: 'Photo script 3', status: 'active' });
+    const documentId = await insertPhotoDocument(propertyId);
+    const sha = 'f'.repeat(64);
+
+    const candidateId = await asService(async (client) => {
+      await client.query(
+        `INSERT INTO property_document_photo_scans (document_id, scanner_version, classifier)
+         VALUES ($1, 'v1', 'bobo-manual')`,
+        [documentId],
+      );
+      await client.query(
+        `UPDATE property_document_photo_scans
+         SET status = 'done', finished_at = now(), pages_total = 12, candidates_found = 1
+         WHERE document_id = $1`,
+        [documentId],
+      );
+      const inserted = await client.query<{ id: string }>(CANDIDATE_INSERT, candidateParams(propertyId, documentId, sha));
+      return inserted.rows[0].id;
+    });
+    await expectPgCode(
+      () =>
+        pool.query(
+          `INSERT INTO property_document_photo_scans (document_id, scanner_version, classifier) VALUES ($1, 'v1', 'x')`,
+          [documentId],
+        ),
+      '23505',
+    );
+
+    await withRole('service_role', async (client) => {
+      await expectPgCode(
+        () => client.query(`UPDATE property_photo_candidates SET status = 'approved' WHERE id = $1`, [candidateId]),
+        '42501',
+      );
+    });
+    for (const change of [
+      `public_path = 'properties/' || property_id || '/' || sha256 || '.jpg'`,
+      `published_at = now()`,
+      `decided_via = 'owner'`,
+    ]) {
+      await withRole('service_role', async (client) => {
+        await expectPgCode(
+          () => client.query(`UPDATE property_photo_candidates SET ${change} WHERE id = $1`, [candidateId]),
+          '42501',
+        );
+      });
+    }
+    await withRole('service_role', async (client) => {
+      await expectPgCode(
+        () =>
+          client.query(
+            `INSERT INTO property_photo_candidates (
+               property_id, source_document_id, source_kind, page, sha256, width, height, storage_path,
+               classification, quality, classifier, scanner_version, status, decided_at, decided_via, public_path
+             ) VALUES ($1, $2, 'pdf_embedded', 1, $3, 10, 10, $4, 'facade', 'high', 'x', 'v1',
+               'approved', now(), 'owner', $5)`,
+            [propertyId, documentId, '9'.repeat(64), `properties/${propertyId}/${'9'.repeat(64)}.jpg`,
+              `properties/${propertyId}/${'9'.repeat(64)}.jpg`],
+          ),
+        '42501',
+      );
+    });
+    await expectRoleDenied('service_role', 'SELECT approve_property_photo($1)', [candidateId]);
+    await expectRoleDenied('service_role', 'SELECT mark_property_photo_published($1)', [candidateId]);
+
+    // Pending rows can be reclassified, and junk can be rejected automatically.
+    await asService(async (client) => {
+      await client.query(
+        `UPDATE property_photo_candidates SET classification = 'interior', subject = 'living room' WHERE id = $1`,
+        [candidateId],
+      );
+      await client.query(
+        `UPDATE property_photo_candidates
+         SET status = 'rejected', rejected_reason = 'auto_junk', decided_at = now(), decided_via = 'auto'
+         WHERE id = $1`,
+        [candidateId],
+      );
+    });
+    const audit = await pool.query<{ action: string }>(
+      `SELECT action FROM audit_log WHERE table_name = 'property_photo_candidates' AND row_id = $1`,
+      [candidateId],
+    );
+    assert.deepEqual(audit.rows.map((row) => row.action).sort(), ['insert', 'status_change', 'update']);
+    // Once decided, the script cannot edit it.
+    await withRole('service_role', async (client) => {
+      await expectPgCode(
+        () => client.query(`UPDATE property_photo_candidates SET subject = 'x' WHERE id = $1`, [candidateId]),
+        '42501',
+      );
+    });
+  });
+
+  it('checks crop boxes, paths, blur flags, and that the document belongs to the same property', async () => {
+    const propertyId = await insertProperty({ address: 'Photo checks 4', status: 'active' });
+    const otherId = await insertProperty({ address: 'Photo checks other 5', status: 'active' });
+    const documentId = await insertPhotoDocument(propertyId);
+    const sha = (digit: string) => digit.repeat(64);
+
+    await expectPgCode(() => insertCandidate(propertyId, documentId, sha('1'), { bbox: [0, 0, 1200, 10] }), '23514');
+    await expectPgCode(() => insertCandidate(propertyId, documentId, sha('1'), { bbox: [500, 0, 100, 10] }), '23514');
+    await expectPgCode(() => insertCandidate(propertyId, documentId, sha('1'), { bbox: [1, 2, 3] }), '23514');
+    await expectPgCode(
+      () => insertCandidate(propertyId, documentId, sha('1'), { path: `properties/${propertyId}/other.jpg` }),
+      '23514',
+    );
+    await expectPgCode(
+      () => insertCandidate(propertyId, documentId, sha('1'), { path: `properties/${otherId}/${sha('1')}.jpg` }),
+      '23514',
+    );
+    await expectPgCode(
+      () => insertCandidate(propertyId, documentId, sha('1'), { flags: { faces: true }, blur: false }),
+      '23514',
+    );
+    await expectPgCode(
+      () => insertCandidate(propertyId, documentId, sha('1'), { classification: 'selfie' }),
+      '23514',
+    );
+    await expectPgCode(() => insertCandidate(otherId, documentId, sha('1'), {
+      path: `properties/${otherId}/${sha('1')}.jpg`,
+    }), '23503');
+
+    await insertCandidate(propertyId, documentId, sha('1'), { bbox: null });
+    await expectPgCode(() => insertCandidate(propertyId, documentId, sha('1')), '23505');
+  });
+
+  it('publishes only approved, uploaded photos of a public listing', async () => {
+    const activeId = await insertProperty({ address: 'Photo public 6', status: 'active' });
+    const newId = await insertProperty({ address: 'Photo new 7', status: 'new' });
+    const archivedId = await insertProperty({
+      address: 'Photo archived 8',
+      status: 'active',
+      isArchived: true,
+      archivedAt: '2020-01-01T00:00:00Z',
+    });
+    const sha = (digit: string) => digit.repeat(64);
+    const activeDoc = await insertPhotoDocument(activeId);
+    const newDoc = await insertPhotoDocument(newId);
+    const archivedDoc = await insertPhotoDocument(archivedId);
+
+    const approvedId = await insertCandidate(activeId, activeDoc, sha('1'));
+    const pendingId = await insertCandidate(activeId, activeDoc, sha('2'));
+    const unpublishedId = await insertCandidate(activeId, activeDoc, sha('3'));
+    const newListingId = await insertCandidate(newId, newDoc, sha('4'), {
+      path: `properties/${newId}/${sha('4')}.jpg`,
+    });
+    const archivedListingId = await insertCandidate(archivedId, archivedDoc, sha('5'), {
+      path: `properties/${archivedId}/${sha('5')}.jpg`,
+    });
+
+    // Or approves as admin. The owner (no admin user yet) can too.
+    const path = await asUser(ADMIN_ID, async (client) => {
+      const result = await client.query<{ path: string }>('SELECT approve_property_photo($1) AS path', [approvedId]);
+      return result.rows[0].path;
+    });
+    assert.equal(path, `properties/${activeId}/${sha('1')}.jpg`);
+    for (const id of [unpublishedId, newListingId, archivedListingId]) {
+      await pool.query('SELECT approve_property_photo($1)', [id]);
+    }
+    const decided = await one<{ decided_via: string; decided_by: string | null }>(
+      'SELECT decided_via, decided_by FROM property_photo_candidates WHERE id = $1',
+      [approvedId],
+    );
+    assert.deepEqual(decided, { decided_via: 'admin', decided_by: ADMIN_ID });
+    const ownerDecided = await one<{ decided_via: string; decided_by: string | null }>(
+      'SELECT decided_via, decided_by FROM property_photo_candidates WHERE id = $1',
+      [unpublishedId],
+    );
+    assert.deepEqual(ownerDecided, { decided_via: 'owner', decided_by: null });
+
+    await expectPgCode(
+      () => asUser(OUTSIDER_ID, (client) => client.query('SELECT approve_property_photo($1)', [pendingId])),
+      '42501',
+    );
+
+    // Nothing is public before the file is uploaded and published.
+    let visible = await withRole('anon', (client) => client.query('SELECT id FROM property_photos_public'));
+    assert.equal(visible.rowCount, 0);
+
+    await asService((client) => client.query('SELECT mark_property_photo_published($1)', [approvedId])).then(
+      () => assert.fail('published without a file'),
+      (error) => assert.equal(pgErrorCode(error), 'P0002'),
+    );
+    for (const [propertyId, digit] of [[activeId, '1'], [newId, '4'], [archivedId, '5']]) {
+      await pool.query(`INSERT INTO storage.objects (bucket_id, name) VALUES ('property-images', $1)`, [
+        `properties/${propertyId}/${sha(digit)}.jpg`,
+      ]);
+    }
+    await asService(async (client) => {
+      for (const id of [approvedId, newListingId, archivedListingId]) {
+        await client.query('SELECT mark_property_photo_published($1)', [id]);
+      }
+    });
+
+    visible = await withRole('anon', (client) => client.query('SELECT * FROM property_photos_public'));
+    assert.deepEqual(visible.rows.map((row) => row.id), [approvedId]);
+    assert.deepEqual(Object.keys(visible.rows[0]).sort(), [
+      'classification',
+      'height',
+      'id',
+      'is_cover',
+      'property_id',
+      'public_path',
+      'published_at',
+      'sort_order',
+      'subject',
+      'width',
+    ]);
+
+    // Cover: copies the URL into properties.image_url as a real uploaded photo.
+    const url = `https://example.supabase.co/storage/v1/object/public/property-images/${path}`;
+    await expectPgCode(
+      () => pool.query('SELECT set_property_cover_photo($1, $2)', [approvedId, 'https://evil.example/x.jpg']),
+      '22023',
+    );
+    await asUser(ADMIN_ID, (client) => client.query('SELECT set_property_cover_photo($1, $2)', [approvedId, url]));
+    const cover = await one<{ image_url: string; image_source: string; image_is_illustrative: boolean }>(
+      'SELECT image_url, image_source, image_is_illustrative FROM properties WHERE id = $1',
+      [activeId],
+    );
+    assert.deepEqual(cover, { image_url: url, image_source: 'uploaded', image_is_illustrative: false });
+
+    // Rejecting a published cover takes it off the site and off the listing.
+    await pool.query(`SELECT reject_property_photo($1, 'or')`, [approvedId]);
+    visible = await withRole('anon', (client) => client.query('SELECT id FROM property_photos_public'));
+    assert.equal(visible.rowCount, 0);
+    const after = await one<{ image_url: string | null; status: string; public_path: string | null }>(
+      `SELECT p.image_url, c.status, c.public_path
+       FROM property_photo_candidates AS c JOIN properties AS p ON p.id = c.property_id
+       WHERE c.id = $1`,
+      [approvedId],
+    );
+    assert.deepEqual(after, { image_url: null, status: 'rejected', public_path: path });
+  });
+
+  it('refuses a photo with faces or plates unless Or allows it', async () => {
+    const propertyId = await insertProperty({ address: 'Photo faces 9', status: 'active' });
+    const documentId = await insertPhotoDocument(propertyId);
+    const id = await insertCandidate(propertyId, documentId, '7'.repeat(64), {
+      flags: { faces: true },
+      blur: true,
+    });
+    await expectPgCode(() => pool.query('SELECT approve_property_photo($1)', [id]), '22023');
+    await pool.query('SELECT approve_property_photo($1, p_allow_flagged => true)', [id]);
+    const row = await one<{ status: string }>('SELECT status FROM property_photo_candidates WHERE id = $1', [id]);
+    assert.equal(row.status, 'approved');
+    await expectPgCode(() => pool.query('SELECT approve_property_photo($1)', [null]), '22023');
+    await expectPgCode(
+      () => pool.query('SELECT approve_property_photo($1)', ['00000000-0000-4000-8000-000000000000']),
+      'P0002',
+    );
   });
 });
