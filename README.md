@@ -40,6 +40,8 @@ ALLOW_DEV_SEED=1 npm run seed
 | `npm run migrate` | Apply SQL files in `migrations/` |
 | `npm run seed` | Load `db/dev/seed.sql` when `ALLOW_DEV_SEED=1`. Refuses `NODE_ENV=production`. |
 | `npm run archive` | Archive expired or closed properties |
+| `npm run geocode` | Fill `lat`/`lng` for properties that do not have a point yet. Does not overwrite `geo_source = manual` |
+| `npm run test:unit` | Geocoder tests with mocked HTTP. No database |
 | `npm test` | Reset schema `public` on `TEST_DATABASE_URL`, migrate, and run the checks |
 
 The Supabase database is already named `postgres`. These commands do not create a database.
@@ -58,7 +60,7 @@ The service role key bypasses these policies. Keep it on the server in `SUPABASE
 With the anon key the site can:
 
 - Read `areas`.
-- Read `properties` and `properties_with_days_left` only when `status` is `active` and the row is not archived. That includes `image_url`, `image_source`, `image_is_illustrative`, `image_captured_at`, `days_left`, `days_to_auction`, `gush`, `helka`, `sub_helka`, and `rooms`. It does not include `reviewed_at`, `reviewed_by`, `legacy_unreviewed`, or the lawyer-outreach columns (`outreach_status`, `outreach_sent_at`, `outreach_replied_at`, `outreach_reply_has_documents`, `outreach_reply_summary`, `outreach_reply_count`, `not_receivership`), and anon cannot select those columns on `properties`. The view runs as the caller, so the same filter applies. When `image_is_illustrative` is true, the UI must say the photo is of the area, not of the property. Anon has `SELECT` only on `properties_with_days_left` and on `receivers_public`. `authenticated` may `SELECT` the property view, but it has no row policy on `properties`, so that read returns no rows. Table policies are unchanged.
+- Read `properties` and `properties_with_days_left` only when `status` is `active` and the row is not archived. That includes `image_url`, `image_source`, `image_is_illustrative`, `image_captured_at`, `days_left`, `days_to_auction`, `gush`, `helka`, `sub_helka`, `rooms`, `lat`, and `lng`. It does not include `reviewed_at`, `reviewed_by`, `legacy_unreviewed`, `geo_source`, `geo_precision`, `geocoded_at`, or the lawyer-outreach columns (`outreach_status`, `outreach_sent_at`, `outreach_replied_at`, `outreach_reply_has_documents`, `outreach_reply_summary`, `outreach_reply_count`, `not_receivership`), and anon cannot select those columns on `properties`. The view runs as the caller, so the same filter applies. When `image_is_illustrative` is true, the UI must say the photo is of the area, not of the property. Anon has `SELECT` only on `properties_with_days_left` and on `receivers_public`. `authenticated` may `SELECT` the property view, but it has no row policy on `properties`, so that read returns no rows. Table policies are unchanged.
 - Read a receiver's `id`, `name`, and `law_firm` from `receivers_public` (or those columns on `receivers`). Email and phone on the receiver directory are not granted. The public contact for a listing is `properties.lawyer_email` and `properties.lawyer_phone`. Anon can read the phone the same way it can read the email.
 - Insert into `subscribers` and `subscriber_preferences` for the signup form.
 
@@ -151,6 +153,8 @@ There is no publication-source column (which newspaper the listing was scanned f
 `image_is_illustrative` defaults to false. Set it true when the picture shows the surrounding area rather than the property itself. The UI must label those images as illustrative.
 
 `image_captured_at` is the calendar date the photo was taken, for example the Street View capture date.
+
+`lat` and `lng` are one WGS84 point for the property. There is no parcel polygon. `geo_source` is `parcel` (a Survey of Israel centroid), `address` (Mapbox, kept only when the point falls inside the city), or `manual`. `geo_precision` is `parcel`, `street`, or `city`. `geocoded_at` is when that attempt finished. A finished attempt with `lat` and `lng` still null is waiting for a manual pin. The geocoder never overwrites `geo_source = manual`. Those three bookkeeping columns are not on `properties_with_days_left`, and anon cannot select them. `npm run geocode` fills points for rows that have not been attempted, using `DATABASE_URL` (the table owner) and, only when there is no block and parcel, `MAPBOX_TOKEN`. New properties go through the same function, `geocodeIngestedProperty`, after insert. There is no `ingest_listing` RPC in this repository yet.
 
 `status` is `new`, `pending_approval`, `active`, `closed`, or `not_relevant` (default `new`).
 
@@ -263,6 +267,7 @@ Leave these columns out of a Collec upsert. A full-row update that assigns them 
 - `properties (expires_at) WHERE NOT is_archived` — used by the archive job
 - `properties (lawyer_email)`, `properties (lawyer_phone) WHERE lawyer_phone IS NOT NULL`, `properties (receiver_id)`
 - `properties (gush, helka) WHERE gush IS NOT NULL AND helka IS NOT NULL`
+- `properties` GiST on `point(lng, lat)` WHERE `lat` and `lng` are set — bounding box, one point, not a polygon
 - `properties (id) WHERE legacy_unreviewed`
 - `properties (outreach_status) WHERE outreach_status <> 'not_sent'`
 - `property_outreach_log (property_id, created_at)`

@@ -316,6 +316,8 @@ function property(
     helka?: number | null;
     sub_helka?: number | null;
     rooms?: number | null;
+    lat?: number | null;
+    lng?: number | null;
   },
 ): Property {
   const normalized = normalizeAddress(row.address);
@@ -331,6 +333,8 @@ function property(
     helka: row.helka ?? null,
     sub_helka: row.sub_helka ?? null,
     rooms: row.rooms ?? null,
+    lat: row.lat ?? null,
+    lng: row.lng ?? null,
     normalized_address: normalized,
     dedup_key: dedupKey(row.address, row.auction_at),
     scanned_at: SEED_TIMESTAMP,

@@ -177,10 +177,11 @@ before(async () => {
     '012_property_documents.sql',
     '014_outreach_tracking.sql',
     '015_ad_sources.sql',
+    '016_property_location.sql',
   ]);
   const second = await migrate(url);
   assert.deepEqual(second.applied, []);
-  assert.equal(second.skipped.length, 14);
+  assert.equal(second.skipped.length, 15);
   pool = new pg.Pool({
     ...pgConfig(url),
     options: '-c search_path=public',
@@ -1881,5 +1882,144 @@ describe('original ads (015)', { concurrency: 1 }, () => {
       assert.equal(rows.rowCount, 1);
     });
     await expectRoleDenied('service_role', `INSERT INTO source_documents (source_type, raw_text) VALUES ('manual', 'x')`);
+  });
+
+  it('stores one WGS84 point, publishes lat/lng, and does not let service_role move a reviewed pin', async () => {
+    const columns = await pool.query<{ column_name: string; data_type: string }>(
+      `SELECT column_name, data_type
+       FROM information_schema.columns
+       WHERE table_schema = 'public'
+         AND table_name = 'properties'
+         AND column_name IN ('lat', 'lng', 'geo_source', 'geo_precision', 'geocoded_at')`,
+    );
+    const byName = new Map(columns.rows.map((column) => [column.column_name, column.data_type]));
+    assert.equal(byName.get('lat'), 'double precision');
+    assert.equal(byName.get('lng'), 'double precision');
+    assert.equal(byName.get('geo_source'), 'text');
+    assert.equal(byName.get('geo_precision'), 'text');
+    assert.equal(byName.get('geocoded_at'), 'timestamp with time zone');
+
+    const viewColumns = await pool.query<{ column_name: string }>(
+      `SELECT column_name
+       FROM information_schema.columns
+       WHERE table_schema = 'public' AND table_name = 'properties_with_days_left'`,
+    );
+    const viewNames = viewColumns.rows.map((row) => row.column_name);
+    assert.equal(viewNames.includes('lat'), true);
+    assert.equal(viewNames.includes('lng'), true);
+    for (const hidden of ['geo_source', 'geo_precision', 'geocoded_at', 'reviewed_at', 'reviewed_by']) {
+      assert.equal(viewNames.includes(hidden), false, hidden);
+    }
+
+    const index = await one<{ indexdef: string }>(
+      `SELECT indexdef FROM pg_indexes WHERE schemaname = 'public' AND indexname = 'properties_geo_bbox_idx'`,
+    );
+    assert.match(index.indexdef, /gist/i);
+    assert.match(index.indexdef, /point\(lng, lat\)/i);
+
+    const guard = await one<{ definition: string }>(
+      `SELECT pg_get_functiondef('properties_guard_publication()'::regprocedure) AS definition`,
+    );
+    assert.match(guard.definition, /NEW\.lat := OLD\.lat/);
+    assert.match(guard.definition, /NEW\.geocoded_at := OLD\.geocoded_at/);
+
+    const latGrant = await one<{ ok: boolean }>(
+      `SELECT has_column_privilege('anon', 'public.properties', 'lat', 'SELECT') AS ok`,
+    );
+    const sourceGrant = await one<{ ok: boolean }>(
+      `SELECT has_column_privilege('anon', 'public.properties', 'geo_source', 'SELECT') AS ok`,
+    );
+    assert.equal(latGrant.ok, true);
+    assert.equal(sourceGrant.ok, false);
+
+    const activeId = await insertProperty({ address: 'Map street 1', city: 'חיפה', status: 'active' });
+    await pool.query(
+      `UPDATE properties
+       SET lat = 32.5, lng = 34.5, geo_source = 'parcel', geo_precision = 'parcel', geocoded_at = now()
+       WHERE id = $1`,
+      [activeId],
+    );
+    await expectPgCode(
+      () => pool.query(`UPDATE properties SET geo_source = 'gps' WHERE id = $1`, [activeId]),
+      '23514',
+    );
+    await expectPgCode(
+      () => pool.query(`UPDATE properties SET lat = 32, lng = NULL WHERE id = $1`, [activeId]),
+      '23514',
+    );
+    await expectPgCode(
+      () => pool.query(
+        `UPDATE properties SET geo_source = 'parcel', lat = NULL, lng = NULL, geo_precision = NULL WHERE id = $1`,
+        [activeId],
+      ),
+      '23514',
+    );
+
+    const manualId = await insertProperty({ address: 'Manual map 2', city: 'חיפה', status: 'active' });
+    await pool.query(
+      `UPDATE properties SET geo_source = 'manual' WHERE id = $1`,
+      [manualId],
+    );
+    const manual = await one<{ geo_source: string; lat: number | null }>(
+      `SELECT geo_source, lat FROM properties WHERE id = $1`,
+      [manualId],
+    );
+    assert.equal(manual.geo_source, 'manual');
+    assert.equal(manual.lat, null);
+
+    await withRole('anon', async (client) => {
+      const point = await client.query<{ lat: number; lng: number }>(
+        'SELECT lat, lng FROM properties_with_days_left WHERE id = $1',
+        [activeId],
+      );
+      assert.equal(point.rowCount, 1);
+      assert.equal(point.rows[0]?.lat, 32.5);
+      assert.equal(point.rows[0]?.lng, 34.5);
+      const fromTable = await client.query<{ lat: number }>(
+        'SELECT lat FROM properties WHERE id = $1',
+        [activeId],
+      );
+      assert.equal(fromTable.rows[0]?.lat, 32.5);
+    });
+    await expectRoleDenied('anon', 'SELECT geo_source FROM properties');
+    await expectRoleDenied('anon', 'SELECT geo_precision, geocoded_at FROM properties');
+
+    const reviewedId = await insertProperty({ address: 'Reviewed map 3', city: 'חיפה', status: 'active' });
+    await pool.query(
+      `UPDATE properties
+       SET reviewed_at = now(),
+           reviewed_by = '10000000-0000-4000-8000-000000000099',
+           lat = 32.5,
+           lng = 34.5,
+           geo_source = 'manual',
+           geocoded_at = now()
+       WHERE id = $1`,
+      [reviewedId],
+    );
+    await withRole('service_role', async (client) => {
+      const pinned = await client.query<{ lat: number; lng: number; geo_source: string }>(
+        `UPDATE properties
+         SET lat = 31, lng = 35, geo_source = 'address', geo_precision = 'street'
+         WHERE id = $1
+         RETURNING lat, lng, geo_source`,
+        [reviewedId],
+      );
+      assert.equal(pinned.rows[0]?.lat, 32.5);
+      assert.equal(pinned.rows[0]?.lng, 34.5);
+      assert.equal(pinned.rows[0]?.geo_source, 'manual');
+    });
+
+    const freshId = await insertProperty({ address: 'Fresh map 4', city: 'חיפה', status: 'new' });
+    await withRole('service_role', async (client) => {
+      const written = await client.query<{ lat: number; geo_source: string }>(
+        `UPDATE properties
+         SET lat = 31.5, lng = 34.75, geo_source = 'address', geo_precision = 'city', geocoded_at = now()
+         WHERE id = $1
+         RETURNING lat, geo_source`,
+        [freshId],
+      );
+      assert.equal(written.rows[0]?.lat, 31.5);
+      assert.equal(written.rows[0]?.geo_source, 'address');
+    });
   });
 });
