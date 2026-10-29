@@ -207,6 +207,14 @@
   scroll-snap-type: none;
 }
 
+/* Swipe strips: no visible scrollbar, scrolling still works. */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
 /* Faint edge so the pale credit stays readable on a light skyline. */
 @utility edge-photo-credit {
   text-shadow: 0 0 1px color-mix(in srgb, var(--color-foreground) 55%, transparent);
