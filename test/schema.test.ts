@@ -168,11 +168,13 @@ before(async () => {
     '007_property_images.sql',
     '008_lawyer_phone.sql',
     '009_parcel_rooms_and_grants.sql',
+    '010_admin_review.sql',
     '011_seed_cleanup.sql',
+    '012_property_documents.sql',
   ]);
   const second = await migrate(url);
   assert.deepEqual(second.applied, []);
-  assert.equal(second.skipped.length, 10);
+  assert.equal(second.skipped.length, 12);
   pool = new pg.Pool({
     ...pgConfig(url),
     options: '-c search_path=public',
@@ -1170,6 +1172,272 @@ describe('receiver-sale schema', { concurrency: 1 }, () => {
     assert.match(String(write?.roles), /service_role/);
     assert.equal(
       policies.rows.some((row) => row.cmd !== 'SELECT' && String(row.roles).includes('anon')),
+      false,
+    );
+  });
+
+  it('keeps property documents private until an approved file is on a public listing', async () => {
+    const sha = (digit: string) => digit.repeat(64);
+    const pathFor = (propertyId: string, digest: string, fileName: string) =>
+      `properties/${propertyId}/${digest}-${fileName}`;
+
+    const activeId = await insertProperty({ address: 'Docs public 1', status: 'active' });
+    const pendingId = await insertProperty({ address: 'Docs pending 2', status: 'new' });
+    const archivedId = await insertProperty({
+      address: 'Docs archived 3',
+      status: 'active',
+      isArchived: true,
+      archivedAt: '2020-01-01T00:00:00Z',
+    });
+    const otherId = await insertProperty({ address: 'Docs other 4', status: 'active' });
+
+    const draft = await one<{ id: string }>(
+      `INSERT INTO property_documents (
+         property_id, doc_type, file_name, storage_path, mime_type, size_bytes, sha256,
+         source_email_from, source_email_subject, source_message_id
+       ) VALUES (
+         $1, 'other', 'draft.pdf', $2, 'application/pdf', 10, $3,
+         'hidden-draft@example.com', 'secret subject', '<draft@example.com>'
+       ) RETURNING id`,
+      [activeId, pathFor(activeId, sha('a'), 'draft.pdf'), sha('a')],
+    );
+    const pendingDoc = await one<{ id: string }>(
+      `INSERT INTO property_documents (
+         property_id, doc_type, file_name, storage_path, mime_type, size_bytes, sha256,
+         approved_for_publish, approved_at, approved_by
+       ) VALUES (
+         $1, 'floor_plan', 'pending.pdf', $2, 'application/pdf', 11, $3,
+         true, now(), '00000000-0000-4000-8000-0000000000aa'
+       ) RETURNING id`,
+      [pendingId, pathFor(pendingId, sha('b'), 'pending.pdf'), sha('b')],
+    );
+    const archivedDoc = await one<{ id: string }>(
+      `INSERT INTO property_documents (
+         property_id, doc_type, file_name, storage_path, mime_type, size_bytes, sha256,
+         approved_for_publish, approved_at, approved_by
+       ) VALUES (
+         $1, 'registry_extract', 'archived.pdf', $2, 'application/pdf', 12, $3,
+         true, now(), '00000000-0000-4000-8000-0000000000aa'
+       ) RETURNING id`,
+      [archivedId, pathFor(archivedId, sha('c'), 'archived.pdf'), sha('c')],
+    );
+    const published = await one<{ id: string }>(
+      `INSERT INTO property_documents (
+         property_id, doc_type, file_name, storage_path, mime_type, size_bytes, sha256,
+         source_email_from, law_firm, document_date,
+         approved_for_publish, approved_at, approved_by
+       ) VALUES (
+         $1, 'appraisal', 'public.pdf', $2, 'application/pdf', 13, $3,
+         'hidden-public@example.com', 'Public Firm', DATE '2026-03-01',
+         true, now(), '00000000-0000-4000-8000-0000000000aa'
+       ) RETURNING id`,
+      [activeId, pathFor(activeId, sha('d'), 'public.pdf'), sha('d')],
+    );
+
+    const viewColumns = await pool.query<{ column_name: string }>(
+      `SELECT column_name
+       FROM information_schema.columns
+       WHERE table_schema = 'public' AND table_name = 'property_documents_public'
+       ORDER BY column_name`,
+    );
+    assert.deepEqual(
+      viewColumns.rows.map((row) => row.column_name),
+      [
+        'approved_at',
+        'approved_for_publish',
+        'created_at',
+        'doc_type',
+        'document_date',
+        'file_name',
+        'id',
+        'law_firm',
+        'mime_type',
+        'property_id',
+        'received_at',
+        'size_bytes',
+      ],
+    );
+
+    const view = await one<{ reloptions: string[] | null }>(
+      `SELECT reloptions FROM pg_class WHERE oid = 'public.property_documents_public'::regclass`,
+    );
+    assert.ok(view.reloptions?.includes('security_barrier=true'));
+    assert.equal(view.reloptions?.includes('security_invoker=true'), false);
+
+    const index = await one<{ indexdef: string }>(
+      `SELECT indexdef FROM pg_indexes
+       WHERE schemaname = 'public' AND indexname = 'property_documents_property_id_idx'`,
+    );
+    assert.match(index.indexdef, /\(property_id\)/);
+
+    for (const [role, privilege, relation, expected] of [
+      ['anon', 'SELECT', 'property_documents', false],
+      ['anon', 'INSERT', 'property_documents', false],
+      ['anon', 'UPDATE', 'property_documents', false],
+      ['anon', 'DELETE', 'property_documents', false],
+      ['anon', 'SELECT', 'property_documents_public', true],
+      ['anon', 'INSERT', 'property_documents_public', false],
+      ['service_role', 'INSERT', 'property_documents', true],
+      ['service_role', 'SELECT', 'property_documents', true],
+      ['authenticated', 'INSERT', 'property_documents', true],
+      ['authenticated', 'SELECT', 'property_documents_public', true],
+    ] as const) {
+      const allowed = await one<{ ok: boolean }>(
+        `SELECT has_table_privilege($1, $2, $3) AS ok`,
+        [role, `public.${relation}`, privilege],
+      );
+      assert.equal(allowed.ok, expected, `${role} ${privilege} ${relation}`);
+    }
+
+    const anonExecute = await one<{ ok: boolean }>(
+      `SELECT has_function_privilege('anon', 'public.property_document_publishable_path(uuid)', 'EXECUTE') AS ok`,
+    );
+    assert.equal(anonExecute.ok, false);
+    const serviceExecute = await one<{ ok: boolean }>(
+      `SELECT has_function_privilege(
+         'service_role', 'public.property_document_publishable_path(uuid)', 'EXECUTE'
+       ) AS ok`,
+    );
+    assert.equal(serviceExecute.ok, true);
+
+    const audit = await one<{ action: string; payload: { extracted_text?: string; extracted_text_present: boolean; source_email_from: string; storage_path: string } }>(
+      `SELECT action, new AS payload
+       FROM audit_log
+       WHERE table_name = 'property_documents' AND row_id = $1`,
+      [published.id],
+    );
+    assert.equal(audit.action, 'insert');
+    assert.equal(audit.payload.extracted_text, undefined);
+    assert.equal(audit.payload.extracted_text_present, false);
+    assert.equal(audit.payload.source_email_from, 'hidden-public@example.com');
+    assert.equal(audit.payload.storage_path, pathFor(activeId, sha('d'), 'public.pdf'));
+
+    await withRole('anon', async (client) => {
+      const listed = await client.query<{ id: string; file_name: string; law_firm: string; doc_type: string }>(
+        `SELECT id, file_name, law_firm, doc_type FROM property_documents_public`,
+      );
+      assert.deepEqual(listed.rows, [
+        { id: published.id, file_name: 'public.pdf', law_firm: 'Public Firm', doc_type: 'appraisal' },
+      ]);
+    });
+    await expectRoleDenied('anon', 'SELECT id FROM property_documents');
+    await expectRoleDenied(
+      'anon',
+      `INSERT INTO property_documents (
+         property_id, doc_type, file_name, storage_path, mime_type, size_bytes, sha256
+       ) VALUES ($1, 'other', 'nope.pdf', $2, 'application/pdf', 1, $3)`,
+      [activeId, pathFor(activeId, sha('e'), 'nope.pdf'), sha('e')],
+    );
+    await expectRoleDenied('anon', 'SELECT property_document_publishable_path($1)', [published.id]);
+
+    await withRole('service_role', async (client) => {
+      const all = await client.query('SELECT id FROM property_documents');
+      assert.equal(all.rowCount, 4);
+      const visible = await client.query<{ path: string | null }>(
+        'SELECT property_document_publishable_path($1) AS path',
+        [published.id],
+      );
+      assert.equal(visible.rows[0]?.path, pathFor(activeId, sha('d'), 'public.pdf'));
+      const hidden = await client.query<{ path: string | null }>(
+        'SELECT property_document_publishable_path($1) AS path',
+        [draft.id],
+      );
+      assert.equal(hidden.rows[0]?.path, null);
+      const pendingPath = await client.query<{ path: string | null }>(
+        'SELECT property_document_publishable_path($1) AS path',
+        [pendingDoc.id],
+      );
+      assert.equal(pendingPath.rows[0]?.path, null);
+      const archivedPath = await client.query<{ path: string | null }>(
+        'SELECT property_document_publishable_path($1) AS path',
+        [archivedDoc.id],
+      );
+      assert.equal(archivedPath.rows[0]?.path, null);
+    });
+
+    await expectPgCode(
+      () => pool.query(
+        `INSERT INTO property_documents (
+           property_id, doc_type, file_name, storage_path, mime_type, size_bytes, sha256
+         ) VALUES ($1, 'generated', 'bad.pdf', $2, 'application/pdf', 10, $3)`,
+        [otherId, pathFor(otherId, sha('1'), 'bad.pdf'), sha('1')],
+      ),
+      '23514',
+    );
+    await expectPgCode(
+      () => pool.query(
+        `INSERT INTO property_documents (
+           property_id, doc_type, file_name, storage_path, mime_type, size_bytes, sha256
+         ) VALUES ($1, 'other', 'bad.pdf', $2, 'application/pdf', 10, $3)`,
+        [activeId, `secrets/${sha('2')}.pdf`, sha('2')],
+      ),
+      '23514',
+    );
+    await expectPgCode(
+      () => pool.query(
+        `INSERT INTO property_documents (
+           property_id, doc_type, file_name, storage_path, mime_type, size_bytes, sha256,
+           approved_for_publish
+         ) VALUES ($1, 'other', 'bad.pdf', $2, 'application/pdf', 10, $3, true)`,
+        [otherId, pathFor(otherId, sha('3'), 'bad.pdf'), sha('3')],
+      ),
+      '23514',
+    );
+    await expectPgCode(
+      () => pool.query(
+        `INSERT INTO property_documents (
+           property_id, doc_type, file_name, storage_path, mime_type, size_bytes, sha256
+         ) VALUES ($1, 'other', 'again.pdf', $2, 'application/pdf', 10, $3)`,
+        [activeId, pathFor(activeId, sha('d'), 'again.pdf'), sha('d')],
+      ),
+      '23505',
+    );
+    const copied = await one<{ id: string }>(
+      `INSERT INTO property_documents (
+         property_id, doc_type, file_name, storage_path, mime_type, size_bytes, sha256
+       ) VALUES ($1, 'other', 'same-hash.pdf', $2, 'application/pdf', 10, $3)
+       RETURNING id`,
+      [otherId, pathFor(otherId, sha('d'), 'same-hash.pdf'), sha('d')],
+    );
+    assert.ok(copied.id);
+
+    const bucket = await one<{ id: string; public: boolean }>(
+      `SELECT id, public FROM storage.buckets WHERE id = 'property-documents'`,
+    );
+    assert.equal(bucket.public, false);
+
+    const storagePolicies = await pool.query<{ policyname: string; cmd: string; roles: string[] | string; qual: string | null }>(`
+      SELECT policyname, cmd, roles, qual
+      FROM pg_policies
+      WHERE schemaname = 'storage'
+        AND tablename = 'objects'
+        AND policyname LIKE 'property_documents_%'
+      ORDER BY policyname
+    `);
+    assert.equal(storagePolicies.rows.some((row) => String(row.roles).includes('anon')), false);
+    const storageByName = new Map(storagePolicies.rows.map((row) => [row.policyname, row]));
+    assert.equal(storageByName.get('property_documents_service_all')?.cmd, 'ALL');
+    assert.match(String(storageByName.get('property_documents_service_all')?.roles), /service_role/);
+    assert.match(storageByName.get('property_documents_service_all')?.qual ?? '', /property-documents/);
+    assert.equal(storageByName.get('property_documents_admin_all')?.cmd, 'ALL');
+    assert.match(String(storageByName.get('property_documents_admin_all')?.roles), /authenticated/);
+    assert.match(storageByName.get('property_documents_admin_all')?.qual ?? '', /is_admin/);
+
+    const tablePolicies = await pool.query<{ policyname: string; cmd: string; roles: string[] | string; qual: string | null }>(`
+      SELECT policyname, cmd, roles, qual
+      FROM pg_policies
+      WHERE schemaname = 'public'
+        AND tablename = 'property_documents'
+      ORDER BY policyname
+    `);
+    const tableByName = new Map(tablePolicies.rows.map((row) => [row.policyname, row]));
+    assert.equal(tableByName.get('property_documents_anon_select')?.cmd, 'SELECT');
+    assert.match(String(tableByName.get('property_documents_anon_select')?.roles), /anon/);
+    assert.match(tableByName.get('property_documents_anon_select')?.qual ?? '', /approved_for_publish/);
+    assert.match(tableByName.get('property_documents_admin_all')?.qual ?? '', /is_admin/);
+    assert.equal(tableByName.get('property_documents_service_all')?.cmd, 'ALL');
+    assert.equal(
+      tablePolicies.rows.some((row) => row.cmd !== 'SELECT' && String(row.roles).includes('anon')),
       false,
     );
   });

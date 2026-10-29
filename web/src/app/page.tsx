@@ -3,16 +3,20 @@ import { DesktopFilterBar } from "@/components/desktop-filters";
 import { FeedResults } from "@/components/feed-results";
 import { FeedViewMemory } from "@/components/feed-view";
 import { BuildingIcon } from "@/components/icons";
+import { HeroCarousel } from "@/components/hero-carousel";
 import { MobileFilters } from "@/components/mobile-filters";
 import { PageHeader } from "@/components/page-header";
 import { getRepository, readRequestData } from "@/lib/data";
 import { filtersFromSearchParams, viewFromSearchParams } from "@/lib/filters";
+import { heroContent } from "@/lib/hero";
 import { applyActiveFilters, feedFacets } from "@/lib/query";
 
 export default function HomePage(props: PageProps<"/">) {
   return (
     <>
-      <PageHeader title="מכרזים פעילים" icon={<BuildingIcon />} />
+      <div className="hidden md:block">
+        <PageHeader title="נכסים פעילים" icon={<BuildingIcon />} />
+      </div>
       <div className="mx-auto w-full max-w-350 px-4 pt-2 sm:px-6">
         <Suspense fallback={null}>
           <FeedViewMemory />
@@ -44,9 +48,13 @@ async function PropertyFeed({
     return { listings: active, properties: applyActiveFilters(active, filters, areas), areas };
   });
   const { cities, types } = feedFacets(listings);
+  const filtered = Boolean(
+    filters.areaId || filters.cities.length > 0 || filters.propertyTypes.length > 0 || filters.q,
+  );
 
   return (
     <>
+      {filtered ? null : <HeroCarousel content={heroContent(listings)} />}
       <MobileFilters listings={listings} filters={filters} areas={areas} view={view} />
       <DesktopFilterBar cities={cities} types={types} />
       <FeedResults properties={properties} />

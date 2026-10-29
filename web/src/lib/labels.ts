@@ -47,8 +47,8 @@ export function auctionCountdownLabel(days: number | null): string {
   if (days === null) return "טרם נקבע מועד";
   if (days > 1) return `נותרו ${days} ימים`;
   if (days === 1) return "נותר יום אחד";
-  if (days === 0) return "המכרז היום";
-  return "המכרז עבר";
+  if (days === 0) return "המועד היום";
+  return "המועד עבר";
 }
 
 export function activeCountLabel(count: number): string {
