@@ -3,7 +3,8 @@
 /*
   Interim tokens. Replace this file's theme (and web/DESIGN.md) when the
   full design system arrives. Do not add one-off colors in components.
-  Contrast on white: primary 5.62:1, primary-hover 7.71:1, title 9.70:1, muted 5.22:1.
+  Logo samples: Kones navy #0A1D38, gavel #112480, .AI / circuit #1E4CBC.
+  Contrast on white: primary 7.46:1, primary-hover 13.23:1, title 16.86:1, muted 5.22:1.
 */
 @theme inline {
   --font-sans: var(--font-heebo), var(--font-assistant), var(--font-rubik), system-ui, sans-serif;
@@ -15,11 +16,11 @@
   --color-card-foreground: #020817;
   --color-popover: #ffffff;
   --color-popover-foreground: #020817;
-  --color-primary: #0d7377;
-  --color-primary-hover: #0a5c63;
+  --color-primary: #1e4cbc;
+  --color-primary-hover: #112480;
   --color-primary-foreground: #ffffff;
-  --color-title: #084c52;
-  --color-tint: #e7f5f6;
+  --color-title: #0a1d38;
+  --color-tint: #e7eefb;
   --color-secondary: #f5f5f5;
   --color-secondary-foreground: #171717;
   --color-muted: #6c6c6c;
@@ -28,7 +29,7 @@
   --color-destructive: #e7000b;
   --color-border: #e5e5e5;
   --color-input: #8e929a;
-  --color-ring: #81868f;
+  --color-ring: #1e4cbc;
   --color-success: #00852c;
   --color-warning: #f59e0b;
   /* Pale credit on a city photo. White, kept translucent so it sits in the picture. */
@@ -177,9 +178,49 @@
   flex: 1.4;
 }
 
-/* Fills the viewport under the 4rem header. */
+/* Fills the viewport under the 4rem header. The status-bar inset is 0 until viewport-fit=cover. */
 @utility min-h-page {
-  min-height: calc(100vh - 4rem);
+  min-height: calc(100vh - 4rem - env(safe-area-inset-top, 0px));
+}
+
+/* Map mock: the map itself is exactly that same band, so the footer sits below it. */
+@utility h-page {
+  height: calc(100vh - 4rem - env(safe-area-inset-top, 0px));
+}
+
+/* Sticky header keeps its 4rem row and adds the status bar above it. */
+@utility pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+/* Filter rows stick just under that header, including the status bar. */
+@utility top-header {
+  top: calc(4rem + env(safe-area-inset-top, 0px));
+}
+
+/* Footer keeps py-6 and clears the home indicator. */
+@utility pb-footer-safe {
+  padding-bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));
+}
+
+/* Feed pill: 1rem above the home indicator. */
+@utility bottom-feed-pill {
+  bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+}
+
+/* Clears the 3.5rem pill, its 1rem float, and another 1rem of air, plus the home indicator. */
+@utility pb-feed-pill {
+  padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+}
+
+/* Sheet body: 1rem plus the home indicator. */
+@utility pb-sheet-safe {
+  padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+}
+
+/* Bottom sheet: short enough that the map and its attribution stay visible. */
+@utility max-h-sheet {
+  max-height: calc((100vh - 4rem) * 0.72);
 }
 
 /* Placeholder drawing. The fraction scale has no 68% or 78% step. */
@@ -191,10 +232,32 @@
   max-width: 78%;
 }
 
+/* Desktop home banner. A third of the viewport is not a spacing step. */
+@utility h-banner {
+  height: 33vh;
+}
+
+/* Desktop feed card: portrait 3:4, photo 3:2. Not spacing steps. */
+@utility aspect-card {
+  aspect-ratio: 3 / 4;
+}
+
+@utility aspect-photo {
+  aspect-ratio: 3 / 2;
+}
+
 /* Horizontal pill scroller: iOS momentum, no snap points. */
 @utility scroll-touch {
   -webkit-overflow-scrolling: touch;
   scroll-snap-type: none;
+}
+
+/* Swipe strips: no visible scrollbar, scrolling still works. */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
 }
 
 /* Faint edge so the pale credit stays readable on a light skyline. */
@@ -202,7 +265,7 @@
   text-shadow: 0 0 1px color-mix(in srgb, var(--color-foreground) 55%, transparent);
 }
 
-/* Product-card media. Dark teal into the existing tint, no new color. */
+/* Product-card media. Navy title into the pale blue tint, no new color. */
 @utility bg-media-gradient {
   background-image: linear-gradient(
     135deg,

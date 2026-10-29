@@ -1,14 +1,16 @@
 -- One WGS84 point per property. There is no parcel polygon column, on purpose.
 --
--- Ordering: 010_admin_review.sql and 011_seed_cleanup.sql are already in this
--- tree and sort first. They may not have been applied on a hosted database yet.
--- 012 is not used here. Draft PR 15 reserves 012_property_documents.sql, and
--- open PR 19 reserves 012_ad_sources.sql. This file is 013 so it does not take
--- either number. It does not read tables or buckets from those 012 files.
--- Apply it after 010. Filename order does that: 010 recreates
--- properties_with_days_left and properties_guard_publication, and this file
--- replaces both again. Do not run 013 and then re-apply the 010 function body,
--- or the new columns would no longer be pinned on a reviewed listing.
+-- Ordering: 010_admin_review.sql through 015_ad_sources.sql sort first.
+-- This file was opened as 013 and renumbered to 016 so it runs after 014 and
+-- 015. It does not read tables or buckets from 012 or 015.
+-- 010 recreated properties_with_days_left and properties_guard_publication,
+-- and 014 replaced the guard again to leave the outreach columns writable.
+-- This file replaces both once more as a superset: the guard below is 014's
+-- body (outreach columns writable and not proposed) plus pins for the new
+-- location columns, and the view is 010's column list plus lat/lng (outreach
+-- columns stay off it). Do not re-apply the 010 or 014 function body after
+-- this file, or the location columns would no longer be pinned on a reviewed
+-- listing.
 --
 -- lat/lng are public. geo_source, geo_precision, and geocoded_at are not.
 -- A row with geocoded_at set, geo_source null, and lat/lng null is waiting for
@@ -85,6 +87,17 @@ DECLARE
     'dedup_key',
     'expires_at'
   ];
+  -- Writable by service_role on a reviewed listing. Not publication fields.
+  -- Excluded from the proposal diff and not copied back from OLD.
+  outreach_columns text[] := ARRAY[
+    'outreach_status',
+    'outreach_sent_at',
+    'outreach_replied_at',
+    'outreach_reply_has_documents',
+    'outreach_reply_summary',
+    'outreach_reply_count',
+    'not_receivership'
+  ];
 BEGIN
   IF TG_OP = 'UPDATE'
      AND writer = 'service_role'
@@ -97,7 +110,7 @@ BEGIN
       SELECT key, value
       FROM jsonb_each(new_json)
     LOOP
-      IF entry.key = ANY (bookkeeping) THEN
+      IF entry.key = ANY (bookkeeping) OR entry.key = ANY (outreach_columns) THEN
         CONTINUE;
       END IF;
       IF entry.value IS DISTINCT FROM (old_json -> entry.key) THEN
@@ -113,7 +126,9 @@ BEGIN
     -- Explicit columns so the generated expires_at is not assigned.
     -- A new stored column on properties must be added here; otherwise a
     -- service_role upsert can publish it onto a reviewed listing.
-    -- 013 pins lat, lng, geo_source, geo_precision, and geocoded_at.
+    -- 016 pins lat, lng, geo_source, geo_precision, and geocoded_at.
+    -- Outreach columns are the exception: they are internal and stay as NEW.
+    -- A reviewed listing keeps its published updated_at when only those change.
     NEW.lawyer_email := OLD.lawyer_email;
     NEW.lawyer_phone := OLD.lawyer_phone;
     NEW.law_firm := OLD.law_firm;
@@ -223,15 +238,15 @@ BEGIN
 END;
 $$;
 
-
 COMMENT ON FUNCTION properties_guard_publication() IS
-  'BEFORE write guard. Application roles cannot transition status to active. service_role cannot mutate a reviewed listing, including lat, lng, geo_source, geo_precision, and geocoded_at, and cannot change status or archive flags on a legacy_unreviewed listing. SECURITY INVOKER so current_user is the writer.';
+  'BEFORE write guard. Application roles cannot transition status to active. service_role cannot mutate published columns on a reviewed listing, including lat, lng, geo_source, geo_precision, and geocoded_at, and cannot change status or archive flags on a legacy_unreviewed listing. Outreach columns stay writable on a reviewed listing and are not proposed. SECURITY INVOKER so current_user is the writer.';
 
 REVOKE ALL ON FUNCTION properties_guard_publication() FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION properties_guard_publication() TO service_role;
 
 -- 010 lists columns explicitly and omits the review fields. Add lat/lng only.
--- geo_source, geo_precision, and geocoded_at stay off this view.
+-- geo_source, geo_precision, geocoded_at, and 014's outreach columns stay off
+-- this view.
 -- CREATE OR REPLACE cannot insert columns ahead of days_left, so drop and recreate.
 DROP VIEW properties_with_days_left;
 
@@ -282,7 +297,7 @@ SELECT
 FROM properties p;
 
 COMMENT ON VIEW properties_with_days_left IS
-  'Public listing columns plus lat/lng (one WGS84 point, not a parcel polygon), days_left (whole days until expires_at) and days_to_auction (whole days until auction_at, null when there is no auction). Both clocks use now() and are negative after that instant. security_invoker so property row security applies. Omits reviewed_at, reviewed_by, legacy_unreviewed, geo_source, geo_precision, and geocoded_at. Photographs are never AI-generated.';
+  'Public listing columns plus lat/lng (one WGS84 point, not a parcel polygon), days_left (whole days until expires_at) and days_to_auction (whole days until auction_at, null when there is no auction). Both clocks use now() and are negative after that instant. security_invoker so property row security applies. Omits reviewed_at, reviewed_by, legacy_unreviewed, geo_source, geo_precision, geocoded_at, and the lawyer-outreach columns. Photographs are never AI-generated.';
 
 -- Recreating the view picks up Supabase default privileges, which grant anon and
 -- authenticated INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, and TRIGGER.
