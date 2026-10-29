@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { feedHref, filtersFromSearchParams } from "./filters.ts";
+import { feedHref, filtersFromSearchParams, resolveFeedView, viewFromSearchParams } from "./filters.ts";
 import { applyActiveFilters } from "./query.ts";
 import type { Property, PropertyType } from "./types.ts";
 
@@ -57,6 +57,38 @@ describe("feedHref", () => {
 
   it("omits empty selections", () => {
     assert.equal(feedHref({ propertyTypes: [], cities: [] }), "/");
+  });
+
+  it("writes both view values, and leaves the param off when view is omitted", () => {
+    assert.equal(params(feedHref({ view: "cards" })).get("view"), "cards");
+    assert.equal(params(feedHref({ view: "list", propertyType: "apartment" })).get("view"), "list");
+    assert.equal(params(feedHref({ propertyType: "apartment" })).get("view"), null);
+  });
+});
+
+describe("viewFromSearchParams", () => {
+  it("defaults to cards unless the param is list", () => {
+    assert.equal(viewFromSearchParams({}), "cards");
+    assert.equal(viewFromSearchParams({ view: "cards" }), "cards");
+    assert.equal(viewFromSearchParams({ view: "list" }), "list");
+    assert.equal(viewFromSearchParams({ view: ["list", "cards"] }), "list");
+    assert.equal(viewFromSearchParams({ view: "grid" }), "cards");
+  });
+});
+
+describe("resolveFeedView", () => {
+  it("lets an explicit query value win over storage", () => {
+    assert.equal(resolveFeedView("cards", "list"), "cards");
+    assert.equal(resolveFeedView("list", "cards"), "list");
+    assert.equal(resolveFeedView("nope", "list"), "cards");
+  });
+
+  it("uses a stored cards or list choice only when the query param is missing", () => {
+    assert.equal(resolveFeedView(null, "list"), "list");
+    assert.equal(resolveFeedView(undefined, "cards"), "cards");
+    assert.equal(resolveFeedView("", "list"), "list");
+    assert.equal(resolveFeedView(null, "grid"), "cards");
+    assert.equal(resolveFeedView(null, null), "cards");
   });
 });
 

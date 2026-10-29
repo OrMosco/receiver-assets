@@ -95,7 +95,7 @@ Two radii:
 
 - Hebrew, `dir="rtl"` on `html`. Keep physical `ltr:` / `rtl:` offsets only where a control must sit on a specific screen edge.
 - Mobile first. Base classes are the phone; `sm`, `md`, `lg`, and `xl` add width.
-- No sidebar. Primary navigation (נכסים / התראות) and the cards/list switch are a segmented control in the header.
+- No sidebar. Primary navigation (נכסים / התראות) and the cards/list switch (כרטיסיות / רשימה) are a segmented control in the header.
 - Page content sits in `max-w-350` (87.5rem). The property article sits in `max-w-300` (75rem).
 - The column under the header uses `min-h-page` so the footer can rest at the bottom of the viewport.
 
@@ -103,11 +103,11 @@ Two radii:
 
 | Component | Where | Use it for |
 | --- | --- | --- |
-| Property card | `src/components/property-card.tsx` | One active listing in the feed, grid or list. Do not rebuild the card inline. |
+| Property card | `src/components/property-card.tsx` | One active listing. `cards` is the equal-height vertical product card. `list` is the compact horizontal card (`h-28`). Do not rebuild the card inline. |
 | Filter chip | `FilterChip` in `src/app/page.tsx` | A city or property-type filter with a count. Hidden as a group when fewer than two values exist. |
-| View toggle | `SiteNav` in `src/components/site-nav.tsx` | Cards vs list. Header only, and only on the feed. |
-| Days badge | `AuctionCountdownBadge` | Whole days until `auction_at`. Not record expiry. |
-| Image | `PropertyMedia` | Card, list, and hero. A real `image_url` wins. Side and desktop cards otherwise use a city photo from `src/lib/city-images.ts` (`next/image`, alt `תמונה להמחשה: <city>`, short top scrim). Every other city keeps the per-type illustration on `bg-media-gradient`. Illustrative photos get the label תמונה להמחשה של האזור. The detail hero shows the same city photo, with an always-visible `text-credit` line `צילום: <author>, ויקימדיה קומונס` in `text-photo-credit`. Hover, focus, and a tap turn that line solid white. Feed cards do not show it. |
+| View toggle | `SiteNav` in `src/components/site-nav.tsx` | כרטיסיות (`view=cards`) vs רשימה (`view=list`). Header only, and only on the feed. Each control sets `aria-pressed`. The query param wins. When it is absent, `localStorage` key `receiver-feed-view` restores a list choice. כרטיסיות is one column on a phone and two, then three, from `md` and `lg`. |
+| Days badge | `AuctionCountdownBadge` | Whole days until `auction_at`. Not record expiry. The grid card uses the full sentence (נותרו 4 ימים, המכרז עבר, טרם נקבע מועד, המכרז היום, נותר יום אחד). |
+| Image | `PropertyMedia` | Card, list, and hero. A real `image_url` wins. Grid and list cards otherwise use a city photo from `src/lib/city-images.ts` (`next/image`, alt `תמונה להמחשה: <city>`, short top scrim). Every other city keeps the per-type illustration on `bg-media-gradient`. Illustrative photos get the label תמונה להמחשה של האזור. The detail hero shows the same city photo, with an always-visible `text-credit` line `צילום: <author>, ויקימדיה קומונס` in `text-photo-credit`. Hover, focus, and a tap turn that line solid white. Feed cards do not show it. |
 | Button | `Button` and `buttonClass` | Primary actions and quiet secondary actions. Links that look like buttons use `buttonClass`. |
 
 ## Anti-patterns
