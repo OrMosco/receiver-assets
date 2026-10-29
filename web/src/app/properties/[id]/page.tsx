@@ -163,7 +163,7 @@ function PropertyArticle({ property }: { property: PropertyDetail }) {
                 className={
                   mailto
                     ? "inline-flex h-9 items-center justify-center rounded-md border border-input bg-transparent px-4 text-sm font-medium hover:bg-accent"
-                    : "inline-flex h-9 items-center justify-center rounded-md bg-brand px-4 text-sm font-medium text-white shadow hover:bg-brand-hover"
+                    : buttonClass("primary")
                 }
               >
                 חיוג לעורך הדין
