@@ -259,6 +259,20 @@ Leave these columns out of a Collec upsert. A full-row update that assigns them 
 
 `db/verify_014_outreach_tracking.sql` checks the grants, the view, the trigger, and the reviewed-listing exception, then rolls back. It is not part of `npm test`. `test/schema.test.ts` covers the same rules when the suite runs against `TEST_DATABASE_URL`. This migration was not applied to the hosted database from the repository.
 
+### Property photos (migration 017)
+
+Photos come from law-firm replies: WhatsApp JPEGs attached directly, and photos inside appraisal or tender PDFs. Design: [docs/photo-extraction.md](docs/photo-extraction.md). For now Bobo extracts and classifies them by hand on a daily routine and writes the rows from a script as `service_role` or as the database owner (`classifier = 'bobo-manual'`). A vision model (Gemini on the AI Gateway free tier, picked by `PHOTO_VISION_MODEL`) may do the classification later. No model is wired up yet.
+
+- `property_documents` also accepts JPEG, PNG, WebP, HEIC, and DOCX, and the doc types `photo` and `tender`. A raw image document cannot be `approved_for_publish`, because it keeps its EXIF and may show faces. The rest of 012 is unchanged.
+- `property_document_photo_scans`: one row per document and `scanner_version`, so a rerun skips what was already scanned.
+- `property_photo_candidates`: one row per extracted photo (`pending`, `approved`, `rejected`), with page, crop box, sha256, dhash, classification, quality, flags (faces, plates, and so on), and `blur_required`. Files live in the private bucket `property-photo-candidates` under `properties/<property_id>/<sha256>.jpg`. The source document must belong to the same property.
+- `anon` has no access to either table. `authenticated` reads them only when `is_admin()`. `service_role` can insert and update, but cannot approve, publish, set the cover, or edit a decided row. It can reject `pending` rows as `auto_junk` or `duplicate`.
+- `approve_property_photo(id)` and `reject_property_photo(id, reason)` run for an admin (JWT in `admin_users`) or the database owner (SQL editor or psql), because no admin user exists yet. `service_role` and `anon` cannot call them. A photo with `blur_required` is refused unless `p_allow_flagged => true`.
+- After approval the script uploads a cleaned copy (EXIF removed) to the public `property-images` bucket at `public_path`, then calls `mark_property_photo_published(id)` (allowed for `service_role`; it checks the object exists). `set_property_cover_photo(id, url)` makes it the listing's `image_url`.
+- `property_photos_public` is what the site reads: approved and published photos of an `active`, unarchived listing, with `id`, `property_id`, `public_path`, `classification`, `subject`, `width`, `height`, `is_cover`, `sort_order`, and `published_at`. No source document, page, hashes, flags, or decision details.
+
+`db/verify_017_property_photos.sql` checks the grants, the view, the guard, and admin and owner approval, then rolls back. It is not part of `npm test`. This migration was not applied to the hosted database from the repository.
+
 ## Indexes
 
 - `properties (auction_at)`
