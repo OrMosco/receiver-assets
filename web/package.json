@@ -9,7 +9,7 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
-    "test": "node --experimental-strip-types --import ./scripts/alias-register.mjs --test src/lib/rooms.test.ts src/lib/data/source.test.ts src/lib/filters.test.ts src/lib/favorites.test.ts src/lib/menu.test.ts src/lib/sidebar.test.ts src/lib/city-images.test.ts src/lib/hero.test.ts src/lib/server/property-documents.test.ts src/lib/map/listings.test.ts src/lib/map/hebrew-labels.test.ts src/lib/map/token.test.ts",
+    "test": "node --experimental-strip-types --import ./scripts/alias-register.mjs --test src/lib/rooms.test.ts src/lib/data/source.test.ts src/lib/filters.test.ts src/lib/favorites.test.ts src/lib/menu.test.ts src/lib/sidebar.test.ts src/lib/city-images.test.ts src/lib/hero.test.ts src/lib/server/property-documents.test.ts src/lib/map/listings.test.ts src/lib/map/hebrew-labels.test.ts src/lib/map/token.test.ts src/lib/map/fit.test.ts",
     "ingest-documents": "node --experimental-strip-types --import ./scripts/alias-register.mjs ./scripts/ingest-property-documents.ts"
   },
   "dependencies": {

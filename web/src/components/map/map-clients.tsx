@@ -34,7 +34,7 @@ class MapBoundary extends Component<
   }
 }
 
-export function MockPropertyMap({ token, listings }: { token: string; listings: MapListing[] }) {
+export function PropertyMapView({ token, listings }: { token: string; listings: MapListing[] }) {
   return (
     <MapBoundary layout="page">
       <PropertyMap token={token} listings={listings} />
@@ -42,7 +42,7 @@ export function MockPropertyMap({ token, listings }: { token: string; listings: 
   );
 }
 
-export function MockDetailMap({ token, listing }: { token: string; listing: MapListing }) {
+export function PropertyDetailMap({ token, listing }: { token: string; listing: MapListing }) {
   return (
     <MapBoundary layout="mini">
       <DetailMiniMap token={token} listing={listing} />

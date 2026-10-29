@@ -11,9 +11,10 @@ describe("menuCurrent", () => {
     });
   });
 
-  it("marks the assets row on the feed and on a property", () => {
+  it("marks the assets row on the feed, a property, and the map", () => {
     assert.equal(menuCurrent("/", "").assets, true);
     assert.equal(menuCurrent("/properties/1", "").assets, true);
+    assert.equal(menuCurrent("/map", "").assets, true);
     assert.equal(menuCurrent("/", "").favorites, false);
   });
 
@@ -27,7 +28,6 @@ describe("menuCurrent", () => {
   it("marks alerts only under /alerts", () => {
     assert.equal(menuCurrent("/alerts", "").alerts, true);
     assert.equal(menuCurrent("/alerts/new", "").alerts, true);
-    assert.equal(menuCurrent("/mock/map", "").alerts, false);
-    assert.equal(menuCurrent("/mock/map", "").assets, false);
+    assert.equal(menuCurrent("/map", "").alerts, false);
   });
 });

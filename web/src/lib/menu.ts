@@ -11,7 +11,10 @@ export type MenuCurrent = {
 export function menuCurrent(pathname: string | null, search: string): MenuCurrent {
   const raw = search.startsWith("?") ? search.slice(1) : search;
   const saved = new URLSearchParams(raw).get("saved") === "1";
-  const onAssets = pathname === "/" || (pathname?.startsWith("/properties") ?? false);
+  const onAssets =
+    pathname === "/" ||
+    pathname === "/map" ||
+    (pathname?.startsWith("/properties") ?? false);
   return {
     favorites: pathname === "/" && saved,
     alerts: pathname?.startsWith("/alerts") ?? false,

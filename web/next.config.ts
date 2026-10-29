@@ -7,6 +7,12 @@ const nextConfig: NextConfig = {
   images: {
     qualities: [75, 85],
   },
+  async redirects() {
+    return [
+      { source: "/mock/map", destination: "/map", permanent: false },
+      { source: "/mock/map/:id", destination: "/map", permanent: false },
+    ];
+  },
   turbopack: {
     root: path.resolve(import.meta.dirname),
     rules: {
