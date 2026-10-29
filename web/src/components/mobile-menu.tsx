@@ -74,6 +74,7 @@ export function SiteMobileMenu() {
 }
 
 export function MobileMenu({ pathname, search }: { pathname: string | null; search: string }) {
+  const wide = useWideScreen();
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -85,6 +86,11 @@ export function MobileMenu({ pathname, search }: { pathname: string | null; sear
   if (location !== seenLocation) {
     setSeenLocation(location);
     setOpen(false);
+  }
+  const [seenWide, setSeenWide] = useState(wide);
+  if (wide !== seenWide) {
+    setSeenWide(wide);
+    if (wide) setOpen(false);
   }
 
   useEffect(() => {
@@ -101,7 +107,7 @@ export function MobileMenu({ pathname, search }: { pathname: string | null; sear
   }, [open]);
 
   return (
-    <div ref={rootRef} className="shrink-0">
+    <div ref={rootRef} className="shrink-0 md:hidden">
       <button
         ref={buttonRef}
         type="button"
@@ -114,7 +120,7 @@ export function MobileMenu({ pathname, search }: { pathname: string | null; sear
       >
         <MenuIcon />
       </button>
-      {open ? (
+      {open && !wide ? (
         <MenuDialog
           panelId={panelId}
           panelRef={panelRef}

@@ -12,7 +12,7 @@ const MD_QUERY = "(min-width: 48rem)";
 const SHEET_MS = 300;
 
 const halfClass =
-  "inline-flex h-full min-w-0 flex-1 items-center justify-center gap-2 px-3 text-button text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:bg-primary-hover focus-visible:outline-none motion-reduce:transition-none";
+  "inline-flex h-full min-w-0 flex-1 items-center justify-center gap-2 px-3 text-button text-primary transition-colors hover:bg-tint focus-visible:bg-tint focus-visible:outline-none motion-reduce:transition-none";
 
 const fieldClass =
   "h-9 w-full rounded-lg border border-input bg-surface px-3 text-body text-foreground outline-none focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -26,8 +26,8 @@ export function FeedActionPill() {
   return (
     <>
       <div className="pointer-events-none fixed inset-x-0 bottom-feed-pill z-30 flex justify-center px-4 md:hidden">
-        <div className="pointer-events-auto w-85 max-w-full rounded-full shadow-lg focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-surface">
-          <div className="flex h-14 overflow-hidden rounded-full bg-primary text-primary-foreground" role="group" aria-label="פעולות חיפוש">
+        <div className="pointer-events-auto w-64 max-w-full rounded-full shadow-lg focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-surface">
+          <div className="flex h-14 overflow-hidden rounded-full bg-surface text-primary shadow-lg" role="group" aria-label="פעולות חיפוש">
             <button
               ref={alertRef}
               type="button"
@@ -42,7 +42,7 @@ export function FeedActionPill() {
               <BellIcon className="h-5 w-5" />
               התראה
             </button>
-            <span aria-hidden className="my-3 w-px shrink-0 self-stretch bg-primary-foreground" />
+            <span aria-hidden className="my-3 w-px shrink-0 self-stretch bg-primary" />
             <Link href={mapHref(searchParams.toString())} className={halfClass}>
               <MapIcon className="h-5 w-5" />
               מפה

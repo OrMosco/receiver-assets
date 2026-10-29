@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { buttonClass } from "@/components/button";
 import { AuctionCountdownBadge } from "@/components/days-left-badge";
 import { PropertyMedia } from "@/components/property-media";
 import { SaveHeart } from "@/components/save-heart";
@@ -67,19 +66,8 @@ function PropertySizedCard({ property, href }: { property: PropertyListItem; hre
         </p>
         <p className="h-5 truncate text-meta leading-5 text-muted">{auctionLine}</p>
         <p className="h-5 truncate text-meta leading-5 text-muted">כונס הנכסים: {property.law_firm}</p>
-        <div className="mt-3">
-          <Link
-            href={href}
-            aria-label={`לפרטים, ${property.city}, ${property.address}`}
-            className={buttonClass(
-              "primary",
-              "w-full px-3 duration-200 ease-out group-hover:bg-primary-hover group-has-focus-visible:bg-primary-hover focus-visible:bg-primary-hover motion-reduce:transition-none",
-            )}
-          >
-            לפרטים
-          </Link>
-        </div>
       </div>
+      <CardLink href={href} label={`לפרטים, ${property.city}, ${property.address}`} rounded="rounded-2xl" />
     </article>
   );
 }
@@ -139,20 +127,19 @@ function PropertyGridCard({
           </p>
           <p className="h-6 truncate">כונס הנכסים: {property.law_firm}</p>
         </div>
-        <div className="mt-auto pt-6">
-          <Link
-            href={href}
-            aria-label={`לפרטים, ${property.city}, ${property.address}`}
-            className={buttonClass(
-              "primary",
-              "w-full px-4 duration-200 ease-out group-hover:bg-primary-hover group-has-focus-visible:bg-primary-hover focus-visible:bg-primary-hover motion-reduce:transition-none",
-            )}
-          >
-            לפרטים
-          </Link>
-        </div>
       </div>
+      <CardLink href={href} label={`לפרטים, ${property.city}, ${property.address}`} rounded="rounded-3xl" />
     </article>
+  );
+}
+
+function CardLink({ href, label, rounded }: { href: string; label: string; rounded: string }) {
+  return (
+    <Link
+      href={href}
+      aria-label={label}
+      className={`absolute inset-0 z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset ${rounded}`}
+    />
   );
 }
 

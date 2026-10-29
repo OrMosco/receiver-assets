@@ -4,6 +4,11 @@ type HomeBannerSlide = {
   subline: string;
 };
 
+export const homeBannerCopy = {
+  title: "נכסים מכונסי נכסים במקום אחד",
+  subline: "דירות, בתים, מגרשים ונכסים מסחריים. חיפוש לפי עיר, כתובת או גוש וחלקה.",
+};
+
 /**
  * One frame for now. Another entry is another slide; the band stays static
  * until there is more than one, so there is no autoplay and no empty control.
@@ -11,8 +16,8 @@ type HomeBannerSlide = {
 const slides: HomeBannerSlide[] = [
   {
     id: "feed",
-    title: "נכסים מכונסי נכסים במקום אחד",
-    subline: "דירות, בתים, מגרשים ונכסים מסחריים. חיפוש לפי עיר, כתובת או גוש וחלקה.",
+    title: homeBannerCopy.title,
+    subline: homeBannerCopy.subline,
   },
 ];
 

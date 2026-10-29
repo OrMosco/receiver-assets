@@ -8,7 +8,7 @@ import { HeroCarousel } from "@/components/hero-carousel";
 import { MobileFilters } from "@/components/mobile-filters";
 import { getRepository, readRequestData } from "@/lib/data";
 import { filtersFromSearchParams, hasFeedFilters, viewFromSearchParams } from "@/lib/filters";
-import { heroContent } from "@/lib/hero";
+import { nearestDeadlineListings } from "@/lib/hero";
 import { applyActiveFilters, feedFacets } from "@/lib/query";
 
 export default function HomePage(props: PageProps<"/">) {
@@ -53,7 +53,7 @@ async function PropertyFeed({
 
   return (
     <>
-      {filtered ? null : <HeroCarousel content={heroContent(listings)} />}
+      {filtered ? null : <HeroCarousel nearest={nearestDeadlineListings(listings)} />}
       <MobileFilters listings={listings} filters={filters} areas={areas} view={view} />
       <DesktopFilterBar cities={cities} types={types} />
       <FeedResults properties={properties} />
