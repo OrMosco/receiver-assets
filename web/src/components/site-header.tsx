@@ -1,21 +1,14 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { FeedHomeLink } from "@/components/feed-view";
-import { BuildingIcon } from "@/components/icons";
+import { KonesLogo } from "@/components/kones-logo";
 import { MobileMenu, SiteMobileMenu } from "@/components/mobile-menu";
 import { SiteNav, SiteNavFallback } from "@/components/site-nav";
 
-const wordmarkClass = "flex min-w-0 items-center gap-2.5";
+const wordmarkClass = "flex min-w-0 shrink items-center";
 
 function Wordmark() {
-  return (
-    <>
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-title/15 text-title">
-        <BuildingIcon />
-      </span>
-      <span className="truncate text-type-title text-title">נכסים בכינוס</span>
-    </>
-  );
+  return <KonesLogo className="h-9 w-auto shrink-0 sm:h-11" />;
 }
 
 export function SiteHeader() {

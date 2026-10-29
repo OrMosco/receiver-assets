@@ -6,6 +6,8 @@ export type PropertyFilters = {
   cities: string[];
   /** Empty means every property type. */
   propertyTypes: PropertyType[];
+  /** Free-text feed search. Empty or missing means no text filter. */
+  q?: string;
 };
 
 export type CityFacet = { city: string; count: number };
@@ -40,8 +42,35 @@ export function applyActiveFilters<T extends Property>(
     if (filters.propertyTypes.length > 0 && !filters.propertyTypes.includes(property.property_type)) return false;
     if (filters.cities.length > 0 && !filters.cities.includes(property.city.trim())) return false;
     if (area && !propertyMatchesArea(property, area, areas)) return false;
+    if (filters.q && !propertyMatchesQuery(property, filters.q)) return false;
     return true;
   });
+}
+
+/**
+ * Feed search over the loaded listings: city, address, title (`name`), and
+ * גוש/חלקה. Every whitespace-separated token must appear. Empty query matches.
+ */
+export function propertyMatchesQuery(
+  property: Pick<Property, "city" | "address" | "name" | "gush" | "helka" | "sub_helka">,
+  query: string,
+): boolean {
+  const tokens = query.trim().toLocaleLowerCase("he").split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return true;
+  const parts: string[] = [property.city, property.address];
+  if (property.name) parts.push(property.name);
+  const gush = property.gush;
+  const helka = property.helka;
+  const sub = property.sub_helka;
+  if (gush != null) parts.push(String(gush), `גוש ${gush}`);
+  if (helka != null) parts.push(String(helka), `חלקה ${helka}`);
+  if (sub != null) parts.push(String(sub), `תת-חלקה ${sub}`);
+  if (gush != null && helka != null) {
+    parts.push(`${gush}/${helka}`, `${gush}-${helka}`, `${gush} ${helka}`, `גוש ${gush} חלקה ${helka}`);
+    if (sub != null) parts.push(`${gush}/${helka}/${sub}`);
+  }
+  const haystack = parts.join(" ").toLocaleLowerCase("he");
+  return tokens.every((token) => haystack.includes(token));
 }
 
 /** Chips come from active listings only. A group is shown when it has at least two values. */

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useSyncExternalStore, type ReactNode } from "react";
+import { GridIcon, ListIcon } from "@/components/icons";
 import {
   FEED_VIEW_STORAGE_KEY,
   feedHref,
@@ -80,6 +81,64 @@ export function FeedHomeLink({ className, children }: { className: string; child
 
   return (
     <Link href={feedHref({ view })} className={className}>
+      {children}
+    </Link>
+  );
+}
+
+/** Cards / list control. Callers place it; the feed filter row owns that placement. */
+export function FeedViewSwitch({ className = "" }: { className?: string }) {
+  const searchParams = useSearchParams();
+  const search = searchParams.toString();
+  const view: FeedView = searchParams.get("view") === "list" ? "list" : "cards";
+
+  function hrefFor(next: FeedView) {
+    const params = new URLSearchParams(search);
+    params.set("view", next);
+    return `/?${params.toString()}`;
+  }
+
+  return (
+    <div
+      className={`flex shrink-0 overflow-hidden rounded-lg border border-border ${className}`}
+      role="group"
+      aria-label="תצוגה"
+    >
+      <ViewLink href={hrefFor("cards")} pressed={view === "cards"} label="כרטיסיות" view="cards">
+        <GridIcon />
+      </ViewLink>
+      <ViewLink href={hrefFor("list")} pressed={view === "list"} label="רשימה" view="list">
+        <ListIcon />
+      </ViewLink>
+    </div>
+  );
+}
+
+function ViewLink({
+  href,
+  pressed,
+  label,
+  view,
+  children,
+}: {
+  href: string;
+  pressed: boolean;
+  label: string;
+  view: FeedView;
+  children: ReactNode;
+}) {
+  return (
+    <Link
+      href={href}
+      aria-label={label}
+      aria-pressed={pressed}
+      onClick={() => writeFeedView(view)}
+      className={`inline-flex h-9 w-9 items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+        pressed
+          ? "bg-primary text-primary-foreground hover:bg-primary-hover"
+          : "text-muted hover:bg-tint hover:text-title"
+      }`}
+    >
       {children}
     </Link>
   );
