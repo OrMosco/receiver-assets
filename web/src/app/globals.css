@@ -3,8 +3,8 @@
 /*
   Interim tokens. Replace this file's theme (and web/DESIGN.md) when the
   full design system arrives. Do not add one-off colors in components.
-  Logo samples: Kones navy #0A1D38, gavel #112480, .AI / circuit #1E4CBC.
-  Contrast on white: primary 7.46:1, primary-hover 13.23:1, title 16.86:1, muted 5.22:1.
+  Logo samples: house violet #3530D2, hover #2824A5 (22% less HSL lightness), wordmark navy #060C27.
+  Contrast on white: primary 8.38:1, primary-hover 11.14:1, title 19.27:1, muted 5.22:1.
 */
 @theme inline {
   --font-sans: var(--font-heebo), var(--font-assistant), var(--font-rubik), system-ui, sans-serif;
@@ -16,11 +16,11 @@
   --color-card-foreground: #020817;
   --color-popover: #ffffff;
   --color-popover-foreground: #020817;
-  --color-primary: #1e4cbc;
-  --color-primary-hover: #112480;
+  --color-primary: #3530d2;
+  --color-primary-hover: #2824a5;
   --color-primary-foreground: #ffffff;
-  --color-title: #0a1d38;
-  --color-tint: #e7eefb;
+  --color-title: #060c27;
+  --color-tint: #edecfb;
   --color-secondary: #f5f5f5;
   --color-secondary-foreground: #171717;
   --color-muted: #6c6c6c;
@@ -29,7 +29,7 @@
   --color-destructive: #e7000b;
   --color-border: #e5e5e5;
   --color-input: #8e929a;
-  --color-ring: #1e4cbc;
+  --color-ring: #3530d2;
   --color-success: #00852c;
   --color-warning: #f59e0b;
   /* Pale credit on a city photo. White, kept translucent so it sits in the picture. */
@@ -232,9 +232,9 @@
   max-width: 78%;
 }
 
-/* Desktop home banner. A third of the viewport is not a spacing step. */
-@utility h-banner {
-  height: 33vh;
+/* Desktop home banner. The photo is 2172×724, exactly 3:1 (the same proportion as 1024×341). */
+@utility aspect-banner {
+  aspect-ratio: 3 / 1;
 }
 
 /* Desktop feed card: portrait 3:4, photo 3:2. Not spacing steps. */
