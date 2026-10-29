@@ -53,12 +53,12 @@ NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=<anon key>
 ```
 
-The service role key bypasses these policies. Keep it on the server. Do not put it in a `NEXT_PUBLIC_` variable.
+The service role key bypasses these policies. Keep it on the server in `SUPABASE_SERVICE_ROLE_KEY`. Do not put it in a `NEXT_PUBLIC_` variable. The browser never receives it. Signed document URLs are minted by a server route.
 
 With the anon key the site can:
 
 - Read `areas`.
-- Read `properties` and `properties_with_days_left` only when `status` is `active` and the row is not archived. That includes `image_url`, `image_source`, `image_is_illustrative`, `image_captured_at`, `days_left`, `days_to_auction`, `gush`, `helka`, `sub_helka`, and `rooms`. The view runs as the caller, so the same filter applies. When `image_is_illustrative` is true, the UI must say the photo is of the area, not of the property. Anon has `SELECT` only on `properties_with_days_left` and on `receivers_public`. `authenticated` may `SELECT` the property view, but it has no row policy on `properties`, so that read returns no rows. Table policies are unchanged.
+- Read `properties` and `properties_with_days_left` only when `status` is `active` and the row is not archived. That includes `image_url`, `image_source`, `image_is_illustrative`, `image_captured_at`, `days_left`, `days_to_auction`, `gush`, `helka`, `sub_helka`, and `rooms`. It does not include `reviewed_at`, `reviewed_by`, or `legacy_unreviewed`, and anon cannot select those columns on `properties`. The view runs as the caller, so the same filter applies. When `image_is_illustrative` is true, the UI must say the photo is of the area, not of the property. Anon has `SELECT` only on `properties_with_days_left` and on `receivers_public`. `authenticated` may `SELECT` the property view, but it has no row policy on `properties`, so that read returns no rows. Table policies are unchanged.
 - Read a receiver's `id`, `name`, and `law_firm` from `receivers_public` (or those columns on `receivers`). Email and phone on the receiver directory are not granted. The public contact for a listing is `properties.lawyer_email` and `properties.lawyer_phone`. Anon can read the phone the same way it can read the email.
 - Insert into `subscribers` and `subscriber_preferences` for the signup form.
 
@@ -69,6 +69,7 @@ Anon cannot:
 - Read, update, or delete subscribers, preferences, alerts, or `schema_migrations`.
 - Insert, update, or delete properties, areas, or receivers.
 - See listings that are still `new`, `pending_approval`, `closed`, `not_relevant`, or archived.
+- Read `property_documents`, including email fields, `extracted_text`, `sha256`, `approved_by`, and `storage_path`. Anon can `SELECT` `property_documents_public` only. That view already limits rows to approved documents on an active, unarchived listing, and it omits those columns. The file itself is not in the view.
 
 `authenticated` (a logged-in Supabase user) has no policies on these tables. Browsing and signup use the anon key. Server jobs that must see every row, including uploading photographs, use the service role.
 
@@ -80,7 +81,40 @@ If Storage is missing, or the role cannot change it, the migration still adds th
 
 Uploads are real photographs only. Do not generate images with AI, and do not add an AI value to `image_source`.
 
-Migrations are plain SQL, applied in filename order inside a transaction, and recorded in `schema_migrations` with a checksum. Do not edit a file after it has been applied. There are no down migrations.
+### Property documents
+
+Migration `012_property_documents.sql` runs after `010_admin_review.sql` and `011_seed_cleanup.sql`. `npm run migrate` applies files in filename order, each in its own transaction, and records a checksum. Do not edit `012` after it has been applied. Do not run it before 010 and 011: it uses `audit_log`, `request_user_id()`, and `is_admin()` from 010.
+
+```bash
+npm run migrate
+```
+
+That applies only migrations that are not already in `schema_migrations`. On a database that already has 010 and 011, the next run applies `012_property_documents.sql` and nothing else. Use the direct connection or the session pooler (port 5432). The transaction pooler (port 6543) is rejected.
+
+The migration creates a private Storage bucket `property-documents` (`public = false`) when `storage.buckets` exists and the migration role can write it. Object names are `properties/<property_id>/<file>`. There is no anon policy. `service_role` can read and write those names. `authenticated` can read and write them only when `is_admin()` is true. 010 does not create a Postgres role named `admin`. If Storage is missing, the table still commits and the migration leaves a notice. In that case create a private bucket with the same name in the dashboard, do not mark it public, and do not add an anon policy.
+
+`property_documents` stores the metadata. New rows have `approved_for_publish = false`. `sha256` is unique per property. `anon` has no grant on the table. `property_documents_public` is the only anon read: safe columns, and only approved rows whose listing is `active` and not archived. The view is `security_barrier` and `security_invoker = false`, because anon cannot select the base table. Writes are `service_role`, and `authenticated` only when `is_admin()`.
+
+An insert or update writes `audit_log` with `table_name = 'property_documents'` through a security-definer trigger. `service_role` still cannot insert into `audit_log` directly. The trigger stores a length and a presence flag instead of `extracted_text`. `property_change_proposals` is not used; its reasons belong to property upserts.
+
+Public bytes are not served from the bucket. `GET /api/property-documents/<id>` on the website checks `property_document_publishable_path` with the service role and returns a signed URL that expires in 10 minutes, or 404. The route is server-only.
+
+Manual ingest from the web app, for a PDF or xlsx on disk:
+
+```bash
+cd web
+npm run ingest-documents -- --property-id <uuid> --file ./deed.pdf
+```
+
+Set `SUPABASE_SERVICE_ROLE_KEY` and `SUPABASE_URL` (or `NEXT_PUBLIC_SUPABASE_URL`) in the environment. The outreach email agent should call `ingestEmailAttachments` instead of the shell. See the comment at the top of `web/src/lib/server/property-documents.ts`.
+
+`db/property_documents_rls_review.md` is the RLS review. `db/verify_012_property_documents.sql` checks the same rules and rolls back. It is not part of `npm test`. Run it as the migration owner after 012 is applied:
+
+```bash
+psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/verify_012_property_documents.sql
+```
+
+Migrations are plain SQL, applied in filename order inside a transaction, and recorded in `schema_migrations` with a checksum. Do not edit a file after it has been applied. The migrate runner does not apply down migrations. `010_admin_review.sql` and `012_property_documents.sql` keep a commented rollback at the bottom of the file for a manual revert.
 
 ## Schema
 
@@ -118,6 +152,10 @@ There is no publication-source column (which newspaper the listing was scanned f
 
 `status` is `new`, `pending_approval`, `active`, `closed`, or `not_relevant` (default `new`).
 
+Application roles cannot make a listing `active` by inserting or updating it. `anon`, `authenticated`, `service_role`, and `authenticator` get SQLSTATE `42501` from `properties_guard_publication` unless the row was already `active`. The application path is `approve_property(uuid)`, which is `SECURITY DEFINER` and runs only when `is_admin()` is true. It stamps `reviewed_at` and `reviewed_by`, clears `legacy_unreviewed`, and refuses an archived row. The database owner — migrations, `npm run seed`, and the SQL editor — can still set `status` directly. That session is the break-glass path, and it does not count as a review.
+
+Rows that were already `active` when migration `010_admin_review` ran stay `active`. The migration sets `legacy_unreviewed` on them and does not unpublish them. `reviewed_at` stays null until an admin approves them. A later `npm run seed` insert is not part of that backfill.
+
 `scanned_at` defaults to `now()`. `expires_at` is a generated column: `scanned_at` plus 30 days, added in UTC so a daylight-saving change does not move the deadline. Changing `scanned_at` moves the expiry.
 
 `properties_with_days_left` adds two clocks, both whole days from `now()` and negative after that instant:
@@ -154,7 +192,7 @@ Before each insert or update, a trigger writes:
 
 `alerts`: `property_id`, `subscriber_id`, `channel`, `status` (`pending`, `sent`, `failed`), `sent_at`. Unique on `(property_id, subscriber_id)`.
 
-When a property is inserted as `active`, or its status changes to `active`, and it is not archived, `create_alerts_for_property` inserts one pending alert per matching **active** subscriber. `channel` is a snapshot of `preferred_channel` at that moment. Activating the same property again does not create a second alert.
+When a property is inserted as `active`, or its status changes to `active`, and it is not archived, `create_alerts_for_property` inserts one pending alert per matching **active** subscriber. Approving a legacy row that is already `active` does not create a second alert. `channel` is a snapshot of `preferred_channel` at that moment. Activating the same property again does not create a second alert.
 
 A preference matches when:
 
@@ -165,6 +203,27 @@ A preference matches when:
 
 Subscribers added later are not backfilled automatically. Run `SELECT create_alerts_for_property('<id>');` for listings that are already active.
 
+### Admin review
+
+`admin_users` is the allowlist: `user_id` (a Supabase `auth.users` id), `email`, and `created_at`. On Supabase the id has a foreign key to `auth.users` with `ON DELETE CASCADE`. A database without the `auth` schema keeps the uuid column and skips the key, so tests can still migrate. `is_admin()` is `STABLE` and `SECURITY DEFINER`. It is true when `auth.uid()` — or, without that function, the JWT `sub` claim — is in the allowlist.
+
+Insert the first admin as the database owner:
+
+```sql
+INSERT INTO admin_users (user_id, email)
+VALUES ('<auth.users.id>', 'you@example.com');
+```
+
+`anon` has no grants on `admin_users`, `audit_log`, or `property_change_proposals`. `authenticated` can `SELECT` those tables only through policies that call `is_admin()`. `service_role` can `SELECT` and cannot insert, update, or delete them. Supabase grants new tables to `anon` and `authenticated` by default; migration 010 revokes that. Row security is enabled and is not forced, so the owner and a `SECURITY DEFINER` function owned by the owner can still write.
+
+`audit_log` stores property inserts, field edits, and status changes: `table_name`, `row_id`, `action` (`insert`, `update`, `status_change`), `old`, `new`, `actor` (JWT user id, null for the owner and for `service_role`), and `at`. The legacy backfill is not audited. API roles cannot write this table. The audit trigger skips a write that changed nothing.
+
+Once `reviewed_at` is set, a `service_role` update — the Collec upsert — does not change the published row and does not reset `status` to `new` or clear the review columns. Changed fields are inserted into `property_change_proposals` with reason `reviewed_locked`, and the previous pending proposal for that property is marked `superseded`. The upsert still succeeds. Proposals are not applied by themselves. On a `legacy_unreviewed` row that has not been reviewed, `service_role` may still change listing content, but a change to `status`, `is_archived`, or `archived_at` is pinned and recorded with reason `legacy_status`. The daily archive job runs as the database owner, so it can still archive an expired or closed legacy row.
+
+Collec has to use `service_role`. A session whose `current_user` is the table owner does not take this path. `properties_with_days_left` lists columns explicitly and omits `reviewed_at`, `reviewed_by`, and `legacy_unreviewed`. Those three columns are also revoked from `anon` and `authenticated` on `properties`, so the anon key cannot select them from the base table either. `property_change_proposals` is not granted to `anon`. `service_role` can still read the review columns.
+
+`db/verify_010_admin_review.sql` checks these rules and rolls the transaction back. Run it as the migration owner on a database that already has 010 applied. It is not part of `npm test`.
+
 ## Indexes
 
 - `properties (auction_at)`
@@ -173,6 +232,10 @@ Subscribers added later are not backfilled automatically. Run `SELECT create_ale
 - `properties (expires_at) WHERE NOT is_archived` — used by the archive job
 - `properties (lawyer_email)`, `properties (lawyer_phone) WHERE lawyer_phone IS NOT NULL`, `properties (receiver_id)`
 - `properties (gush, helka) WHERE gush IS NOT NULL AND helka IS NOT NULL`
+- `properties (id) WHERE legacy_unreviewed`
+- `property_documents (property_id)`, plus unique `(property_id, sha256)` and unique `storage_path`
+- `audit_log (table_name, row_id, at)`, `audit_log (at)`
+- `property_change_proposals (property_id, created_at)`, plus one pending proposal per property
 - `subscriber_preferences (subscriber_id)`, `subscriber_preferences (area_id)`
 - `alerts (status)`, plus the unique `(property_id, subscriber_id)` index
 
@@ -209,7 +272,7 @@ Auction timestamps on the sample rows are fixed in 2026 so running the seed twic
 
 ### Removing demo data
 
-Migration `011_seed_cleanup.sql` deletes the demo listings, their alerts, the demo subscribers and preferences, and the two demo receivers. It matches the fixed seed UUIDs from `db/dev/seed.sql` and a seed marker (an email ending in `.example`, a subscriber at `@example.com`, a document on `https://example.com/`, or one of the two demo law firms). A seed id whose contact was edited into a real listing is left in place, and a notice names that id. City rows in `areas` are kept. `010` is reserved and is not a migration in this repository.
+Migration `010_admin_review.sql` runs first and adds the admin review gate. Migration `011_seed_cleanup.sql` then deletes the demo listings, their alerts, the demo subscribers and preferences, and the two demo receivers. It matches the fixed seed UUIDs from `db/dev/seed.sql` and a seed marker (an email ending in `.example`, a subscriber at `@example.com`, a document on `https://example.com/`, or one of the two demo law firms). A seed id whose contact was edited into a real listing is left in place, and a notice names that id. City rows in `areas` are kept. `011` turns off `properties_prevent_delete` only for that delete. The review columns and guard added by `010` do not block it.
 
 `npm run migrate` applies the file once, inside the migrator's transaction. Running it again is a no-op. To run the file by itself, open the Supabase SQL editor (or `psql` on the direct / session connection, port 5432) and execute `migrations/011_seed_cleanup.sql`. Do not use the transaction pooler for `npm run migrate`. The cleanup does not connect anywhere by itself; nothing in this repository runs it against a hosted database until you point `DATABASE_URL` at that database and run migrate.
 
@@ -221,10 +284,11 @@ Create a **second** Supabase project for tests and paste its direct (or session-
 - `days_to_auction` follows `auction_at` and stays null when there is no auction
 - photographs use the closed `image_source` list, and AI-generated images are rejected
 - the `property-images` bucket is public-read, with writes only for `service_role`, when Storage exists
+- `property_documents` is private: anon can read only `property_documents_public`, and the `property-documents` bucket is not public, when Storage exists
 - the archive job archives expired and closed rows only
 - `DELETE` on `properties` fails and the row remains
 - dedup uses the normalized address and the Jerusalem auction date
-- becoming `active` creates one alert per matching subscriber, and a second activation does not duplicate it
+- becoming `active` creates one alert per matching subscriber, and a second activation does not duplicate it. The test session is the table owner, which may still set `status` directly; `db/verify_010_admin_review.sql` covers the application-role rejection and `approve_property`
 - anon, simulated with `SET ROLE` and `request.jwt.claims`, can only read active listings and can insert a signup; `service_role` can read alerts and hidden listings
 
 Tests do not connect to `DATABASE_URL` for that reset. They refuse to start when `TEST_DATABASE_URL` is missing, or when it is the same database — or the same Supabase project — as `DATABASE_URL`. A direct URL and a pooler URL for one project count as the same project. Other schemas (`auth`, `storage`, `extensions`) are left in place.
