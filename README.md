@@ -58,7 +58,7 @@ The service role key bypasses these policies. Keep it on the server in `SUPABASE
 With the anon key the site can:
 
 - Read `areas`.
-- Read `properties` and `properties_with_days_left` only when `status` is `active` and the row is not archived. That includes `image_url`, `image_source`, `image_is_illustrative`, `image_captured_at`, `days_left`, `days_to_auction`, `gush`, `helka`, `sub_helka`, and `rooms`. It does not include `reviewed_at`, `reviewed_by`, or `legacy_unreviewed`, and anon cannot select those columns on `properties`. The view runs as the caller, so the same filter applies. When `image_is_illustrative` is true, the UI must say the photo is of the area, not of the property. Anon has `SELECT` only on `properties_with_days_left` and on `receivers_public`. `authenticated` may `SELECT` the property view, but it has no row policy on `properties`, so that read returns no rows. Table policies are unchanged.
+- Read `properties` and `properties_with_days_left` only when `status` is `active` and the row is not archived. That includes `image_url`, `image_source`, `image_is_illustrative`, `image_captured_at`, `days_left`, `days_to_auction`, `gush`, `helka`, `sub_helka`, and `rooms`. It does not include `reviewed_at`, `reviewed_by`, `legacy_unreviewed`, or the lawyer-outreach columns (`outreach_status`, `outreach_sent_at`, `outreach_replied_at`, `outreach_reply_has_documents`, `outreach_reply_summary`, `outreach_reply_count`, `not_receivership`), and anon cannot select those columns on `properties`. The view runs as the caller, so the same filter applies. When `image_is_illustrative` is true, the UI must say the photo is of the area, not of the property. Anon has `SELECT` only on `properties_with_days_left` and on `receivers_public`. `authenticated` may `SELECT` the property view, but it has no row policy on `properties`, so that read returns no rows. Table policies are unchanged.
 - Read a receiver's `id`, `name`, and `law_firm` from `receivers_public` (or those columns on `receivers`). Email and phone on the receiver directory are not granted. The public contact for a listing is `properties.lawyer_email` and `properties.lawyer_phone`. Anon can read the phone the same way it can read the email.
 - Insert into `subscribers` and `subscriber_preferences` for the signup form.
 
@@ -66,7 +66,8 @@ Generate both UUIDs in the browser and send them on the insert. Anon cannot read
 
 Anon cannot:
 
-- Read, update, or delete subscribers, preferences, alerts, or `schema_migrations`.
+- Read, update, or delete subscribers, preferences, alerts, `schema_migrations`, or `property_outreach_log`.
+- Select the lawyer-outreach columns on `properties`.
 - Insert, update, or delete properties, areas, or receivers.
 - See listings that are still `new`, `pending_approval`, `closed`, `not_relevant`, or archived.
 - Read `property_documents`, including email fields, `extracted_text`, `sha256`, `approved_by`, and `storage_path`. Anon can `SELECT` `property_documents_public` only. That view already limits rows to approved documents on an active, unarchived listing, and it omits those columns. The file itself is not in the view.
@@ -126,6 +127,7 @@ erDiagram
   subscribers ||--o{ subscriber_preferences : has
   subscribers ||--o{ alerts : receives
   properties ||--o{ alerts : raises
+  properties ||--o{ property_outreach_log : "internal outreach"
 ```
 
 ### Receivers
@@ -218,11 +220,27 @@ VALUES ('<auth.users.id>', 'you@example.com');
 
 `audit_log` stores property inserts, field edits, and status changes: `table_name`, `row_id`, `action` (`insert`, `update`, `status_change`), `old`, `new`, `actor` (JWT user id, null for the owner and for `service_role`), and `at`. The legacy backfill is not audited. API roles cannot write this table. The audit trigger skips a write that changed nothing.
 
-Once `reviewed_at` is set, a `service_role` update — the Collec upsert — does not change the published row and does not reset `status` to `new` or clear the review columns. Changed fields are inserted into `property_change_proposals` with reason `reviewed_locked`, and the previous pending proposal for that property is marked `superseded`. The upsert still succeeds. Proposals are not applied by themselves. On a `legacy_unreviewed` row that has not been reviewed, `service_role` may still change listing content, but a change to `status`, `is_archived`, or `archived_at` is pinned and recorded with reason `legacy_status`. The daily archive job runs as the database owner, so it can still archive an expired or closed legacy row.
+Once `reviewed_at` is set, a `service_role` update — the Collec upsert — does not change the published row and does not reset `status` to `new` or clear the review columns. Changed published fields are inserted into `property_change_proposals` with reason `reviewed_locked`, and the previous pending proposal for that property is marked `superseded`. The upsert still succeeds. Proposals are not applied by themselves. Lawyer-outreach columns from migration 014 are not published and are not pinned: `service_role` may update them on a reviewed listing, and a change that touches only those columns does not create a proposal. On a `legacy_unreviewed` row that has not been reviewed, `service_role` may still change listing content, but a change to `status`, `is_archived`, or `archived_at` is pinned and recorded with reason `legacy_status`. The daily archive job runs as the database owner, so it can still archive an expired or closed legacy row.
 
-Collec has to use `service_role`. A session whose `current_user` is the table owner does not take this path. `properties_with_days_left` lists columns explicitly and omits `reviewed_at`, `reviewed_by`, and `legacy_unreviewed`. Those three columns are also revoked from `anon` and `authenticated` on `properties`, so the anon key cannot select them from the base table either. `property_change_proposals` is not granted to `anon`. `service_role` can still read the review columns.
+Collec has to use `service_role`. A session whose `current_user` is the table owner does not take this path. `properties_with_days_left` lists columns explicitly and omits `reviewed_at`, `reviewed_by`, `legacy_unreviewed`, and the lawyer-outreach columns. Those columns are also revoked from `anon` and `authenticated` on `properties`, so the anon key cannot select them from the base table either. `property_change_proposals` is not granted to `anon`. `service_role` can still read the review columns.
 
 `db/verify_010_admin_review.sql` checks these rules and rolls the transaction back. Run it as the migration owner on a database that already has 010 applied. It is not part of `npm test`.
+
+### Lawyer outreach
+
+Migration `014_outreach_tracking.sql` records contact with the listing's lawyer. Nothing in it is public.
+
+`properties` gains `outreach_status` (`not_sent`, `sent`, `replied`, `no_reply`, `bounced`; default `not_sent`), `outreach_sent_at`, `outreach_replied_at`, `outreach_reply_has_documents` (default false), `outreach_reply_summary`, `outreach_reply_count` (default 0), and `not_receivership` (default false). `not_receivership` is true when the lawyer says the sale is an ordinary sale, not a court-receiver sale. These columns are not on `properties_with_days_left`. `anon` and `authenticated` have no `SELECT` on them. `service_role` can read and update them.
+
+`property_outreach_log` is one row per message: `property_id` (on delete cascade), `direction` (`out` or `in`), `sent_at`, `counterpart_email`, `subject`, `has_attachments`, `attachment_count`, `notes`, and `created_at`. Row security is on and not forced. `anon` and `authenticated` have no grants and no policy. `service_role` can select, insert, update, and delete. The website does not query this table.
+
+Inserting a log row updates the listing. `in` sets `outreach_status` to `replied`, sets `outreach_replied_at` from that row's `sent_at`, increments `outreach_reply_count`, and sets `outreach_reply_has_documents` when the message has an attachment or a positive attachment count. A later reply without files does not clear the flag. `out` sets `outreach_status` to `sent` and sets `outreach_sent_at`, unless the listing is already `replied` — then status and `outreach_sent_at` stay as they are. `no_reply`, `bounced`, `outreach_reply_summary`, and `not_receivership` are written by `service_role` directly, not by the log trigger. Updating or deleting a log row does not recompute the listing.
+
+`properties_guard_publication` from 010 used to copy every stored column back from the old row when `service_role` updated a reviewed listing. That would have dropped these writes and stored them as a proposal. The guard still pins published columns. It leaves the outreach columns as written. `properties_audit` is unchanged: it does not block the update. It appends `audit_log`, which anon cannot read. On a reviewed listing, a pure outreach update also keeps the published `updated_at`.
+
+Leave these columns out of a Collec upsert. A full-row update that assigns them will write them, including on a reviewed listing, and a default `not_sent` would wipe the tracking.
+
+`db/verify_014_outreach_tracking.sql` checks the grants, the view, the trigger, and the reviewed-listing exception, then rolls back. It is not part of `npm test`. `test/schema.test.ts` covers the same rules when the suite runs against `TEST_DATABASE_URL`. This migration was not applied to the hosted database from the repository.
 
 ## Indexes
 
@@ -233,6 +251,8 @@ Collec has to use `service_role`. A session whose `current_user` is the table ow
 - `properties (lawyer_email)`, `properties (lawyer_phone) WHERE lawyer_phone IS NOT NULL`, `properties (receiver_id)`
 - `properties (gush, helka) WHERE gush IS NOT NULL AND helka IS NOT NULL`
 - `properties (id) WHERE legacy_unreviewed`
+- `properties (outreach_status) WHERE outreach_status <> 'not_sent'`
+- `property_outreach_log (property_id, created_at)`
 - `property_documents (property_id)`, plus unique `(property_id, sha256)` and unique `storage_path`
 - `audit_log (table_name, row_id, at)`, `audit_log (at)`
 - `property_change_proposals (property_id, created_at)`, plus one pending proposal per property

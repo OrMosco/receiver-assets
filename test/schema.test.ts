@@ -49,7 +49,7 @@ async function ensureStorageStub(connectionString: string): Promise<void> {
 }
 
 async function withRole<T>(
-  role: 'anon' | 'service_role',
+  role: 'anon' | 'authenticated' | 'service_role',
   run: (client: pg.PoolClient) => Promise<T>,
 ): Promise<T> {
   const client = await pool.connect();
@@ -69,7 +69,11 @@ async function withRole<T>(
   }
 }
 
-async function expectRoleDenied(role: 'anon' | 'service_role', sql: string, params: unknown[] = []): Promise<void> {
+async function expectRoleDenied(
+  role: 'anon' | 'authenticated' | 'service_role',
+  sql: string,
+  params: unknown[] = [],
+): Promise<void> {
   await withRole(role, async (client) => {
     await expectPgCode(() => client.query(sql, params), '42501');
   });
@@ -171,10 +175,11 @@ before(async () => {
     '010_admin_review.sql',
     '011_seed_cleanup.sql',
     '012_property_documents.sql',
+    '014_outreach_tracking.sql',
   ]);
   const second = await migrate(url);
   assert.deepEqual(second.applied, []);
-  assert.equal(second.skipped.length, 12);
+  assert.equal(second.skipped.length, 13);
   pool = new pg.Pool({
     ...pgConfig(url),
     options: '-c search_path=public',
@@ -1440,5 +1445,243 @@ describe('receiver-sale schema', { concurrency: 1 }, () => {
       tablePolicies.rows.some((row) => row.cmd !== 'SELECT' && String(row.roles).includes('anon')),
       false,
     );
+  });
+
+  it('tracks lawyer outreach internally and still lets anon read the public listing', async () => {
+    const outreachColumns = [
+      'outreach_status',
+      'outreach_sent_at',
+      'outreach_replied_at',
+      'outreach_reply_has_documents',
+      'outreach_reply_summary',
+      'outreach_reply_count',
+      'not_receivership',
+    ];
+    const id = await insertProperty({ address: 'Outreach street 1', status: 'active' });
+    const defaults = await one<{
+      outreach_status: string;
+      outreach_sent_at: Date | null;
+      outreach_replied_at: Date | null;
+      outreach_reply_has_documents: boolean;
+      outreach_reply_summary: string | null;
+      outreach_reply_count: number;
+      not_receivership: boolean;
+    }>(
+      `SELECT outreach_status, outreach_sent_at, outreach_replied_at,
+              outreach_reply_has_documents, outreach_reply_summary,
+              outreach_reply_count, not_receivership
+       FROM properties WHERE id = $1`,
+      [id],
+    );
+    assert.equal(defaults.outreach_status, 'not_sent');
+    assert.equal(defaults.outreach_sent_at, null);
+    assert.equal(defaults.outreach_replied_at, null);
+    assert.equal(defaults.outreach_reply_has_documents, false);
+    assert.equal(defaults.outreach_reply_summary, null);
+    assert.equal(defaults.outreach_reply_count, 0);
+    assert.equal(defaults.not_receivership, false);
+
+    await expectPgCode(
+      () => pool.query(`UPDATE properties SET outreach_status = 'opened' WHERE id = $1`, [id]),
+      '23514',
+    );
+
+    const viewColumns = await pool.query<{ column_name: string }>(
+      `SELECT column_name
+       FROM information_schema.columns
+       WHERE table_schema = 'public'
+         AND table_name = 'properties_with_days_left'
+         AND column_name = ANY($1::text[])`,
+      [outreachColumns],
+    );
+    assert.deepEqual(viewColumns.rows, []);
+
+    for (const column of outreachColumns) {
+      for (const role of ['anon', 'authenticated'] as const) {
+        const allowed = await one<{ ok: boolean }>(
+          `SELECT has_column_privilege($1, 'public.properties', $2, 'SELECT') AS ok`,
+          [role, column],
+        );
+        assert.equal(allowed.ok, false, `${role} select ${column}`);
+      }
+      const service = await one<{ read: boolean; write: boolean }>(
+        `SELECT has_column_privilege('service_role', 'public.properties', $1, 'SELECT') AS read,
+                has_column_privilege('service_role', 'public.properties', $1, 'UPDATE') AS write`,
+        [column],
+      );
+      assert.equal(service.read, true, column);
+      assert.equal(service.write, true, column);
+    }
+
+    const logPrivileges = ['SELECT', 'INSERT', 'UPDATE', 'DELETE'] as const;
+    for (const privilege of logPrivileges) {
+      for (const role of ['anon', 'authenticated'] as const) {
+        const allowed = await one<{ ok: boolean }>(
+          `SELECT has_table_privilege($1, 'public.property_outreach_log', $2) AS ok`,
+          [role, privilege],
+        );
+        assert.equal(allowed.ok, false, `${role} ${privilege} property_outreach_log`);
+      }
+      const service = await one<{ ok: boolean }>(
+        `SELECT has_table_privilege('service_role', 'public.property_outreach_log', $1) AS ok`,
+        [privilege],
+      );
+      assert.equal(service.ok, true, `service_role ${privilege}`);
+    }
+
+    const logSecurity = await one<{ relrowsecurity: boolean; relforcerowsecurity: boolean }>(
+      `SELECT c.relrowsecurity, c.relforcerowsecurity
+       FROM pg_class c
+       JOIN pg_namespace n ON n.oid = c.relnamespace
+       WHERE n.nspname = 'public' AND c.relname = 'property_outreach_log'`,
+    );
+    assert.equal(logSecurity.relrowsecurity, true);
+    assert.equal(logSecurity.relforcerowsecurity, false);
+
+    const cascade = await one<{ confdeltype: string }>(
+      `SELECT c.confdeltype
+       FROM pg_constraint c
+       JOIN pg_class rel ON rel.oid = c.conrelid
+       WHERE rel.relname = 'property_outreach_log' AND c.contype = 'f'`,
+    );
+    assert.equal(cascade.confdeltype, 'c');
+
+    await pool.query(
+      `UPDATE properties
+       SET reviewed_at = clock_timestamp(),
+           reviewed_by = '11111111-1111-4111-8111-111111111111',
+           min_price = 100
+       WHERE id = $1`,
+      [id],
+    );
+    const published = await one<{ updated_at: string }>(
+      `SELECT updated_at::text AS updated_at FROM properties WHERE id = $1`,
+      [id],
+    );
+
+    await withRole('service_role', async (client) => {
+      await client.query(
+        `INSERT INTO property_outreach_log (
+           property_id, direction, sent_at, counterpart_email, subject,
+           has_attachments, attachment_count
+         ) VALUES
+           ($1, 'out', '2026-10-01T09:00:00Z', 'dana@levi-law.example', 'first', false, 0),
+           ($1, 'out', '2026-10-02T09:00:00Z', 'dana@levi-law.example', 'second', false, 0)`,
+        [id],
+      );
+      const sent = await client.query<{
+        status: string;
+        sent_matches: boolean;
+        reply_count: number;
+        price_same: boolean;
+        proposals: string;
+      }>(
+        `SELECT outreach_status AS status,
+                outreach_sent_at = '2026-10-02T09:00:00Z'::timestamptz AS sent_matches,
+                outreach_reply_count AS reply_count,
+                min_price = 100 AS price_same,
+                (SELECT count(*) FROM property_change_proposals WHERE property_id = $1) AS proposals
+         FROM properties WHERE id = $1`,
+        [id],
+      );
+      assert.equal(sent.rows[0]?.status, 'sent');
+      assert.equal(sent.rows[0]?.sent_matches, true);
+      assert.equal(sent.rows[0]?.reply_count, 0);
+      assert.equal(sent.rows[0]?.price_same, true);
+      assert.equal(Number(sent.rows[0]?.proposals), 0);
+
+      await client.query(
+        `INSERT INTO property_outreach_log (
+           property_id, direction, sent_at, counterpart_email, has_attachments, attachment_count
+         ) VALUES
+           ($1, 'in', '2026-10-03T09:00:00Z', 'dana@levi-law.example', true, 2),
+           ($1, 'in', '2026-10-04T09:00:00Z', 'dana@levi-law.example', false, 0),
+           ($1, 'out', '2026-10-05T09:00:00Z', 'dana@levi-law.example', false, 0)`,
+        [id],
+      );
+      const replied = await client.query<{
+        status: string;
+        sent_matches: boolean;
+        replied_matches: boolean;
+        reply_count: number;
+        has_documents: boolean;
+        price_same: boolean;
+        updated_same: boolean;
+      }>(
+        `SELECT outreach_status AS status,
+                outreach_sent_at = '2026-10-02T09:00:00Z'::timestamptz AS sent_matches,
+                outreach_replied_at = '2026-10-04T09:00:00Z'::timestamptz AS replied_matches,
+                outreach_reply_count AS reply_count,
+                outreach_reply_has_documents AS has_documents,
+                min_price = 100 AS price_same,
+                updated_at = $2::timestamptz AS updated_same
+         FROM properties WHERE id = $1`,
+        [id, published.updated_at],
+      );
+      assert.equal(replied.rows[0]?.status, 'replied');
+      assert.equal(replied.rows[0]?.sent_matches, true);
+      assert.equal(replied.rows[0]?.replied_matches, true);
+      assert.equal(replied.rows[0]?.reply_count, 2);
+      assert.equal(replied.rows[0]?.has_documents, true);
+      assert.equal(replied.rows[0]?.price_same, true);
+      assert.equal(replied.rows[0]?.updated_same, true);
+
+      await client.query(
+        `UPDATE properties
+         SET min_price = 999,
+             outreach_reply_summary = 'מכירה רגילה',
+             not_receivership = true
+         WHERE id = $1`,
+        [id],
+      );
+      const mixed = await client.query<{
+        price_same: boolean;
+        summary: string;
+        not_receivership: boolean;
+        status: string;
+        proposal_count: string;
+        has_price: boolean;
+        has_outreach: boolean;
+      }>(
+        `SELECT min_price = 100 AS price_same,
+                outreach_reply_summary AS summary,
+                not_receivership,
+                outreach_status AS status,
+                (SELECT count(*) FROM property_change_proposals
+                  WHERE property_id = $1 AND status = 'pending') AS proposal_count,
+                (SELECT bool_or(jsonb_exists(proposed, 'min_price'))
+                  FROM property_change_proposals
+                  WHERE property_id = $1 AND status = 'pending') AS has_price,
+                (SELECT bool_or(
+                    jsonb_exists(proposed, 'outreach_reply_summary')
+                    OR jsonb_exists(proposed, 'not_receivership')
+                  )
+                  FROM property_change_proposals
+                  WHERE property_id = $1 AND status = 'pending') AS has_outreach
+         FROM properties WHERE id = $1`,
+        [id],
+      );
+      assert.equal(mixed.rows[0]?.price_same, true);
+      assert.equal(mixed.rows[0]?.summary, 'מכירה רגילה');
+      assert.equal(mixed.rows[0]?.not_receivership, true);
+      assert.equal(mixed.rows[0]?.status, 'replied');
+      assert.equal(Number(mixed.rows[0]?.proposal_count), 1);
+      assert.equal(mixed.rows[0]?.has_price, true);
+      assert.equal(mixed.rows[0]?.has_outreach, false);
+    });
+
+    await expectRoleDenied('anon', 'SELECT outreach_status FROM properties WHERE id = $1', [id]);
+    await expectRoleDenied('authenticated', 'SELECT outreach_status FROM properties WHERE id = $1', [id]);
+    await expectRoleDenied('anon', 'SELECT id FROM property_outreach_log');
+    await expectRoleDenied('authenticated', 'INSERT INTO property_outreach_log (property_id, direction) VALUES ($1, $2)', [id, 'out']);
+
+    await withRole('anon', async (client) => {
+      const listed = await client.query<{ id: string; city: string }>(
+        `SELECT id, city FROM properties_with_days_left WHERE id = $1`,
+        [id],
+      );
+      assert.equal(listed.rowCount, 1);
+      assert.equal(listed.rows[0]?.id, id);
+    });
   });
 });
