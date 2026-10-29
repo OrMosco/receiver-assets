@@ -17,8 +17,8 @@ export function SiteHeader() {
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-background/95 pt-safe backdrop-blur">
       {/* Desktop sidebar toggle. Anchored to the viewport edge, not the centered column, so it shares
-          the sidebar's icon column: px-3 then a w-12 square, the same as every rail row below it. */}
-      <div className="absolute inset-x-0 bottom-0 z-30 pointer-events-none hidden h-16 items-center ps-3 md:flex">
+          the sidebar's icon column: px-2 then a w-12 square, the same as every rail row below it. */}
+      <div className="absolute inset-x-0 bottom-0 z-30 pointer-events-none hidden h-16 items-center ps-2 md:flex">
         <DesktopSidebarToggle />
       </div>
       <div className="relative mx-auto h-16 w-full max-w-350">

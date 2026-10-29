@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSyncExternalStore, type ReactNode } from "react";
-import { buttonClass } from "@/components/button";
 import { BellIcon, ChatIcon, HomeIcon, MapIcon, MenuIcon } from "@/components/icons";
 import {
   DEFAULT_SIDEBAR_STATE,
@@ -78,11 +77,11 @@ function Sidebar({ pathname }: { pathname: string | null }) {
       id={SIDEBAR_ID}
       aria-label="סרגל צד"
       data-state={expanded ? "expanded" : "collapsed"}
-      className={`hidden shrink-0 border-e border-border bg-background transition-all duration-200 ease-out md:block ${
-        expanded ? "w-60" : "w-18"
+      className={`hidden shrink-0 bg-background transition-all duration-200 ease-out md:block ${
+        expanded ? "w-48" : "w-16"
       }`}
     >
-      <nav aria-label="ניווט צדדי" className="sticky top-header px-3 py-4">
+      <nav aria-label="ניווט צדדי" className="sticky top-header px-2 py-4">
         <ul className="flex flex-col gap-1">
           {SIDEBAR_ITEMS.map((item) => (
             <li key={item.key}>

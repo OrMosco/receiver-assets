@@ -55,7 +55,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <Suspense fallback={<SiteSidebarFallback />}>
             <SiteSidebar />
           </Suspense>
-          <div className="flex min-h-page min-w-0 flex-1 flex-col">
+          {/* The divider lives on the column, not the sidebar, so the w-16 rail is exactly px-2 + a w-12 row. */}
+          <div className="flex min-h-page min-w-0 flex-1 flex-col md:border-s md:border-border">
             <main className="flex-1">{children}</main>
             <div className="mx-auto w-full max-w-350 px-4 sm:px-6">
               <SiteFooter />
