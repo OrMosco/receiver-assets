@@ -6,6 +6,16 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   images: {
     qualities: [75, 85],
+    // Approved property photos (migration 017): the public bucket only, no query strings.
+    remotePatterns: [
+      {
+        protocol: "https",
+        hostname: "*.supabase.co",
+        port: "",
+        pathname: "/storage/v1/object/public/property-images/**",
+        search: "",
+      },
+    ],
   },
   async redirects() {
     return [

@@ -3,12 +3,15 @@ import "server-only";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { daysToAuction } from "@/lib/days";
 import { applyActiveFilters, compareAreas, compareAuctionAt, type PropertyFilters } from "@/lib/query";
+import { countByProperty, publicPhotoUrl, sortPhotos } from "@/lib/photos";
 import {
   isImageSource,
+  isPhotoClassification,
   isPropertyStatus,
   isPropertyType,
   type Area,
   type ImageSource,
+  type PropertyPhoto,
   type PropertyWithDaysLeft,
   type ReceiverPublic,
   type Subscriber,
@@ -26,6 +29,7 @@ import {
 /**
  * Anon access from migration 006:
  * - read `areas`, active unarchived `properties_with_days_left`, and `receivers_public`
+ * - read `property_photos_public` (migration 017); never the candidates table or the private bucket
  * - insert `subscribers` and `subscriber_preferences`, without reading them back
  * Ids are generated here. `.insert().select()` and deletes are not allowed for anon.
  * A configured project that rejects a call does not fall back to the mock.
@@ -39,6 +43,8 @@ export function createSupabaseRepository(url: string, anonKey: string): Reposito
     listAreas: () => listAreas(supabase),
     listActiveProperties: (filters) => listActiveProperties(supabase, filters),
     getActiveProperty: (id) => getActiveProperty(supabase, id),
+    listPropertyPhotos: (propertyId) => listPropertyPhotos(supabase, url, propertyId),
+    countPhotosByProperty: () => countPhotosByProperty(supabase),
     createSubscriber: (input) => createSubscriber(supabase, input),
   };
 }
@@ -53,13 +59,57 @@ async function listActiveProperties(
   supabase: SupabaseClient,
   filters: PropertyFilters,
 ): Promise<PropertyListItem[]> {
-  const [areaList, rows] = await Promise.all([
+  const [areaList, rows, counts] = await Promise.all([
     listAreas(supabase),
     fetchActiveProperties(supabase),
+    photoCountsOrEmpty(supabase),
   ]);
   return applyActiveFilters(rows, filters, areaList)
     .sort((left, right) => compareAuctionAt(left.auction_at, right.auction_at))
-    .map((property) => attachArea(property, areaList));
+    .map((property) => ({ ...attachArea(property, areaList), photo_count: counts[property.id] ?? 0 }));
+}
+
+const PHOTO_COLUMNS =
+  "id, property_id, public_path, classification, subject, width, height, is_cover, sort_order, published_at";
+
+async function listPropertyPhotos(
+  supabase: SupabaseClient,
+  supabaseUrl: string,
+  propertyId: string,
+): Promise<PropertyPhoto[]> {
+  const { data, error } = await supabase
+    .from("property_photos_public")
+    .select(PHOTO_COLUMNS)
+    .eq("property_id", propertyId)
+    .order("is_cover", { ascending: false })
+    .order("sort_order", { ascending: true, nullsFirst: false })
+    .order("published_at", { ascending: true })
+    .order("id", { ascending: true });
+  if (error) throw new DataAccessError(error.message, { cause: error });
+  const photos = (data ?? []).flatMap((row) => {
+    const photo = mapPhoto(row, supabaseUrl);
+    return photo ? [photo] : [];
+  });
+  // The query already orders rows. Sorting again keeps one rule for mock and Supabase.
+  return sortPhotos(photos);
+}
+
+async function countPhotosByProperty(supabase: SupabaseClient): Promise<Record<string, number>> {
+  const { data, error } = await supabase.from("property_photos_public").select("property_id");
+  if (error) throw new DataAccessError(error.message, { cause: error });
+  return countByProperty(
+    (data ?? []).filter((row): row is { property_id: string } => typeof row.property_id === "string"),
+  );
+}
+
+/** The card badge is optional. A failed count must not take the feed down. */
+async function photoCountsOrEmpty(supabase: SupabaseClient): Promise<Record<string, number>> {
+  try {
+    return await countPhotosByProperty(supabase);
+  } catch (error) {
+    console.error("[receiver-properties] photo counts", error);
+    return {};
+  }
 }
 
 async function getActiveProperty(
@@ -249,6 +299,44 @@ function mapProperty(row: Record<string, unknown>): PropertyWithDaysLeft {
     updated_at: requiredString(row.updated_at, "updated_at"),
     days_left: days,
     days_to_auction: optionalDaysToAuction(row),
+  };
+}
+
+/** Skips a malformed row instead of failing the whole gallery. */
+function mapPhoto(row: Record<string, unknown>, supabaseUrl: string): PropertyPhoto | null {
+  const id = nullableString(row.id);
+  const propertyId = nullableString(row.property_id);
+  const publicPath = nullableString(row.public_path);
+  const classification = nullableString(row.classification);
+  const width = asNumber(row.width);
+  const height = asNumber(row.height);
+  const publishedAt = nullableString(row.published_at);
+  if (
+    !id ||
+    !propertyId ||
+    !publicPath ||
+    !publishedAt ||
+    !isPhotoClassification(classification) ||
+    width === null ||
+    height === null ||
+    width <= 0 ||
+    height <= 0
+  ) {
+    console.warn("[receiver-properties] skipped photo row", { id });
+    return null;
+  }
+  return {
+    id,
+    property_id: propertyId,
+    public_path: publicPath,
+    src: publicPhotoUrl(supabaseUrl, publicPath),
+    classification,
+    subject: nullableString(row.subject),
+    width,
+    height,
+    is_cover: row.is_cover === true,
+    sort_order: asNumber(row.sort_order),
+    published_at: publishedAt,
   };
 }
 

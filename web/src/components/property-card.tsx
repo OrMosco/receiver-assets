@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { AuctionCountdownBadge } from "@/components/days-left-badge";
+import { CameraIcon } from "@/components/icons";
 import { PropertyMedia } from "@/components/property-media";
 import { SaveHeart } from "@/components/save-heart";
 import { formatShekel, formatShortDateTime, formatSqm } from "@/lib/format";
@@ -52,6 +53,7 @@ function PropertySizedCard({ property, href }: { property: PropertyListItem; hre
           <AuctionCountdownBadge days={property.days_to_auction} />
         </div>
         <SaveHeart id={property.id} className="top-3 ltr:right-3 rtl:left-3" />
+        <PhotoCountBadge count={property.photo_count} className="bottom-9 ltr:right-3 rtl:left-3" />
       </div>
       <div className="relative z-10 -mt-6 flex shrink-0 flex-col rounded-t-2xl bg-card px-3 pt-3 pb-3">
         <h2 className="truncate text-type-title text-foreground">{property.city}</h2>
@@ -103,6 +105,7 @@ function PropertyGridCard({
           <AuctionCountdownBadge days={property.days_to_auction} />
         </div>
         <SaveHeart id={property.id} />
+        <PhotoCountBadge count={property.photo_count} className="bottom-13 ltr:right-4 rtl:left-4" />
       </div>
       <div className="relative z-10 -mt-10 flex flex-1 flex-col rounded-t-3xl bg-card px-6 pt-6 pb-6">
         {saleLabel ? (
@@ -195,6 +198,20 @@ function PropertySideCard({ property, href }: { property: PropertyListItem; href
         className="absolute inset-0 z-10 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       />
     </article>
+  );
+}
+
+/** "12 תמונות" on the image. Only when there is more than the cover to see. */
+function PhotoCountBadge({ count, className }: { count: number | undefined; className: string }) {
+  if (!count || count < 2) return null;
+  return (
+    <span
+      className={`pointer-events-none absolute z-20 inline-flex h-6 items-center gap-1 rounded-lg bg-title/80 px-2 text-badge tabular-nums text-primary-foreground ${className}`}
+    >
+      <CameraIcon />
+      {count}
+      <span className="sr-only"> תמונות</span>
+    </span>
   );
 }
 

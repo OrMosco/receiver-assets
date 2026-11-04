@@ -1,5 +1,6 @@
 import type {
   Area,
+  PropertyPhoto,
   PropertyWithDaysLeft,
   ReceiverPublic,
   Subscriber,
@@ -10,6 +11,8 @@ import type { SubscribeInput } from "@/lib/validate";
 
 export type PropertyListItem = PropertyWithDaysLeft & {
   area: Area | null;
+  /** Approved photos in `property_photos_public`. Absent or 0 when unknown. */
+  photo_count?: number;
 };
 
 export type PropertyDetail = PropertyListItem & {
@@ -24,6 +27,10 @@ export interface Repository {
   listAreas(): Promise<Area[]>;
   listActiveProperties(filters: PropertyFilters): Promise<PropertyListItem[]>;
   getActiveProperty(id: string): Promise<PropertyDetail | null>;
+  /** Approved photos for one property, cover first. Read-only, anon, `property_photos_public`. */
+  listPropertyPhotos(propertyId: string): Promise<PropertyPhoto[]>;
+  /** Photo count per property id, from one query over the whole view. */
+  countPhotosByProperty(): Promise<Record<string, number>>;
   createSubscriber(input: SubscribeInput): Promise<CreateSubscriberResult>;
 }
 

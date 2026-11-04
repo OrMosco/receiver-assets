@@ -169,3 +169,29 @@ export function isSubscriptionStatus(
 ): value is SubscriptionStatus {
   return subscriptionStatuses.some((status) => status === value);
 }
+
+/** `property_photos_public.classification`. `junk` never reaches the public view, but stays typed. */
+export const photoClassifications = ["facade", "interior", "view", "plan", "map", "junk"] as const;
+export type PhotoClassification = (typeof photoClassifications)[number];
+
+export function isPhotoClassification(value: string | null | undefined): value is PhotoClassification {
+  return photoClassifications.some((item) => item === value);
+}
+
+/**
+ * One approved photo from `property_photos_public` (migration 017), plus `src`,
+ * the absolute public URL resolved on the server so client code never reads env.
+ */
+export type PropertyPhoto = {
+  id: string;
+  property_id: string;
+  public_path: string;
+  src: string;
+  classification: PhotoClassification;
+  subject: string | null;
+  width: number;
+  height: number;
+  is_cover: boolean;
+  sort_order: number | null;
+  published_at: string;
+};
