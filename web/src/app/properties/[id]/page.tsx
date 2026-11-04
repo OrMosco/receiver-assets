@@ -9,12 +9,14 @@ import { MapPlaceholder } from "@/components/map/map-placeholder";
 import { PropertyDetailMap } from "@/components/map/map-clients";
 import { PageHeader } from "@/components/page-header";
 import { CityHeroPhoto } from "@/components/city-hero-photo";
+import { PropertyGallery } from "@/components/property-gallery";
 import { PropertyMedia } from "@/components/property-media";
 import { getRepository, readRequestData } from "@/lib/data";
 import { locatedPoint } from "@/lib/map/listings";
 import { mapboxPublicToken } from "@/lib/map/token";
 import { cityImage } from "@/lib/city-images";
-import type { PropertyDetail } from "@/lib/data/repository";
+import type { PropertyDetail, Repository } from "@/lib/data/repository";
+import type { PropertyPhoto } from "@/lib/types";
 import {
   formatDate,
   formatDateTime,
@@ -47,12 +49,25 @@ export default function PropertyPage(props: PageProps<"/properties/[id]">) {
 async function PropertyDetailView({ params }: { params: PageProps<"/properties/[id]">["params"] }) {
   const { id } = await params;
   if (!isUuid(id)) notFound();
-  const property = await readRequestData(() => getRepository().getActiveProperty(id));
+  const [property, photos] = await readRequestData(() => {
+    const repository = getRepository();
+    return Promise.all([repository.getActiveProperty(id), photosOrEmpty(repository, id)]);
+  });
   if (!property) notFound();
-  return <PropertyArticle property={property} />;
+  return <PropertyArticle property={property} photos={photos} />;
 }
 
-function PropertyArticle({ property }: { property: PropertyDetail }) {
+/** The gallery is an extra. A failed photo query falls back to the single image. */
+async function photosOrEmpty(repository: Repository, propertyId: string): Promise<PropertyPhoto[]> {
+  try {
+    return await repository.listPropertyPhotos(propertyId);
+  } catch (error) {
+    console.error("[receiver-properties] property photos", error);
+    return [];
+  }
+}
+
+function PropertyArticle({ property, photos }: { property: PropertyDetail; photos: PropertyPhoto[] }) {
   const title = property.name ?? property.address;
   const point = locatedPoint(property);
   const token = mapboxPublicToken();
@@ -115,24 +130,30 @@ function PropertyArticle({ property }: { property: PropertyDetail }) {
         }
       />
       <article className="mx-auto w-full max-w-300 space-y-4 px-4 py-6 sm:px-6">
-        <div className="overflow-hidden rounded-2xl border border-border bg-tint">
-          <div className="relative h-56 w-full sm:h-80 md:h-112">
-            {showCityPhoto ? (
-              <CityHeroPhoto city={property.city} />
-            ) : (
-              <PropertyMedia
-                imageUrl={property.image_url}
-                illustrative={property.image_is_illustrative}
-                propertyType={property.property_type}
-                alt={title}
-                variant="hero"
-              />
-            )}
-          </div>
-        </div>
-        {property.image_url && property.image_captured_at ? (
-          <p className="text-xs text-muted">צולם ב-{formatDate(property.image_captured_at)}</p>
-        ) : null}
+        {photos.length > 0 ? (
+          <PropertyGallery photos={photos} title={title} />
+        ) : (
+          <>
+            <div className="overflow-hidden rounded-2xl border border-border bg-tint">
+              <div className="relative h-56 w-full sm:h-80 md:h-112">
+                {showCityPhoto ? (
+                  <CityHeroPhoto city={property.city} />
+                ) : (
+                  <PropertyMedia
+                    imageUrl={property.image_url}
+                    illustrative={property.image_is_illustrative}
+                    propertyType={property.property_type}
+                    alt={title}
+                    variant="hero"
+                  />
+                )}
+              </div>
+            </div>
+            {property.image_url && property.image_captured_at ? (
+              <p className="text-xs text-muted">צולם ב-{formatDate(property.image_captured_at)}</p>
+            ) : null}
+          </>
+        )}
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">
             <p className="text-sm text-muted">{property.address}</p>

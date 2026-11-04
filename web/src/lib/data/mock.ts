@@ -9,7 +9,8 @@ import {
   fixtureSubscribers,
 } from "@/lib/fixtures";
 import { applyActiveFilters, compareAreas, compareAuctionAt, type PropertyFilters } from "@/lib/query";
-import type { Area, Property, Receiver, Subscriber, SubscriberPreference } from "@/lib/types";
+import { countByProperty, sortPhotos } from "@/lib/photos";
+import type { Area, Property, PropertyPhoto, Receiver, Subscriber, SubscriberPreference } from "@/lib/types";
 import type { SubscribeInput } from "@/lib/validate";
 import type { CreateSubscriberResult, PropertyDetail, PropertyListItem, Repository } from "@/lib/data/repository";
 
@@ -44,9 +45,57 @@ function properties(): Property[] {
   return fixtureProperties.map((property) => ({ ...property }));
 }
 
+/**
+ * Gallery fixtures. Property …001 has several photos (cover deliberately listed
+ * last, plus a null sort_order), …005 has one, every other property has none
+ * (…006 shows the fallback).
+ * The files are the local city photos so dev and CI need no remote host.
+ */
+const FLORENTIN = "50000000-0000-4000-8000-000000000001";
+const WAREHOUSE = "50000000-0000-4000-8000-000000000005";
+const PHOTO_TIME = "2026-10-20T08:00:00.000Z";
+
+function fixturePhoto(
+  n: number,
+  propertyId: string,
+  file: string,
+  width: number,
+  height: number,
+  classification: PropertyPhoto["classification"],
+  subject: string | null,
+  isCover: boolean,
+  sortOrder: number | null,
+): PropertyPhoto {
+  const id = `60000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  return {
+    id,
+    property_id: propertyId,
+    public_path: `properties/${propertyId}/${file}`,
+    src: `/cities/${file}`,
+    classification,
+    subject,
+    width,
+    height,
+    is_cover: isCover,
+    sort_order: sortOrder,
+    published_at: PHOTO_TIME,
+  };
+}
+
+export const fixturePhotos: readonly PropertyPhoto[] = [
+  fixturePhoto(1, FLORENTIN, "jerusalem.jpg", 960, 721, "interior", "סלון", false, 1),
+  fixturePhoto(2, FLORENTIN, "rishon-lezion.jpg", 960, 638, "interior", "מטבח", false, 2),
+  fixturePhoto(3, FLORENTIN, "even-yehuda.jpg", 960, 540, "view", null, false, null),
+  fixturePhoto(4, FLORENTIN, "acre.jpg", 960, 720, "interior", "חדר שינה", false, 3),
+  fixturePhoto(5, FLORENTIN, "ness-ziona.jpg", 960, 504, "plan", null, false, 4),
+  fixturePhoto(6, FLORENTIN, "tel-aviv.jpg", 960, 640, "facade", "חזית הבניין", true, null),
+  fixturePhoto(7, WAREHOUSE, "nir-zvi.jpg", 960, 640, "facade", null, true, 1),
+];
+
 function toListItem(property: Property, areaList: readonly Area[], now: Date): PropertyListItem {
   return {
     ...property,
+    photo_count: countByProperty(fixturePhotos)[property.id] ?? 0,
     days_left: daysLeft(property.expires_at, now),
     days_to_auction: daysToAuction(property.auction_at, now),
     area: areaList.find((area) => area.id === property.area_id) ?? null,
@@ -78,6 +127,16 @@ export function createMockRepository(): Repository {
           ? { id: receiver.id, name: receiver.name, law_firm: receiver.law_firm }
           : null,
       };
+    },
+
+    async listPropertyPhotos(propertyId: string): Promise<PropertyPhoto[]> {
+      return sortPhotos(fixturePhotos.filter((photo) => photo.property_id === propertyId)).map((photo) => ({
+        ...photo,
+      }));
+    },
+
+    async countPhotosByProperty() {
+      return countByProperty(fixturePhotos);
     },
 
     async createSubscriber(input: SubscribeInput): Promise<CreateSubscriberResult> {
