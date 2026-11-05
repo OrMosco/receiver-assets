@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { feedHref, filtersFromSearchParams, filtersFromUrlSearchParams, hasFeedFilters, mapHref, queryFromSearchParam, resolveFeedView, selectionChipLabel, viewFromSearchParams } from "./filters.ts";
+import { feedHref, filtersFromSearchParams, filtersFromUrlSearchParams, hasFeedFilters, mapHref, needsOptionSearch, queryFromSearchParam, resolveFeedView, selectionChipLabel, viewFromSearchParams } from "./filters.ts";
 import { foundPropertiesLabel } from "./labels.ts";
 import { applyActiveFilters, propertyMatchesQuery } from "./query.ts";
 import type { Property, PropertyType } from "./types.ts";
@@ -257,5 +257,14 @@ describe("applyActiveFilters", () => {
       [],
     );
     assert.equal(matched.length, 1);
+  });
+});
+
+describe("needsOptionSearch", () => {
+  it("adds a search box only to long dropdowns", () => {
+    assert.equal(needsOptionSearch(2), false);
+    assert.equal(needsOptionSearch(8), false);
+    assert.equal(needsOptionSearch(9), true);
+    assert.equal(needsOptionSearch(40), true);
   });
 });

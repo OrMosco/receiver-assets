@@ -7,7 +7,7 @@ import { buttonClass } from "@/components/button";
 import { FeedSearch } from "@/components/feed-search";
 import { FeedViewSwitch } from "@/components/feed-view";
 import { ChevronDownIcon, CloseIcon, MapIcon, SearchIcon } from "@/components/icons";
-import { cityFromSearchParam, mapHref, selectionChipLabel } from "@/lib/filters";
+import { cityFromSearchParam, mapHref, needsOptionSearch, selectionChipLabel } from "@/lib/filters";
 import { propertyTypeLabel } from "@/lib/labels";
 import type { CityFacet, TypeFacet } from "@/lib/query";
 import { isPropertyType } from "@/lib/types";
@@ -85,7 +85,8 @@ export function DesktopFilterBar({ cities, types }: { cities: CityFacet[]; types
   return (
     <div className="sticky top-header z-30 -mx-4 mb-4 hidden items-center gap-2 border-b border-border bg-surface px-4 py-3 sm:-mx-6 sm:px-6 md:flex">
       <FeedSearch className="w-56 shrink-0 lg:w-80" />
-      <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-2 overflow-x-auto" role="group" aria-label="מסננים">
+      {/* No overflow on this row: a scroll container clips the dropdowns and scrolls their search into the row. */}
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2" role="group" aria-label="מסננים">
           {typeOptions.length >= 2 ? (
             <FilterPopover
               category="סוג נכס"
@@ -176,7 +177,8 @@ function FilterPopover({
   const selectedLabels = selected.map((id) => options.find((option) => option.id === id)?.label ?? id);
   const label = selectionChipLabel(category, selectedLabels);
   const active = selected.length > 0;
-  const needle = query.trim().toLocaleLowerCase("he");
+  const searchable = needsOptionSearch(options.length);
+  const needle = searchable ? query.trim().toLocaleLowerCase("he") : "";
   const shown = needle
     ? options.filter((option) => option.label.toLocaleLowerCase("he").includes(needle))
     : options;
@@ -185,7 +187,8 @@ function FilterPopover({
     if (!open) return;
     const panel = panelRef.current;
     const trigger = triggerRef.current;
-    panel?.querySelector("input")?.focus();
+    // The search when there is one, otherwise the first option. preventScroll keeps the bar still.
+    panel?.querySelector<HTMLInputElement>("input")?.focus({ preventScroll: true });
     function onKey(event: KeyboardEvent) {
       if (event.key === "Escape") {
         event.preventDefault();
@@ -276,23 +279,25 @@ function FilterPopover({
               נקה
             </button>
           </div>
-          <div className="relative mb-2">
-            <label htmlFor={searchId} className="sr-only">
-              חיפוש ב{category}
-            </label>
-            <SearchIcon className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-            <input
-              id={searchId}
-              type="search"
-              value={query}
-              autoComplete="off"
-              autoCorrect="off"
-              spellCheck={false}
-              placeholder="חיפוש"
-              onChange={(event) => setQuery(event.target.value)}
-              className="h-9 w-full rounded-lg border border-border bg-surface ps-9 pe-3 text-body text-foreground placeholder:text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            />
-          </div>
+          {searchable ? (
+            <div className="relative mb-2">
+              <label htmlFor={searchId} className="sr-only">
+                חיפוש ב{category}
+              </label>
+              <SearchIcon className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+              <input
+                id={searchId}
+                type="search"
+                value={query}
+                autoComplete="off"
+                autoCorrect="off"
+                spellCheck={false}
+                placeholder="חיפוש"
+                onChange={(event) => setQuery(event.target.value)}
+                className="h-9 w-full rounded-lg border border-border bg-surface ps-9 pe-3 text-body text-foreground placeholder:text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              />
+            </div>
+          ) : null}
           <ul className="max-h-64 overflow-y-auto">
             {shown.length === 0 ? (
               <li className="px-2 py-2 text-meta text-muted">אין התאמות</li>
