@@ -32,10 +32,10 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  applicationName: "קונס נדל״ן",
+  applicationName: "כונס נדל״ן",
   title: {
-    default: "קונס נדל״ן",
-    template: "%s · קונס נדל״ן",
+    default: "כונס נדל״ן",
+    template: "%s · כונס נדל״ן",
   },
   description:
     "מכרזי כונס נכסים פעילים: דירות, בתים, מגרשים ונכסים מסחריים, עם התראות לפי אזור.",
