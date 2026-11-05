@@ -35,7 +35,7 @@ Supporting tokens, same file, do not recolor ad hoc:
 
 White text on `title` (the illustrative-photo label) is the same 19.27:1 pair as titles on white.
 
-The brand colors are sampled from the קונס נדל״ן logo. Primary `#3530d2` is the solid house fill (low-variance interior pixels). Hover `#2824a5` is that violet with its HSL lightness reduced by 22%. Title `#060c27` is the most common solid pixel in the wordmark. `tint` is not a pixel in the logo: it is primary mixed toward white until it matches the lightness of the previous wash.
+The brand colors are sampled from the כונס נדל״ן logo. Primary `#3530d2` is the solid house fill (low-variance interior pixels). Hover `#2824a5` is that violet with its HSL lightness reduced by 22%. Title `#060c27` is the most common solid pixel in the wordmark. `tint` is not a pixel in the logo: it is primary mixed toward white until it matches the lightness of the previous wash.
 
 ## Typography
 

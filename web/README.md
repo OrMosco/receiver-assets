@@ -1,4 +1,4 @@
-# קונס נדל״ן — web
+# כונס נדל״ן — web
 
 Hebrew, mobile-first frontend for receiver-sale listings (כונס נכסים). Three screens:
 
