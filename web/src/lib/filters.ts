@@ -161,3 +161,10 @@ function many(value: string | string[] | undefined): string[] {
 function unique<T>(values: T[]): T[] {
   return [...new Set(values)];
 }
+
+/** A dropdown gets a search box only when its list is long. A short list is just a list. */
+export const OPTION_SEARCH_MIN = 9;
+
+export function needsOptionSearch(optionCount: number): boolean {
+  return optionCount >= OPTION_SEARCH_MIN;
+}
