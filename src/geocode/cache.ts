@@ -1,17 +1,20 @@
 import { normalizePlaceName } from './names.ts';
 import type { Queryable } from './persist.ts';
-import type { GeoPrecision } from './types.ts';
 
 /**
- * What a provider answered for one lookup. The decision (inside the city,
- * inside Israel) is made again on every run, so a new boundaries file applies
- * to cached answers too. Errors and timeouts are never cached.
+ * What a provider answered for one lookup, found or not. Errors and timeouts
+ * are never cached. Decisions (inside Israel, inside the city, precise enough)
+ * are made again on every run.
+ *
+ * - govmap: a block and parcel → its centroid.
+ * - nominatim: an address → a point, its place_rank and locality names.
+ * - govmap_point: an ITM point → the block and parcel under it, and its centroid.
  */
-export type CachedLookup =
-  | { found: true; lat: number; lng: number; precision: GeoPrecision }
-  | { found: false };
+export type CacheProvider = 'govmap' | 'nominatim' | 'govmap_point';
 
-export type CacheProvider = 'govmap' | 'nominatim';
+export type CachedLookup =
+  | { found: true; lat: number; lng: number; details: Record<string, unknown> }
+  | { found: false };
 
 export interface GeocodeCache {
   get(provider: CacheProvider, key: string): Promise<CachedLookup | undefined>;
@@ -25,6 +28,11 @@ export function parcelCacheKey(gush: number, helka: number): string {
 /** Same address in the same city is one lookup, whatever the spacing or punctuation. */
 export function addressCacheKey(address: string, city: string): string {
   return `${normalizePlaceName(address)}|${normalizePlaceName(city)}`;
+}
+
+/** ITM metres, rounded: points a metre apart share a parcel lookup. */
+export function pointCacheKey(x: number, y: number): string {
+  return `${Math.round(x)},${Math.round(y)}`;
 }
 
 export function createMemoryCache(): GeocodeCache & { size: () => number } {
@@ -42,13 +50,13 @@ export function createMemoryCache(): GeocodeCache & { size: () => number } {
 }
 
 export const SELECT_CACHE_SQL = `
-SELECT found, lat, lng, geo_precision
+SELECT found, lat, lng, details
 FROM geocode_cache
 WHERE provider = $1 AND lookup_key = $2
 `;
 
 export const INSERT_CACHE_SQL = `
-INSERT INTO geocode_cache (provider, lookup_key, found, lat, lng, geo_precision)
+INSERT INTO geocode_cache (provider, lookup_key, found, lat, lng, details)
 VALUES ($1, $2, $3, $4, $5, $6)
 ON CONFLICT (provider, lookup_key) DO NOTHING
 `;
@@ -63,20 +71,15 @@ export function createSqlCache(sql: Queryable, options: { readOnly?: boolean } =
       if (row.found !== true) return { found: false };
       const lat = Number(row.lat);
       const lng = Number(row.lng);
-      const precision = row.geo_precision;
-      if (
-        !Number.isFinite(lat) ||
-        !Number.isFinite(lng) ||
-        (precision !== 'parcel' && precision !== 'street' && precision !== 'city')
-      ) {
-        return undefined;
-      }
-      return { found: true, lat, lng, precision };
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return undefined;
+      const details =
+        row.details && typeof row.details === 'object' ? (row.details as Record<string, unknown>) : {};
+      return { found: true, lat, lng, details };
     },
     async put(provider, key, value) {
       if (options.readOnly) return;
       const params = value.found
-        ? [provider, key, true, value.lat, value.lng, value.precision]
+        ? [provider, key, true, value.lat, value.lng, JSON.stringify(value.details)]
         : [provider, key, false, null, null, null];
       await sql.query(INSERT_CACHE_SQL, params);
     },

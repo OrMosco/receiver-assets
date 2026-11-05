@@ -13,10 +13,9 @@
     "seed": "tsx scripts/seed.ts",
     "archive": "tsx scripts/archive.ts",
     "geocode": "tsx scripts/geocode.ts",
-    "geocode:localities": "tsx scripts/build-localities.ts",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test test/**/*.test.ts",
-    "test:unit": "tsx --test test/geocode.test.ts test/localities.test.ts"
+    "test:unit": "tsx --test test/geocode.test.ts"
   },
   "dependencies": {
     "dotenv": "^16.4.7",

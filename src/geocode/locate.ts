@@ -1,20 +1,22 @@
 import {
   addressCacheKey,
   parcelCacheKey,
+  pointCacheKey,
   type CachedLookup,
   type CacheProvider,
   type GeocodeCache,
 } from './cache.ts';
-import { fetchParcelPoint } from './govmap.ts';
-import { isPlausibleIsrael } from './itm.ts';
-import { findLocality, pointInLocality, type Locality } from './localities.ts';
-import { fetchNominatimHit, NOMINATIM_MIN_INTERVAL_MS } from './nominatim.ts';
+import { fetchParcelAtPoint, fetchParcelPoint } from './govmap.ts';
+import { isPlausibleIsrael, wgs84ToItm } from './itm.ts';
+import { placeNamesMatch } from './names.ts';
+import { fetchNominatimHit, HOUSE_RANK, NOMINATIM_MIN_INTERVAL_MS } from './nominatim.ts';
 import { createRateLimiter } from './rate-limit.ts';
 import {
   GeocodeRequestError,
   type LocateResult,
   type Logger,
   logGeocode,
+  type UnlocatedReason,
 } from './types.ts';
 
 export type LocateInput = {
@@ -29,11 +31,9 @@ type Limiter = <T>(run: () => Promise<T>) => Promise<T>;
 
 export type LocateDeps = {
   fetch?: typeof fetch;
-  /** Locality boundaries from the local file. Null when the file is missing: address lookups wait. */
-  localities: readonly Locality[] | null;
-  /** Provider answers already fetched. Each parcel and each address is requested once. */
+  /** Provider answers already fetched. Each parcel, address, and point is requested once. */
   cache?: GeocodeCache;
-  /** Optional contact address sent to Nominatim, as its usage policy suggests for bulk use. */
+  /** Optional contact address sent to Nominatim, as its usage policy suggests. */
   nominatimEmail?: string | null;
   /** Gap between Survey of Israel requests. */
   minIntervalMs?: number;
@@ -44,15 +44,21 @@ export type LocateDeps = {
 };
 
 /**
- * One WGS84 point for a property, from free sources only.
+ * One WGS84 point for a property, from free sources only. No token, no paid
+ * service. Mapbox is used by the website for map tiles only.
  *
- * 1. Block and parcel (גוש / חלקה): the Survey of Israel parcel centroid.
- * 2. Otherwise the address, through OpenStreetMap Nominatim, kept only when
- *    the point is inside the city's polygon in the local boundaries file.
+ * 1. The listing's block and parcel (גוש / חלקה): the Survey of Israel
+ *    parcel centroid.
+ * 2. Otherwise, or when that parcel is not in the cadastre, the address:
+ *    OpenStreetMap Nominatim gives a house-level point inside the listing's
+ *    city, then the Survey of Israel gives the parcel under that point. The
+ *    point is that parcel's centroid, and the block and parcel are returned so
+ *    an empty gush/helka can be filled. If no parcel is under the point, the
+ *    house point itself is used.
+ * 3. Nothing found: `unlocated`. No point, nothing written; the next run
+ *    tries again from the cache.
  *
- * Every provider answer is cached, so a parcel or an address is requested
- * once. The parcel polygon is never returned. Mapbox is used by the website
- * for map tiles only, never here.
+ * The parcel polygon is never returned.
  */
 export async function locateProperty(input: LocateInput, deps: LocateDeps): Promise<LocateResult> {
   const fetchImpl = deps.fetch ?? fetch;
@@ -61,115 +67,99 @@ export async function locateProperty(input: LocateInput, deps: LocateDeps): Prom
   const logger = deps.logger ?? logGeocode;
   const propertyId = input.id ?? null;
   const cached = cacheReader(deps.cache, logger, propertyId);
+  const unlocated = (reason: UnlocatedReason, source: string): LocateResult => {
+    logger('geocode.unlocated', { property_id: propertyId, source, reason });
+    return { status: 'unlocated', reason };
+  };
+  const retry = (source: 'govmap' | 'nominatim', error: unknown): LocateResult => {
+    const reason = error instanceof GeocodeRequestError ? error.reason : 'network';
+    logger('geocode.retry', { property_id: propertyId, source, reason });
+    return { status: 'retry', reason: `${source}_${reason}` };
+  };
 
+  let parcelMiss: UnlocatedReason | null = null;
   if (isParcelNumber(input.gush) && isParcelNumber(input.helka)) {
     const gush = input.gush;
     const helka = input.helka;
+    let answer: CachedLookup;
     try {
-      const answer = await cached('govmap', parcelCacheKey(gush, helka), async () => {
+      answer = await cached('govmap', parcelCacheKey(gush, helka), async () => {
         const point = await limit(() => fetchParcelPoint(gush, helka, fetchImpl));
-        return point
-          ? { found: true, lat: point.lat, lng: point.lng, precision: 'parcel' }
-          : { found: false };
+        return point ? { found: true, lat: point.lat, lng: point.lng, details: {} } : { found: false };
       });
-      if (answer.found) {
-        if (!isPlausibleIsrael(answer.lat, answer.lng)) {
-          logger('geocode.needs_review', {
-            property_id: propertyId,
-            source: 'govmap',
-            reason: 'parcel_outside_coverage',
-            gush,
-            helka,
-          });
-          return { status: 'needs_review', reason: 'parcel_outside_coverage' };
-        }
-        logger('geocode.parcel', {
-          property_id: propertyId,
-          source: 'govmap',
-          gush,
-          helka,
-          geo_precision: 'parcel',
-        });
-        return {
-          status: 'located',
-          lat: answer.lat,
-          lng: answer.lng,
-          geoSource: 'parcel',
-          geoPrecision: 'parcel',
-        };
-      }
-      logger('geocode.parcel_miss', { property_id: propertyId, source: 'govmap', gush, helka });
     } catch (error) {
-      const reason = error instanceof GeocodeRequestError ? error.reason : 'network';
-      logger('geocode.retry', { property_id: propertyId, source: 'govmap', reason, gush, helka });
-      return { status: 'retry', reason: `govmap_${reason}` };
+      return retry('govmap', error);
     }
+    if (answer.found && isPlausibleIsrael(answer.lat, answer.lng)) {
+      logger('geocode.parcel', { property_id: propertyId, source: 'govmap', gush, helka, geo_precision: 'parcel' });
+      return { status: 'located', lat: answer.lat, lng: answer.lng, geoSource: 'parcel', geoPrecision: 'parcel' };
+    }
+    parcelMiss = answer.found ? 'parcel_outside_coverage' : 'parcel_not_found';
+    logger('geocode.parcel_miss', { property_id: propertyId, source: 'govmap', gush, helka, reason: parcelMiss });
   }
 
   const address = input.address.trim();
   const city = input.city.trim();
-  if (!address || !city) {
-    logger('geocode.needs_review', { property_id: propertyId, source: 'nominatim', reason: 'city_unknown' });
-    return { status: 'needs_review', reason: 'city_unknown' };
-  }
+  if (!address || !city) return unlocated(parcelMiss ?? 'no_address', 'nominatim');
 
-  if (!deps.localities) {
-    logger('geocode.retry', {
-      property_id: propertyId,
-      source: 'localities',
-      reason: 'missing_locality_boundaries',
-    });
-    return { status: 'retry', reason: 'missing_locality_boundaries' };
-  }
-
-  // Checked before the request: a city we cannot verify is not worth a lookup.
-  const locality = findLocality(deps.localities, city);
-  if (!locality) {
-    logger('geocode.needs_review', { property_id: propertyId, source: 'localities', reason: 'city_unknown' });
-    return { status: 'needs_review', reason: 'city_unknown' };
-  }
-
-  let answer: CachedLookup;
+  let hit: CachedLookup;
   try {
-    answer = await cached('nominatim', addressCacheKey(address, city), async () => {
-      const hit = await nominatimLimit(() =>
+    hit = await cached('nominatim', addressCacheKey(address, city), async () => {
+      const found = await nominatimLimit(() =>
         fetchNominatimHit(address, city, fetchImpl, { email: deps.nominatimEmail ?? null }),
       );
-      return hit ? { found: true, lat: hit.lat, lng: hit.lng, precision: hit.precision } : { found: false };
+      return found
+        ? { found: true, lat: found.lat, lng: found.lng, details: { rank: found.rank, localities: found.localities } }
+        : { found: false };
     });
   } catch (error) {
-    const reason = error instanceof GeocodeRequestError ? error.reason : 'network';
-    logger('geocode.retry', { property_id: propertyId, source: 'nominatim', reason });
-    return { status: 'retry', reason: `nominatim_${reason}` };
+    return retry('nominatim', error);
+  }
+  if (!hit.found || !isPlausibleIsrael(hit.lat, hit.lng)) return unlocated('address_not_found', 'nominatim');
+  const rank = Number(hit.details.rank);
+  if (!Number.isFinite(rank) || rank < HOUSE_RANK) return unlocated('address_not_precise', 'nominatim');
+  const localities = Array.isArray(hit.details.localities)
+    ? hit.details.localities.filter((name): name is string => typeof name === 'string')
+    : [];
+  if (!localities.some((name) => placeNamesMatch(city, name))) {
+    return unlocated('address_not_in_city', 'nominatim');
   }
 
-  if (!answer.found) {
-    logger('geocode.needs_review', { property_id: propertyId, source: 'nominatim', reason: 'address_not_found' });
-    return { status: 'needs_review', reason: 'address_not_found' };
-  }
-  if (!pointInLocality(locality, answer.lng, answer.lat)) {
-    logger('geocode.needs_review', {
-      property_id: propertyId,
-      source: 'nominatim',
-      reason: 'address_not_in_city',
-      locality: locality.name,
+  const itm = wgs84ToItm(hit.lng, hit.lat);
+  let parcel: CachedLookup;
+  try {
+    parcel = await cached('govmap_point', pointCacheKey(itm.x, itm.y), async () => {
+      const found = await limit(() => fetchParcelAtPoint(itm.x, itm.y, fetchImpl));
+      return found
+        ? { found: true, lat: found.lat, lng: found.lng, details: { gush: found.gush, helka: found.helka } }
+        : { found: false };
     });
-    return { status: 'needs_review', reason: 'address_not_in_city' };
+  } catch (error) {
+    return retry('govmap', error);
   }
 
-  logger('geocode.address', {
-    property_id: propertyId,
-    source: 'nominatim',
-    geo_precision: answer.precision,
-    locality: locality.name,
-  });
-  return {
-    status: 'located',
-    lat: answer.lat,
-    lng: answer.lng,
-    geoSource: 'address',
-    geoPrecision: answer.precision,
-  };
+  const gush = parcel.found ? Number(parcel.details.gush) : NaN;
+  const helka = parcel.found ? Number(parcel.details.helka) : NaN;
+  if (parcel.found && isParcelNumber(gush) && isParcelNumber(helka) && isPlausibleIsrael(parcel.lat, parcel.lng)) {
+    logger('geocode.address_parcel', {
+      property_id: propertyId,
+      source: 'nominatim+govmap',
+      gush,
+      helka,
+      geo_precision: 'parcel',
+    });
+    return {
+      status: 'located',
+      lat: parcel.lat,
+      lng: parcel.lng,
+      geoSource: 'address',
+      geoPrecision: 'parcel',
+      derivedParcel: { gush, helka },
+    };
+  }
+
+  logger('geocode.address', { property_id: propertyId, source: 'nominatim', geo_precision: 'street' });
+  return { status: 'located', lat: hit.lat, lng: hit.lng, geoSource: 'address', geoPrecision: 'street' };
 }
 
 /**

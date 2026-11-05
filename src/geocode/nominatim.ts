@@ -1,4 +1,4 @@
-import { GeocodeRequestError, type GeoPrecision } from './types.ts';
+import { GeocodeRequestError } from './types.ts';
 
 /**
  * OpenStreetMap Nominatim, the free public instance. No token.
@@ -10,9 +10,20 @@ export const NOMINATIM_SEARCH_URL = 'https://nominatim.openstreetmap.org/search'
 export const NOMINATIM_MIN_INTERVAL_MS = 1100;
 export const NOMINATIM_USER_AGENT = 'receiver-assets-geocoder/1.0 (property listings, Israel)';
 
-const MAX_BODY_CHARS = 500_000;
+/** place_rank 28 and up is a building or a house number; 26-27 is only a street. */
+export const HOUSE_RANK = 28;
 
-export type NominatimHit = { lat: number; lng: number; precision: GeoPrecision };
+const MAX_BODY_CHARS = 500_000;
+const LOCALITY_FIELDS = ['city', 'town', 'village', 'municipality', 'hamlet', 'suburb', 'city_district'];
+
+export type NominatimHit = {
+  lat: number;
+  lng: number;
+  /** Nominatim place_rank. */
+  rank: number;
+  /** Locality names from the answer's address, used to check the listing's city. */
+  localities: string[];
+};
 
 export function nominatimSearchUrl(address: string, city: string, email: string | null = null): string {
   const params = new URLSearchParams({
@@ -20,14 +31,14 @@ export function nominatimSearchUrl(address: string, city: string, email: string 
     format: 'jsonv2',
     countrycodes: 'il',
     'accept-language': 'he',
-    addressdetails: '0',
+    addressdetails: '1',
     limit: '1',
   });
   if (email) params.set('email', email);
   return `${NOMINATIM_SEARCH_URL}?${params.toString()}`;
 }
 
-/** Null when Nominatim answered and found nothing usable. Throws on transport or HTTP errors. */
+/** Null when Nominatim answered and found nothing. Throws on transport or HTTP errors. */
 export async function fetchNominatimHit(
   address: string,
   city: string,
@@ -70,24 +81,16 @@ export function nominatimHitFromBody(body: unknown): NominatimHit | null {
   return null;
 }
 
-/**
- * place_rank: 30 a building or house number, 26-27 a street, 16-25 a city,
- * town, village, suburb, or neighbourhood. Coarser hits (region, country) are dropped.
- */
-export function precisionFromRank(rank: number): GeoPrecision | null {
-  if (!Number.isFinite(rank)) return null;
-  if (rank >= 26) return 'street';
-  if (rank >= 16) return 'city';
-  return null;
-}
-
 function hitFromPlace(place: unknown): NominatimHit | null {
   if (!place || typeof place !== 'object') return null;
-  const record = place as { lat?: unknown; lon?: unknown; place_rank?: unknown };
+  const record = place as { lat?: unknown; lon?: unknown; place_rank?: unknown; address?: unknown };
   const lat = Number(record.lat);
   const lng = Number(record.lon);
-  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
-  const precision = precisionFromRank(Number(record.place_rank));
-  if (!precision) return null;
-  return { lat, lng, precision };
+  const rank = Number(record.place_rank);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || !Number.isFinite(rank)) return null;
+  const address = record.address && typeof record.address === 'object' ? (record.address as Record<string, unknown>) : {};
+  const localities = LOCALITY_FIELDS.map((field) => address[field])
+    .filter((value): value is string => typeof value === 'string' && value.trim() !== '')
+    .map((value) => value.trim());
+  return { lat, lng, rank, localities };
 }
