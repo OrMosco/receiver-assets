@@ -1,6 +1,6 @@
 import { locateProperty, type LocateDeps } from './locate.ts';
 import { loadProperty, writeLocation, type Queryable } from './persist.ts';
-import { geocodeSkipReason, logGeocode, type Logger, type StoredGeocode } from './types.ts';
+import { geocodeSkipReason, isParcelUpgrade, logGeocode, type Logger, type StoredGeocode } from './types.ts';
 
 export type IngestDeps = LocateDeps & {
   dryRun?: boolean;
@@ -12,7 +12,9 @@ export type IngestDeps = LocateDeps & {
  *
  * Ingestion calls this with the new id. The backfill calls it for rows that
  * were stored earlier. Both paths refuse to overwrite geo_source = 'manual',
- * and a second call does not request the network again once geocoded_at is set.
+ * and a row that already has a point is not requested again, except an
+ * address point that can move to the row's own block and parcel.
+ * Only a located point is written. A row without a point stays as it is.
  * Run it as the database owner. service_role cannot change these columns on a
  * reviewed listing; that attempt comes back as blocked and is not stored.
  */
@@ -34,14 +36,21 @@ export async function geocodeIngestedProperty(
     return { status: 'skipped', reason: skip };
   }
 
+  const upgrade = isParcelUpgrade(row);
   const located = await locateProperty(row, deps);
-  if (located.status === 'retry') return located;
+  if (located.status !== 'located') return located;
+  // An address point stays as it is unless its own block and parcel located it.
+  if (upgrade && located.geoSource !== 'parcel') {
+    logger('geocode.skipped', { property_id: propertyId, reason: 'already_done', geo_source: row.geoSource });
+    return { status: 'skipped', reason: 'already_done' };
+  }
   if (deps.dryRun) {
     logger('geocode.dry_run', {
       property_id: propertyId,
       status: located.status,
-      reason: located.status === 'needs_review' ? located.reason : null,
-      geo_source: located.status === 'located' ? located.geoSource : null,
+      geo_source: located.geoSource,
+      derived_gush: located.derivedParcel?.gush ?? null,
+      derived_helka: located.derivedParcel?.helka ?? null,
     });
     return located;
   }

@@ -23,6 +23,17 @@ export function itmToWgs84(easting: number, northing: number): { lng: number; la
   return { lng, lat };
 }
 
+export function wgs84ToItm(lng: number, lat: number): { x: number; y: number } {
+  if (!Number.isFinite(lng) || !Number.isFinite(lat)) {
+    throw new Error('WGS84 coordinates must be finite');
+  }
+  const [x, y] = proj4('EPSG:4326', 'EPSG:2039', [lng, lat]);
+  if (!Number.isFinite(x) || !Number.isFinite(y)) {
+    throw new Error('ITM conversion failed');
+  }
+  return { x, y };
+}
+
 /** Loose box around Israel, used only to reject a parcel centroid that cannot be a local pin. */
 export function isPlausibleIsrael(lat: number, lng: number): boolean {
   return lat >= 29.3 && lat <= 33.5 && lng >= 34.2 && lng <= 36.0;

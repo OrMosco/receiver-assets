@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import pg from 'pg';
 import { archiveExpired } from '../src/archive.ts';
+import { LIST_PENDING_SQL, UPDATE_LOCATION_SQL } from '../src/geocode/persist.ts';
 import { pgConfig } from '../src/connection.ts';
 import { resetPublicSchema } from '../src/database.ts';
 import { testDatabaseUrl } from '../src/env.ts';
@@ -179,10 +180,11 @@ before(async () => {
     '015_ad_sources.sql',
     '016_property_location.sql',
     '017_property_photos.sql',
+    '018_geocode_cache.sql',
   ]);
   const second = await migrate(url);
   assert.deepEqual(second.applied, []);
-  assert.equal(second.skipped.length, 16);
+  assert.equal(second.skipped.length, 17);
   pool = new pg.Pool({
     ...pgConfig(url),
     options: '-c search_path=public',
@@ -2449,5 +2451,155 @@ describe('property photos (017)', { concurrency: 1 }, () => {
       () => pool.query('SELECT approve_property_photo($1)', ['00000000-0000-4000-8000-000000000000']),
       'P0002',
     );
+  });
+});
+
+describe('free geocoding (018)', { concurrency: 1 }, () => {
+  beforeEach(async () => {
+    await pool.query(`
+      TRUNCATE geocode_cache, alerts, subscriber_preferences, properties, subscribers, receivers, areas
+      RESTART IDENTITY CASCADE
+    `);
+  });
+
+  const cacheInsert = (params: unknown[]) =>
+    pool.query(
+      `INSERT INTO geocode_cache (provider, lookup_key, found, lat, lng, details)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (provider, lookup_key) DO NOTHING`,
+      params,
+    );
+
+  it('caches one answer per provider lookup, found or not found', async () => {
+    await cacheInsert(['govmap', '7103/43', true, 32.06, 34.78, null]);
+    await cacheInsert(['govmap', '7103/43', true, 1, 1, null]);
+    await cacheInsert(['govmap', '7103/999', false, null, null, null]);
+    await cacheInsert(['nominatim', 'הרצל 1|תל אביב יפו', true, 32.06, 34.78, JSON.stringify({ rank: 30 })]);
+    await cacheInsert(['govmap_point', '179505,663865', true, 32.06, 34.78, JSON.stringify({ gush: 7103, helka: 43 })]);
+    const rows = await pool.query<{ provider: string; lookup_key: string; found: boolean; lat: number | null }>(
+      'SELECT provider, lookup_key, found, lat FROM geocode_cache ORDER BY provider, lookup_key',
+    );
+    assert.deepEqual(rows.rows, [
+      { provider: 'govmap', lookup_key: '7103/43', found: true, lat: 32.06 },
+      { provider: 'govmap', lookup_key: '7103/999', found: false, lat: null },
+      { provider: 'govmap_point', lookup_key: '179505,663865', found: true, lat: 32.06 },
+      { provider: 'nominatim', lookup_key: 'הרצל 1|תל אביב יפו', found: true, lat: 32.06 },
+    ]);
+  });
+
+  it('rejects inconsistent cache rows and unknown providers', async () => {
+    await expectPgCode(() => cacheInsert(['mapbox', 'k', false, null, null, null]), '23514');
+    await expectPgCode(() => cacheInsert(['govmap', 'k', true, null, null, null]), '23514');
+    await expectPgCode(() => cacheInsert(['govmap', 'k', false, 32, 34, null]), '23514');
+    await expectPgCode(() => cacheInsert(['govmap', 'k', false, null, null, '{}']), '23514');
+    await expectPgCode(() => cacheInsert(['govmap', 'k', true, 95, 34, null]), '23514');
+    await expectPgCode(() => cacheInsert(['govmap', 'k', true, 32, 34, '[1]']), '23514');
+    await expectPgCode(() => cacheInsert(['govmap', '', false, null, null, null]), '23514');
+  });
+
+  it('keeps the cache and parcel_source away from anon', async () => {
+    await expectRoleDenied('anon', 'SELECT 1 FROM geocode_cache');
+    await expectRoleDenied('authenticated', 'SELECT 1 FROM geocode_cache');
+    await expectRoleDenied('service_role', 'DELETE FROM geocode_cache');
+    const rls = await one<{ relrowsecurity: boolean }>(
+      `SELECT relrowsecurity FROM pg_class WHERE oid = 'geocode_cache'::regclass`,
+    );
+    assert.equal(rls.relrowsecurity, true);
+    const grant = await one<{ ok: boolean }>(
+      `SELECT has_column_privilege('anon', 'public.properties', 'parcel_source', 'SELECT') AS ok`,
+    );
+    assert.equal(grant.ok, false);
+    const viewColumns = await pool.query<{ column_name: string }>(
+      `SELECT column_name FROM information_schema.columns
+       WHERE table_schema = 'public' AND table_name = 'properties_with_days_left'`,
+    );
+    const names = viewColumns.rows.map((row) => row.column_name);
+    assert.equal(names.includes('parcel_source'), false);
+    assert.equal(names.includes('gush'), true);
+    const guard = await one<{ definition: string }>(
+      `SELECT pg_get_functiondef('properties_guard_publication()'::regprocedure) AS definition`,
+    );
+    assert.match(guard.definition, /NEW\.parcel_source := OLD\.parcel_source/);
+    assert.match(guard.definition, /NEW\.geocoded_at := OLD\.geocoded_at/);
+    assert.match(guard.definition, /outreach_status/);
+  });
+
+  it('fills an empty gush and helka from the address, and never replaces the listing parcel', async () => {
+    const empty = await insertProperty({ address: 'Geo empty 1' });
+    const own = await insertProperty({ address: 'Geo own 2' });
+    await pool.query('UPDATE properties SET gush = 6214, helka = 22 WHERE id = $1', [own]);
+
+    for (const id of [empty, own]) {
+      const result = await pool.query(UPDATE_LOCATION_SQL, [id, 32.06, 34.78, 'address', 'parcel', 7103, 43]);
+      assert.equal(result.rowCount, 1);
+    }
+    const rows = await pool.query<{ id: string; gush: number; helka: number; parcel_source: string | null; geo_source: string }>(
+      'SELECT id, gush, helka, parcel_source, geo_source FROM properties WHERE id = ANY($1)',
+      [[empty, own]],
+    );
+    const byId = new Map(rows.rows.map((row) => [row.id, row]));
+    assert.deepEqual(
+      { ...byId.get(empty), id: undefined },
+      { id: undefined, gush: 7103, helka: 43, parcel_source: 'address', geo_source: 'address' },
+    );
+    assert.deepEqual(
+      { ...byId.get(own), id: undefined },
+      { id: undefined, gush: 6214, helka: 22, parcel_source: null, geo_source: 'address' },
+    );
+
+    // A derived row with a point is done. The listing row with its own parcel and an address point is pending.
+    const pending = await pool.query<{ id: string }>(LIST_PENDING_SQL, [null]);
+    assert.deepEqual(pending.rows.map((row) => row.id), [own]);
+  });
+
+  it('clears parcel_source when documents bring the listing parcel, so the point moves', async () => {
+    const id = await insertProperty({ address: 'Geo docs 3' });
+    await pool.query(UPDATE_LOCATION_SQL, [id, 32.06, 34.78, 'address', 'parcel', 7103, 43]);
+    let pending = await pool.query<{ id: string }>(LIST_PENDING_SQL, [null]);
+    assert.equal(pending.rowCount, 0);
+
+    await pool.query('UPDATE properties SET name = $2 WHERE id = $1', [id, 'unrelated edit']);
+    let row = await one<{ parcel_source: string | null }>('SELECT parcel_source FROM properties WHERE id = $1', [id]);
+    assert.equal(row.parcel_source, 'address');
+
+    await pool.query('UPDATE properties SET helka = 44 WHERE id = $1', [id]);
+    row = await one<{ parcel_source: string | null }>('SELECT parcel_source FROM properties WHERE id = $1', [id]);
+    assert.equal(row.parcel_source, null);
+    pending = await pool.query<{ id: string }>(LIST_PENDING_SQL, [null]);
+    assert.deepEqual(pending.rows.map((r) => r.id), [id]);
+
+    const moved = await pool.query(UPDATE_LOCATION_SQL, [id, 32.07, 34.79, 'parcel', 'parcel', null, null]);
+    assert.equal(moved.rowCount, 1);
+    const after = await one<{ geo_source: string; helka: number; lat: number }>(
+      'SELECT geo_source, helka, lat FROM properties WHERE id = $1',
+      [id],
+    );
+    assert.deepEqual(after, { geo_source: 'parcel', helka: 44, lat: 32.07 });
+
+    await expectPgCode(
+      () => pool.query(`UPDATE properties SET gush = NULL, helka = NULL, parcel_source = 'address' WHERE id = $1`, [id]),
+      '23514',
+    );
+    await expectPgCode(() => pool.query(`UPDATE properties SET parcel_source = 'gps' WHERE id = $1`, [id]), '23514');
+  });
+
+  it('never overwrites a manual pin and retries rows without a point', async () => {
+    const manual = await insertProperty({ address: 'Geo manual 4' });
+    await pool.query(
+      `UPDATE properties SET lat = 32, lng = 34, geo_source = 'manual', geocoded_at = now() WHERE id = $1`,
+      [manual],
+    );
+    const flagged = await insertProperty({ address: 'Geo flagged 5' });
+    // A pre-018 "needs a manual pin" row: attempted, no point. It is scanned again now.
+    await pool.query('UPDATE properties SET geocoded_at = now() WHERE id = $1', [flagged]);
+    const pending = await pool.query<{ id: string }>(LIST_PENDING_SQL, [null]);
+    assert.deepEqual(pending.rows.map((row) => row.id), [flagged]);
+    const result = await pool.query(UPDATE_LOCATION_SQL, [manual, 1, 1, 'parcel', 'parcel', null, null]);
+    assert.equal(result.rowCount, 0);
+    const comment = await one<{ comment: string }>(
+      `SELECT col_description('properties'::regclass, attnum) AS comment
+       FROM pg_attribute WHERE attrelid = 'properties'::regclass AND attname = 'geo_source'`,
+    );
+    assert.match(comment.comment, /since 018/);
   });
 });

@@ -6,10 +6,15 @@ export interface GeocodeCliArgs {
 
 export const GEOCODE_USAGE = `Usage: npm run geocode -- [--dry-run] [--limit N] [--id UUID]
 
-Reads DATABASE_URL (direct connection or session pooler, port 5432).
-MAPBOX_TOKEN is used only when a row has no block and parcel. It stays on the server.
-Rows with geo_source = manual are not changed. A finished row is not requested again.
---dry-run calls the geocoders and does not write.`;
+Reads DATABASE_URL (direct connection or session pooler, port 5432). Free, no token.
+1. Block and parcel: the Survey of Israel parcel centroid.
+2. No block and parcel: OpenStreetMap Nominatim finds the house (one request per
+   second, inside the listing's city), the Survey of Israel finds the parcel under
+   it, and an empty gush/helka is filled from it.
+3. Nothing found: no location. The row is tried again next run, from the cache.
+An address point moves to the parcel centroid once the row gets its own gush/helka.
+Rows with geo_source = manual are not changed. Answers are kept in geocode_cache.
+--dry-run calls the services and writes nothing, not even the cache.`;
 
 export function parseGeocodeArgs(argv: readonly string[]): GeocodeCliArgs {
   const args: GeocodeCliArgs = { limit: null, dryRun: false, propertyId: null };

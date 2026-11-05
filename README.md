@@ -40,7 +40,7 @@ ALLOW_DEV_SEED=1 npm run seed
 | `npm run migrate` | Apply SQL files in `migrations/` |
 | `npm run seed` | Load `db/dev/seed.sql` when `ALLOW_DEV_SEED=1`. Refuses `NODE_ENV=production`. |
 | `npm run archive` | Archive expired or closed properties |
-| `npm run geocode` | Fill `lat`/`lng` for properties that do not have a point yet. Does not overwrite `geo_source = manual` |
+| `npm run geocode` | Fill `lat`/`lng` from free sources: the block and parcel centroid, or the parcel found from the address. Does not overwrite `geo_source = manual` |
 | `npm run test:unit` | Geocoder tests with mocked HTTP. No database |
 | `npm test` | Reset schema `public` on `TEST_DATABASE_URL`, migrate, and run the checks |
 
@@ -60,7 +60,7 @@ The service role key bypasses these policies. Keep it on the server in `SUPABASE
 With the anon key the site can:
 
 - Read `areas`.
-- Read `properties` and `properties_with_days_left` only when `status` is `active` and the row is not archived. That includes `image_url`, `image_source`, `image_is_illustrative`, `image_captured_at`, `days_left`, `days_to_auction`, `gush`, `helka`, `sub_helka`, `rooms`, `lat`, and `lng`. It does not include `reviewed_at`, `reviewed_by`, `legacy_unreviewed`, `geo_source`, `geo_precision`, `geocoded_at`, or the lawyer-outreach columns (`outreach_status`, `outreach_sent_at`, `outreach_replied_at`, `outreach_reply_has_documents`, `outreach_reply_summary`, `outreach_reply_count`, `not_receivership`), and anon cannot select those columns on `properties`. The view runs as the caller, so the same filter applies. When `image_is_illustrative` is true, the UI must say the photo is of the area, not of the property. Anon has `SELECT` only on `properties_with_days_left` and on `receivers_public`. `authenticated` may `SELECT` the property view, but it has no row policy on `properties`, so that read returns no rows. Table policies are unchanged.
+- Read `properties` and `properties_with_days_left` only when `status` is `active` and the row is not archived. That includes `image_url`, `image_source`, `image_is_illustrative`, `image_captured_at`, `days_left`, `days_to_auction`, `gush`, `helka`, `sub_helka`, `rooms`, `lat`, and `lng`. It does not include `reviewed_at`, `reviewed_by`, `legacy_unreviewed`, `geo_source`, `geo_precision`, `geocoded_at`, `parcel_source`, or the lawyer-outreach columns (`outreach_status`, `outreach_sent_at`, `outreach_replied_at`, `outreach_reply_has_documents`, `outreach_reply_summary`, `outreach_reply_count`, `not_receivership`), and anon cannot select those columns on `properties`. The view runs as the caller, so the same filter applies. When `image_is_illustrative` is true, the UI must say the photo is of the area, not of the property. Anon has `SELECT` only on `properties_with_days_left` and on `receivers_public`. `authenticated` may `SELECT` the property view, but it has no row policy on `properties`, so that read returns no rows. Table policies are unchanged.
 - Read a receiver's `id`, `name`, and `law_firm` from `receivers_public` (or those columns on `receivers`). Email and phone on the receiver directory are not granted. The public contact for a listing is `properties.lawyer_email` and `properties.lawyer_phone`. Anon can read the phone the same way it can read the email.
 - Insert into `subscribers` and `subscriber_preferences` for the signup form.
 
@@ -154,7 +154,15 @@ There is no publication-source column (which newspaper the listing was scanned f
 
 `image_captured_at` is the calendar date the photo was taken, for example the Street View capture date.
 
-`lat` and `lng` are one WGS84 point for the property. There is no parcel polygon. `geo_source` is `parcel` (a Survey of Israel centroid), `address` (Mapbox, kept only when the point falls inside the city), or `manual`. `geo_precision` is `parcel`, `street`, or `city`. `geocoded_at` is when that attempt finished. A finished attempt with `lat` and `lng` still null is waiting for a manual pin. The geocoder never overwrites `geo_source = manual`. Those three bookkeeping columns are not on `properties_with_days_left`, and anon cannot select them. `npm run geocode` fills points for rows that have not been attempted, using `DATABASE_URL` (the table owner) and, only when there is no block and parcel, `MAPBOX_TOKEN`. New properties go through the same function, `geocodeIngestedProperty`, after insert. There is no `ingest_listing` RPC in this repository yet.
+`lat` and `lng` are one WGS84 point for the property. There is no parcel polygon. `geo_source` is `parcel` (a Survey of Israel centroid), `address` (found from the address: the centroid of the parcel under the OpenStreetMap house point, or that point; before migration 018, Mapbox), or `manual`. `geo_precision` is `parcel`, `street`, or `city`. `geocoded_at` is when that attempt finished. A finished attempt with `lat` and `lng` still null is waiting for a manual pin. The geocoder never overwrites `geo_source = manual`. Those three bookkeeping columns are not on `properties_with_days_left`, and anon cannot select them. `npm run geocode` fills points for rows that have not been attempted, using `DATABASE_URL` (the table owner). New properties go through the same function, `geocodeIngestedProperty`, after insert. There is no `ingest_listing` RPC in this repository yet.
+
+Geocoding uses no paid service and no token. Mapbox is used by the website for map tiles only.
+
+1. The listing's `gush` and `helka`: the Survey of Israel parcel centroid (`open.govmap.gov.il`, ITM converted to WGS84).
+2. Only an address, or a parcel that is not in the cadastre: OpenStreetMap Nominatim finds the house (place rank 28 or finer, inside the listing's city, at most one request per second with an identifying User-Agent as its [usage policy](https://operations.osmfoundation.org/policies/nominatim/) requires; `NOMINATIM_EMAIL` adds a contact address). The Survey of Israel then finds the parcel under that point. The point is that parcel's centroid, and empty `gush`/`helka` are filled from it with `parcel_source = 'address'`. A listing's own `gush`/`helka` is never replaced. If no parcel is under the point, the house point is used.
+3. Nothing reliable found: no point. Nothing is written, and the row is tried again on every run. There is no manual-pin queue.
+
+When documents later change `gush` or `helka`, a trigger clears `parcel_source`, and the next run moves the point to that parcel. Every provider answer, found or not found, is kept in `geocode_cache` (018), so a parcel, an address, or a point is requested once and a repeat run costs no requests. Errors are not cached. Delete a cache row to ask again. A dry run reads the cache and does not add to it. Address points come from OpenStreetMap (ODbL); the Mapbox map on the site already shows the "© OpenStreetMap" credit.
 
 `status` is `new`, `pending_approval`, `active`, `closed`, or `not_relevant` (default `new`).
 
