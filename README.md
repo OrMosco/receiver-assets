@@ -40,8 +40,9 @@ ALLOW_DEV_SEED=1 npm run seed
 | `npm run migrate` | Apply SQL files in `migrations/` |
 | `npm run seed` | Load `db/dev/seed.sql` when `ALLOW_DEV_SEED=1`. Refuses `NODE_ENV=production`. |
 | `npm run archive` | Archive expired or closed properties |
-| `npm run geocode` | Fill `lat`/`lng` for properties that do not have a point yet. Does not overwrite `geo_source = manual` |
-| `npm run test:unit` | Geocoder tests with mocked HTTP. No database |
+| `npm run geocode` | Fill `lat`/`lng` for properties that do not have a point yet. Free sources only. Does not overwrite `geo_source = manual` |
+| `npm run geocode:localities -- <file.geojson>` | Build `data/locality-boundaries.json`, the local city check for `npm run geocode`, from a boundaries GeoJSON (WGS84 or ITM) |
+| `npm run test:unit` | Geocoder and boundary tests with mocked HTTP. No database |
 | `npm test` | Reset schema `public` on `TEST_DATABASE_URL`, migrate, and run the checks |
 
 The Supabase database is already named `postgres`. These commands do not create a database.
@@ -154,7 +155,15 @@ There is no publication-source column (which newspaper the listing was scanned f
 
 `image_captured_at` is the calendar date the photo was taken, for example the Street View capture date.
 
-`lat` and `lng` are one WGS84 point for the property. There is no parcel polygon. `geo_source` is `parcel` (a Survey of Israel centroid), `address` (Mapbox, kept only when the point falls inside the city), or `manual`. `geo_precision` is `parcel`, `street`, or `city`. `geocoded_at` is when that attempt finished. A finished attempt with `lat` and `lng` still null is waiting for a manual pin. The geocoder never overwrites `geo_source = manual`. Those three bookkeeping columns are not on `properties_with_days_left`, and anon cannot select them. `npm run geocode` fills points for rows that have not been attempted, using `DATABASE_URL` (the table owner) and, only when there is no block and parcel, `MAPBOX_TOKEN`. New properties go through the same function, `geocodeIngestedProperty`, after insert. There is no `ingest_listing` RPC in this repository yet.
+`lat` and `lng` are one WGS84 point for the property. There is no parcel polygon. `geo_source` is `parcel` (a Survey of Israel centroid), `address` (OpenStreetMap Nominatim since migration 018, kept only when the point falls inside the city polygon), or `manual`. `geo_precision` is `parcel`, `street`, or `city`. `geocoded_at` is when that attempt finished. A finished attempt with `lat` and `lng` still null is waiting for a manual pin. The geocoder never overwrites `geo_source = manual`. Those three bookkeeping columns are not on `properties_with_days_left`, and anon cannot select them. `npm run geocode` fills points for rows that have not been attempted, using `DATABASE_URL` (the table owner). New properties go through the same function, `geocodeIngestedProperty`, after insert. There is no `ingest_listing` RPC in this repository yet.
+
+Geocoding uses no paid service and no token. Mapbox is used by the website for map tiles only.
+
+1. Block and parcel: the Survey of Israel open parcel layer (`open.govmap.gov.il`), centroid in WGS84.
+2. Otherwise the address: OpenStreetMap Nominatim, at most one request per second with an identifying User-Agent, as its [usage policy](https://operations.osmfoundation.org/policies/nominatim/) requires. Set `NOMINATIM_EMAIL` to add a contact address.
+3. City check: the point must be inside the city's polygon in `data/locality-boundaries.json` (`LOCALITY_BOUNDARIES_PATH` overrides it). A city that is not in the file is flagged for a manual pin without spending a request. When the file is missing, address rows are retried on the next run and parcels still work.
+
+Every provider answer, found or not found, is kept in `geocode_cache` (018), so each parcel and each address is requested once. Errors are not cached. The city check is not cached, so a new boundaries file applies to cached answers. Delete a cache row to ask again. A dry run reads the cache and does not add to it. Address points come from OpenStreetMap (ODbL): pages that show them keep the "© OpenStreetMap contributors" credit, which the Mapbox map already displays.
 
 `status` is `new`, `pending_approval`, `active`, `closed`, or `not_relevant` (default `new`).
 

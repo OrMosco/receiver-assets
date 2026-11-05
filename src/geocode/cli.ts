@@ -7,9 +7,13 @@ export interface GeocodeCliArgs {
 export const GEOCODE_USAGE = `Usage: npm run geocode -- [--dry-run] [--limit N] [--id UUID]
 
 Reads DATABASE_URL (direct connection or session pooler, port 5432).
-MAPBOX_TOKEN is used only when a row has no block and parcel. It stays on the server.
+Free sources only, no token: Survey of Israel parcels by block and parcel, then
+OpenStreetMap Nominatim for the address (one request per second). An address
+point is kept only inside the city polygon in LOCALITY_BOUNDARIES_PATH
+(default data/locality-boundaries.json, built by npm run geocode:localities).
+Each parcel and address is requested once; answers are kept in geocode_cache.
 Rows with geo_source = manual are not changed. A finished row is not requested again.
---dry-run calls the geocoders and does not write.`;
+--dry-run calls the geocoders and writes nothing, not even the cache.`;
 
 export function parseGeocodeArgs(argv: readonly string[]): GeocodeCliArgs {
   const args: GeocodeCliArgs = { limit: null, dryRun: false, propertyId: null };

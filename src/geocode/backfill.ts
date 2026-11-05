@@ -1,6 +1,8 @@
 import { withClient } from '../connection.ts';
+import { createSqlCache } from './cache.ts';
 import { geocodeIngestedProperty, type IngestDeps } from './ingest.ts';
 import { listPendingPropertyIds, type Queryable } from './persist.ts';
+import { NOMINATIM_MIN_INTERVAL_MS } from './nominatim.ts';
 import { createRateLimiter } from './rate-limit.ts';
 import { logGeocode, type Logger, type StoredGeocode } from './types.ts';
 
@@ -24,14 +26,16 @@ export interface BackfillSummary {
 /**
  * Fills lat/lng for properties that have not been geocoded.
  * Idempotent: manual pins and rows that already have geocoded_at are left as they are.
+ * Provider answers go to geocode_cache (018) unless a cache is passed in. A dry
+ * run reads the cache and does not add to it.
  */
 export async function backfillPropertyLocations(
   connectionString: string,
-  options: BackfillOptions = { mapboxToken: null },
+  options: BackfillOptions = { localities: null },
 ): Promise<BackfillSummary> {
   const logger = options.logger ?? logGeocode;
   const limit = options.limit ?? createRateLimiter(options.minIntervalMs ?? 250);
-  const deps: BackfillOptions = { ...options, limit, logger };
+  const nominatimLimit = options.nominatimLimit ?? createRateLimiter(NOMINATIM_MIN_INTERVAL_MS);
   return withClient(connectionString, async (client) => {
     const sql: Queryable = {
       query: async (text, params) => {
@@ -39,6 +43,8 @@ export async function backfillPropertyLocations(
         return { rowCount: result.rowCount, rows: result.rows as Record<string, unknown>[] };
       },
     };
+    const cache = options.cache ?? createSqlCache(sql, { readOnly: options.dryRun === true });
+    const deps: BackfillOptions = { ...options, limit, nominatimLimit, logger, cache };
     const summary = emptySummary(options.dryRun === true);
     const ids = options.propertyId
       ? [options.propertyId]

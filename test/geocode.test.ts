@@ -3,19 +3,17 @@ import { describe, it } from 'node:test';
 import { geometryCentroid } from '../src/geocode/centroid.ts';
 import { parseGeocodeArgs } from '../src/geocode/cli.ts';
 import { govmapParcelUrl, isEpsg2039, parcelPointFromGeoJson } from '../src/geocode/govmap.ts';
+import { addressCacheKey, createMemoryCache, createSqlCache, INSERT_CACHE_SQL } from '../src/geocode/cache.ts';
 import { geocodeIngestedProperty } from '../src/geocode/ingest.ts';
 import { isPlausibleIsrael, itmToWgs84 } from '../src/geocode/itm.ts';
 import { locateProperty } from '../src/geocode/locate.ts';
-import {
-  mapboxForwardUrl,
-  placeNamesMatch,
-  pointInsideBbox,
-} from '../src/geocode/mapbox.ts';
+import type { Locality } from '../src/geocode/localities.ts';
+import { placeNamesMatch } from '../src/geocode/names.ts';
+import { nominatimHitFromBody, nominatimSearchUrl, precisionFromRank } from '../src/geocode/nominatim.ts';
 import { LIST_PENDING_SQL, UPDATE_LOCATION_SQL, type Queryable } from '../src/geocode/persist.ts';
 import { createRateLimiter } from '../src/geocode/rate-limit.ts';
 import { geocodeSkipReason, type LogFields, type Logger } from '../src/geocode/types.ts';
 
-const TOKEN = 'pk.test-token-should-not-leak';
 const PROPERTY_ID = '50000000-0000-4000-8000-0000000000aa';
 
 /** A real Parcels_ITM ring (gush 7103, helka 43). The polygon is a fixture, not stored. */
@@ -57,31 +55,42 @@ function parcelCollection(ring: number[][] = PARCEL_RING, crs: unknown = ITM_CRS
   };
 }
 
-function addressFeature(lng: number, lat: number, featureType = 'address') {
-  return {
-    type: 'Feature',
-    geometry: { type: 'Point', coordinates: [lng, lat] },
-    properties: {
-      feature_type: featureType,
-      name: featureType === 'address' ? 'הרצל 1' : 'תל אביב-יפו',
-      coordinates: { longitude: lng, latitude: lat, accuracy: featureType === 'address' ? 'rooftop' : 'approximate' },
-      context: { place: { name: 'תל אביב-יפו' } },
-    },
-  };
+/** A Nominatim jsonv2 search answer with one place. */
+function nominatimPlace(lng: number, lat: number, placeRank = 30) {
+  return [{ lat: String(lat), lon: String(lng), place_rank: placeRank, display_name: 'הרצל 1, תל אביב-יפו' }];
 }
 
-function cityFeature() {
-  return {
-    type: 'Feature',
-    bbox: [34.74, 32.03, 34.85, 32.15],
-    geometry: { type: 'Point', coordinates: [34.78, 32.08] },
-    properties: {
-      feature_type: 'place',
-      name: 'תל אביב-יפו',
-      coordinates: { longitude: 34.78, latitude: 32.08 },
-    },
-  };
+/** A square around central Tel Aviv with a hole, standing in for the boundaries file. */
+const TEL_AVIV: Locality = {
+  name: 'תל אביב - יפו',
+  names: ['תל אביב - יפו', 'Tel Aviv-Yafo'],
+  bbox: [34.74, 32.03, 34.85, 32.15],
+  polygons: [
+    [
+      [
+        [34.74, 32.03],
+        [34.85, 32.03],
+        [34.85, 32.15],
+        [34.74, 32.15],
+        [34.74, 32.03],
+      ],
+      [
+        [34.8, 32.1],
+        [34.81, 32.1],
+        [34.81, 32.11],
+        [34.8, 32.11],
+        [34.8, 32.1],
+      ],
+    ],
+  ],
+};
+const LOCALITIES: Locality[] = [TEL_AVIV];
+
+function isNominatim(url: URL): boolean {
+  return url.origin === 'https://nominatim.openstreetmap.org';
 }
+
+const noWait = <T>(run: () => Promise<T>) => run();
 
 function fetchRouter(handlers: { match: (url: URL) => boolean; respond: (url: URL) => Response }[]): typeof fetch {
   return (async (input: RequestInfo | URL) => {
@@ -215,15 +224,16 @@ describe('ITM and parcel centroid', () => {
 });
 
 describe('locateProperty', () => {
-  it('uses the parcel centroid and does not call Mapbox when gush and helka exist', async () => {
+  it('uses the parcel centroid and does not call Nominatim when gush and helka exist', async () => {
     const calls: string[] = [];
     const { logger, lines } = captureLogger();
     const result = await locateProperty(
       { id: PROPERTY_ID, address: 'הרצל 1', city: 'תל אביב-יפו', gush: 7103, helka: 43 },
       {
-        mapboxToken: TOKEN,
+        localities: LOCALITIES,
         logger,
-        limit: (run) => run(),
+        limit: noWait,
+        nominatimLimit: noWait,
         fetch: fetchRouter([
           {
             match: (url) => url.origin === 'https://open.govmap.gov.il',
@@ -244,18 +254,18 @@ describe('locateProperty', () => {
     assert.equal(result.geoSource, 'parcel');
     assert.equal(result.geoPrecision, 'parcel');
     assert.equal('geometry' in result, false);
-    assert.equal(JSON.stringify(lines).includes(TOKEN), false);
     assert.equal(JSON.stringify(lines).includes('179509.3125'), false);
   });
 
-  it('does not fall through to Mapbox when the parcel service fails', async () => {
-    let mapbox = 0;
+  it('does not fall through to the address when the parcel service fails', async () => {
+    let nominatim = 0;
     const result = await locateProperty(
       { address: 'הרצל 1', city: 'תל אביב-יפו', gush: 7103, helka: 43 },
       {
-        mapboxToken: TOKEN,
+        localities: LOCALITIES,
         logger: () => undefined,
-        limit: (run) => run(),
+        limit: noWait,
+        nominatimLimit: noWait,
         fetch: fetchRouter([
           {
             match: (url) => url.origin === 'https://open.govmap.gov.il',
@@ -264,42 +274,40 @@ describe('locateProperty', () => {
           {
             match: () => true,
             respond: () => {
-              mapbox += 1;
-              return jsonResponse({ features: [] });
+              nominatim += 1;
+              return jsonResponse([]);
             },
           },
         ]),
       },
     );
-    assert.equal(result.status, 'retry');
-    assert.equal(mapbox, 0);
+    assert.deepEqual(result, { status: 'retry', reason: 'govmap_http_503' });
+    assert.equal(nominatim, 0);
   });
 
-  it('geocodes the address when the parcel is missing, and only inside the city', async () => {
+  it('geocodes the address with Nominatim when the parcel is missing, and only inside the city', async () => {
     const result = await locateProperty(
       { address: 'הרצל 1', city: 'תל אביב', gush: 7103, helka: 43 },
       {
-        mapboxToken: TOKEN,
+        localities: LOCALITIES,
         logger: () => undefined,
-        limit: (run) => run(),
+        limit: noWait,
+        nominatimLimit: noWait,
         fetch: fetchRouter([
           {
             match: (url) => url.origin === 'https://open.govmap.gov.il',
             respond: () => jsonResponse({ type: 'FeatureCollection', crs: ITM_CRS, features: [] }),
           },
           {
-            match: (url) => url.origin === 'https://api.mapbox.com' && url.searchParams.get('types') === null,
+            match: isNominatim,
             respond: (url) => {
-              assert.equal(url.searchParams.get('access_token'), TOKEN);
-              assert.equal(url.searchParams.get('country'), 'il');
-              assert.equal(url.searchParams.get('permanent'), 'true');
-              assert.equal(url.searchParams.get('language'), 'he');
-              return jsonResponse({ type: 'FeatureCollection', features: [addressFeature(34.78, 32.06)] });
+              assert.equal(url.pathname, '/search');
+              assert.equal(url.searchParams.get('q'), 'הרצל 1, תל אביב');
+              assert.equal(url.searchParams.get('countrycodes'), 'il');
+              assert.equal(url.searchParams.get('format'), 'jsonv2');
+              assert.equal(url.searchParams.get('limit'), '1');
+              return jsonResponse(nominatimPlace(34.78, 32.06));
             },
-          },
-          {
-            match: (url) => url.searchParams.get('types') === 'place,locality',
-            respond: () => jsonResponse({ type: 'FeatureCollection', features: [cityFeature()] }),
           },
         ]),
       },
@@ -313,87 +321,191 @@ describe('locateProperty', () => {
     });
   });
 
-  it('flags a point outside the city and a city-only hit inside it', async () => {
-    const outside = await locateProperty(
-      { address: 'הרצל 1', city: 'תל אביב-יפו', gush: null, helka: null },
+  it('never calls a Mapbox host', async () => {
+    const hosts = new Set<string>();
+    await locateProperty(
+      { address: 'הרצל 1', city: 'תל אביב - יפו', gush: 7103, helka: 43 },
       {
-        mapboxToken: TOKEN,
+        localities: LOCALITIES,
         logger: () => undefined,
-        limit: (run) => run(),
-        fetch: fetchRouter([
-          {
-            match: (url) => url.searchParams.get('types') === null,
-            respond: () => jsonResponse({ features: [addressFeature(35.2, 31.7)] }),
-          },
-          {
-            match: () => true,
-            respond: () => jsonResponse({ features: [cityFeature()] }),
-          },
-        ]),
+        limit: noWait,
+        nominatimLimit: noWait,
+        fetch: (async (input: RequestInfo | URL) => {
+          const url = new URL(String(input));
+          hosts.add(url.hostname);
+          if (url.hostname === 'open.govmap.gov.il') {
+            return jsonResponse({ type: 'FeatureCollection', crs: ITM_CRS, features: [] });
+          }
+          return jsonResponse([]);
+        }) as typeof fetch,
       },
     );
-    assert.deepEqual(outside, { status: 'needs_review', reason: 'address_not_in_city' });
-
-    const cityOnly = await locateProperty(
-      { address: 'הרצל 1', city: 'תל אביב-יפו', gush: null, helka: null },
-      {
-        mapboxToken: TOKEN,
-        logger: () => undefined,
-        limit: (run) => run(),
-        fetch: fetchRouter([
-          {
-            match: (url) => url.searchParams.get('types') === null,
-            respond: () => jsonResponse({ features: [addressFeature(34.78, 32.08, 'place')] }),
-          },
-          {
-            match: () => true,
-            respond: () => jsonResponse({ features: [cityFeature()] }),
-          },
-        ]),
-      },
-    );
-    assert.equal(cityOnly.status, 'located');
-    if (cityOnly.status === 'located') assert.equal(cityOnly.geoPrecision, 'city');
+    assert.deepEqual([...hosts].sort(), ['nominatim.openstreetmap.org', 'open.govmap.gov.il']);
   });
 
-  it('retries without a token instead of flagging the row', async () => {
+  it('flags a point outside the city polygon, in its hole, and keeps a city-level hit inside it', async () => {
+    const run = (lng: number, lat: number, rank = 30) =>
+      locateProperty(
+        { address: 'הרצל 1', city: 'תל אביב-יפו', gush: null, helka: null },
+        {
+          localities: LOCALITIES,
+          logger: () => undefined,
+          nominatimLimit: noWait,
+          fetch: fetchRouter([{ match: isNominatim, respond: () => jsonResponse(nominatimPlace(lng, lat, rank)) }]),
+        },
+      );
+    assert.deepEqual(await run(35.2, 31.7), { status: 'needs_review', reason: 'address_not_in_city' });
+    assert.deepEqual(await run(34.805, 32.105), { status: 'needs_review', reason: 'address_not_in_city' });
+    const cityOnly = await run(34.78, 32.08, 16);
+    assert.equal(cityOnly.status, 'located');
+    if (cityOnly.status === 'located') assert.equal(cityOnly.geoPrecision, 'city');
+    assert.deepEqual(await run(34.78, 32.08, 8), { status: 'needs_review', reason: 'address_not_found' });
+  });
+
+  it('flags an unknown city without spending a request', async () => {
     let called = 0;
     const result = await locateProperty(
       { address: 'הרצל 1', city: 'חיפה', gush: null, helka: null },
       {
-        mapboxToken: null,
+        localities: LOCALITIES,
         logger: () => undefined,
         fetch: (async () => {
           called += 1;
-          return jsonResponse({ features: [] });
+          return jsonResponse([]);
         }) as typeof fetch,
       },
     );
-    assert.deepEqual(result, { status: 'retry', reason: 'missing_mapbox_token' });
+    assert.deepEqual(result, { status: 'needs_review', reason: 'city_unknown' });
     assert.equal(called, 0);
   });
 
-  it('retries a rejected Mapbox token instead of flagging the property', async () => {
+  it('waits for the boundaries file instead of flagging the row', async () => {
+    let called = 0;
     const result = await locateProperty(
       { address: 'הרצל 1', city: 'חיפה', gush: null, helka: null },
       {
-        mapboxToken: TOKEN,
+        localities: null,
         logger: () => undefined,
-        limit: (run) => run(),
-        fetch: fetchRouter([
-          {
-            match: () => true,
-            respond: () => jsonResponse({ message: 'Not Authorized' }, 401),
-          },
-        ]),
+        fetch: (async () => {
+          called += 1;
+          return jsonResponse([]);
+        }) as typeof fetch,
       },
     );
-    assert.deepEqual(result, { status: 'retry', reason: 'mapbox_unauthorized' });
-    assert.equal(JSON.stringify(result).includes(TOKEN), false);
+    assert.deepEqual(result, { status: 'retry', reason: 'missing_locality_boundaries' });
+    assert.equal(called, 0);
+  });
+
+  it('retries a Nominatim rate limit or block instead of flagging the property, and does not cache it', async () => {
+    const cache = createMemoryCache();
+    for (const [status, reason] of [
+      [429, 'nominatim_rate_limited'],
+      [403, 'nominatim_forbidden'],
+      [500, 'nominatim_http_500'],
+    ] as const) {
+      const result = await locateProperty(
+        { address: 'הרצל 1', city: 'תל אביב-יפו', gush: null, helka: null },
+        {
+          localities: LOCALITIES,
+          cache,
+          logger: () => undefined,
+          nominatimLimit: noWait,
+          fetch: fetchRouter([{ match: () => true, respond: () => jsonResponse({ error: 'x' }, status) }]),
+        },
+      );
+      assert.deepEqual(result, { status: 'retry', reason });
+    }
+    assert.equal(cache.size(), 0);
+  });
+
+  it('sends an identifying User-Agent and no token', async () => {
+    let userAgent: string | null = null;
+    await locateProperty(
+      { address: 'הרצל 1', city: 'תל אביב-יפו', gush: null, helka: null },
+      {
+        localities: LOCALITIES,
+        nominatimEmail: 'geo@example.org',
+        logger: () => undefined,
+        nominatimLimit: noWait,
+        fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
+          userAgent = new Headers(init?.headers).get('user-agent');
+          const url = new URL(String(input));
+          assert.equal(url.searchParams.get('email'), 'geo@example.org');
+          assert.equal(url.searchParams.get('access_token'), null);
+          assert.equal(url.searchParams.get('key'), null);
+          return jsonResponse([]);
+        }) as typeof fetch,
+      },
+    );
+    assert.match(String(userAgent), /^receiver-assets-geocoder\//);
+  });
+
+  it('requests each parcel and each address once, found or not', async () => {
+    const cache = createMemoryCache();
+    const counts = { govmap: 0, nominatim: 0 };
+    const deps = {
+      localities: LOCALITIES,
+      cache,
+      logger: () => undefined,
+      limit: noWait,
+      nominatimLimit: noWait,
+      fetch: fetchRouter([
+        {
+          match: (url) => url.origin === 'https://open.govmap.gov.il',
+          respond: () => {
+            counts.govmap += 1;
+            return jsonResponse({ type: 'FeatureCollection', crs: ITM_CRS, features: [] });
+          },
+        },
+        {
+          match: isNominatim,
+          respond: (url) => {
+            counts.nominatim += 1;
+            return url.searchParams.get('q')?.startsWith('אין')
+              ? jsonResponse([])
+              : jsonResponse(nominatimPlace(34.78, 32.06));
+          },
+        },
+      ]),
+    };
+    const first = await locateProperty({ address: 'הרצל 1', city: 'תל אביב-יפו', gush: 1, helka: 2 }, deps);
+    // Same parcel, same address with different spacing and punctuation.
+    const second = await locateProperty({ address: ' הרצל  1 ', city: 'תל-אביב יפו', gush: 1, helka: 2 }, deps);
+    assert.deepEqual(second, first);
+    const missA = await locateProperty({ address: 'אין כזה 9', city: 'תל אביב-יפו', gush: null, helka: null }, deps);
+    const missB = await locateProperty({ address: 'אין כזה 9', city: 'תל אביב-יפו', gush: null, helka: null }, deps);
+    assert.deepEqual(missA, { status: 'needs_review', reason: 'address_not_found' });
+    assert.deepEqual(missB, missA);
+    assert.deepEqual(counts, { govmap: 1, nominatim: 2 });
+    assert.equal(cache.size(), 3);
+    assert.equal(addressCacheKey(' הרצל  1 ', 'תל-אביב יפו'), addressCacheKey('הרצל 1', 'תל אביב-יפו'));
+  });
+
+  it('keeps going when the cache fails', async () => {
+    const { logger, lines } = captureLogger();
+    const result = await locateProperty(
+      { address: 'הרצל 1', city: 'תל אביב-יפו', gush: null, helka: null },
+      {
+        localities: LOCALITIES,
+        cache: {
+          get: async () => {
+            throw new Error('db down');
+          },
+          put: async () => {
+            throw new Error('db down');
+          },
+        },
+        logger,
+        nominatimLimit: noWait,
+        fetch: fetchRouter([{ match: isNominatim, respond: () => jsonResponse(nominatimPlace(34.78, 32.06)) }]),
+      },
+    );
+    assert.equal(result.status, 'located');
+    assert.equal(lines.filter((line) => line.message === 'geocode.cache_error').length, 2);
   });
 
   it('does not keep a parcel centroid outside Israel, and does not replace it with an address', async () => {
-    let mapbox = 0;
+    let nominatim = 0;
     const far = [
       [0, 0],
       [10, 0],
@@ -402,11 +514,12 @@ describe('locateProperty', () => {
       [0, 0],
     ];
     const result = await locateProperty(
-      { address: 'הרצל 1', city: 'חיפה', gush: 7103, helka: 43 },
+      { address: 'הרצל 1', city: 'תל אביב-יפו', gush: 7103, helka: 43 },
       {
-        mapboxToken: TOKEN,
+        localities: LOCALITIES,
         logger: () => undefined,
-        limit: (run) => run(),
+        limit: noWait,
+        nominatimLimit: noWait,
         fetch: fetchRouter([
           {
             match: (url) => url.origin === 'https://open.govmap.gov.il',
@@ -415,15 +528,15 @@ describe('locateProperty', () => {
           {
             match: () => true,
             respond: () => {
-              mapbox += 1;
-              return jsonResponse({ features: [] });
+              nominatim += 1;
+              return jsonResponse([]);
             },
           },
         ]),
       },
     );
     assert.deepEqual(result, { status: 'needs_review', reason: 'parcel_outside_coverage' });
-    assert.equal(mapbox, 0);
+    assert.equal(nominatim, 0);
     assert.equal(JSON.stringify(result).includes('coordinates'), false);
   });
 
@@ -434,16 +547,52 @@ describe('locateProperty', () => {
     );
   });
 
-  it('matches a hyphenated Hebrew city name and a bounding box', () => {
+  it('matches Hebrew city names as whole words', () => {
     assert.equal(placeNamesMatch('תל אביב', 'תל אביב-יפו'), true);
     assert.equal(placeNamesMatch('באר שבע', 'באר-שבע'), true);
+    assert.equal(placeNamesMatch('קריית ים', 'קרית ים'), true);
+    assert.equal(placeNamesMatch('פתח תקוה', 'פתח תקווה'), true);
     assert.equal(placeNamesMatch('חיפה', 'ירושלים'), false);
     assert.equal(placeNamesMatch('גן', 'רמת גן'), false);
-    assert.equal(pointInsideBbox(34.78, 32.08, [34.74, 32.03, 34.85, 32.15]), true);
-    assert.equal(pointInsideBbox(35.2, 31.7, [34.74, 32.03, 34.85, 32.15]), false);
-    const url = new URL(mapboxForwardUrl('חיפה', TOKEN, { limit: 5, types: 'place,locality' }));
-    assert.equal(url.searchParams.get('permanent'), 'true');
-    assert.equal(govmapParcelUrl(7103, 43).includes(TOKEN), false);
+    assert.equal(placeNamesMatch('יהוד', 'יהודה'), false);
+  });
+
+  it('reads Nominatim answers and ranks', () => {
+    assert.deepEqual(nominatimHitFromBody(nominatimPlace(34.78, 32.06)), { lat: 32.06, lng: 34.78, precision: 'street' });
+    assert.equal(nominatimHitFromBody([]), null);
+    assert.equal(nominatimHitFromBody([{ lat: 'x', lon: '1', place_rank: 30 }]), null);
+    assert.throws(() => nominatimHitFromBody({ error: 'x' }), /invalid_json/);
+    assert.equal(precisionFromRank(30), 'street');
+    assert.equal(precisionFromRank(26), 'street');
+    assert.equal(precisionFromRank(16), 'city');
+    assert.equal(precisionFromRank(12), null);
+    const url = new URL(nominatimSearchUrl('הרצל 1', 'חיפה'));
+    assert.equal(url.searchParams.get('email'), null);
+    assert.equal(url.searchParams.get('accept-language'), 'he');
+    assert.equal(govmapParcelUrl(7103, 43).includes('token'), false);
+  });
+
+  it('stores cache rows through SQL and skips writes on a dry run', async () => {
+    const queries: { text: string; params: unknown[] }[] = [];
+    const sql: Queryable = {
+      async query(text, params = []) {
+        queries.push({ text, params });
+        if (text.includes('SELECT')) {
+          return { rowCount: 1, rows: [{ found: true, lat: '32.06', lng: '34.78', geo_precision: 'street' }] };
+        }
+        return { rowCount: 1, rows: [] };
+      },
+    };
+    const cache = createSqlCache(sql);
+    assert.deepEqual(await cache.get('nominatim', 'k'), { found: true, lat: 32.06, lng: 34.78, precision: 'street' });
+    await cache.put('govmap', '1/2', { found: false });
+    assert.equal(queries[1]?.text, INSERT_CACHE_SQL);
+    assert.deepEqual(queries[1]?.params, ['govmap', '1/2', false, null, null, null]);
+    assert.match(INSERT_CACHE_SQL, /ON CONFLICT \(provider, lookup_key\) DO NOTHING/);
+
+    const readOnly = createSqlCache(sql, { readOnly: true });
+    await readOnly.put('nominatim', 'k2', { found: false });
+    assert.equal(queries.length, 2);
   });
 });
 
@@ -454,7 +603,8 @@ describe('geocodeIngestedProperty', () => {
     });
     let called = 0;
     const result = await geocodeIngestedProperty(sql, PROPERTY_ID, {
-      mapboxToken: TOKEN,
+      localities: LOCALITIES,
+      nominatimLimit: noWait,
       logger: () => undefined,
       fetch: (() => {
         called += 1;
@@ -478,11 +628,12 @@ describe('geocodeIngestedProperty', () => {
     });
     let called = 0;
     const result = await geocodeIngestedProperty(sql, PROPERTY_ID, {
-      mapboxToken: TOKEN,
+      localities: LOCALITIES,
+      nominatimLimit: noWait,
       logger: () => undefined,
       fetch: (async () => {
         called += 1;
-        return jsonResponse({ features: [] });
+        return jsonResponse([]);
       }) as typeof fetch,
     });
     assert.deepEqual(result, { status: 'skipped', reason: 'already_done' });
@@ -493,7 +644,8 @@ describe('geocodeIngestedProperty', () => {
   it('writes the point and the manual-review flag, and never the polygon', async () => {
     const located = scriptedSql({ row: freshRow({ gush: 7103, helka: 43 }) });
     const locatedResult = await geocodeIngestedProperty(located.sql, PROPERTY_ID, {
-      mapboxToken: TOKEN,
+      localities: LOCALITIES,
+      nominatimLimit: noWait,
       logger: () => undefined,
       limit: (run) => run(),
       fetch: fetchRouter([
@@ -513,13 +665,14 @@ describe('geocodeIngestedProperty', () => {
 
     const review = scriptedSql({ row: freshRow() });
     const reviewResult = await geocodeIngestedProperty(review.sql, PROPERTY_ID, {
-      mapboxToken: TOKEN,
+      localities: LOCALITIES,
+      nominatimLimit: noWait,
       logger: () => undefined,
       limit: (run) => run(),
       fetch: fetchRouter([
         {
-          match: (url) => url.searchParams.get('types') === null,
-          respond: () => jsonResponse({ features: [] }),
+          match: isNominatim,
+          respond: () => jsonResponse([]),
         },
       ]),
     });
@@ -531,7 +684,8 @@ describe('geocodeIngestedProperty', () => {
   it('does not write a retry or a dry run', async () => {
     const retry = scriptedSql({ row: freshRow({ gush: 1, helka: 2 }) });
     const retryResult = await geocodeIngestedProperty(retry.sql, PROPERTY_ID, {
-      mapboxToken: null,
+      localities: LOCALITIES,
+      nominatimLimit: noWait,
       logger: () => undefined,
       limit: (run) => run(),
       fetch: fetchRouter([
@@ -546,18 +700,15 @@ describe('geocodeIngestedProperty', () => {
 
     const dry = scriptedSql({ row: freshRow() });
     const dryResult = await geocodeIngestedProperty(dry.sql, PROPERTY_ID, {
-      mapboxToken: TOKEN,
+      localities: LOCALITIES,
+      nominatimLimit: noWait,
       dryRun: true,
       logger: () => undefined,
       limit: (run) => run(),
       fetch: fetchRouter([
         {
-          match: (url) => url.searchParams.get('types') === null,
-          respond: () => jsonResponse({ features: [addressFeature(34.78, 32.06)] }),
-        },
-        {
-          match: () => true,
-          respond: () => jsonResponse({ features: [cityFeature()] }),
+          match: isNominatim,
+          respond: () => jsonResponse(nominatimPlace(34.78, 32.06)),
         },
       ]),
     });
@@ -568,13 +719,14 @@ describe('geocodeIngestedProperty', () => {
   it('reports a reviewed row the publication guard put back', async () => {
     const { sql } = scriptedSql({ row: freshRow(), written: null });
     const result = await geocodeIngestedProperty(sql, PROPERTY_ID, {
-      mapboxToken: TOKEN,
+      localities: LOCALITIES,
+      nominatimLimit: noWait,
       logger: () => undefined,
       limit: (run) => run(),
       fetch: fetchRouter([
         {
-          match: (url) => url.searchParams.get('types') === null,
-          respond: () => jsonResponse({ features: [] }),
+          match: isNominatim,
+          respond: () => jsonResponse([]),
         },
       ]),
     });

@@ -36,10 +36,10 @@ export function logGeocode(message: string, fields: LogFields = {}): void {
 }
 
 export class GeocodeRequestError extends Error {
-  readonly source: 'govmap' | 'mapbox';
+  readonly source: 'govmap' | 'nominatim';
   readonly reason: string;
 
-  constructor(source: 'govmap' | 'mapbox', reason: string) {
+  constructor(source: 'govmap' | 'nominatim', reason: string) {
     super(`${source} request failed (${reason})`);
     this.name = 'GeocodeRequestError';
     this.source = source;

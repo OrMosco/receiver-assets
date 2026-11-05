@@ -1,12 +1,22 @@
 import { backfillPropertyLocations } from '../src/geocode/backfill.ts';
 import { GEOCODE_USAGE, parseGeocodeArgs } from '../src/geocode/cli.ts';
+import { DEFAULT_LOCALITIES_PATH, loadLocalities } from '../src/geocode/localities.ts';
 import { rateLimitIntervalMs } from '../src/geocode/rate-limit.ts';
 import { databaseUrl } from '../src/env.ts';
 
 try {
   const args = parseGeocodeArgs(process.argv.slice(2));
+  const localitiesPath = process.env.LOCALITY_BOUNDARIES_PATH?.trim() || DEFAULT_LOCALITIES_PATH;
+  const localities = await loadLocalities(localitiesPath);
+  if (!localities) {
+    console.warn(
+      `No locality boundaries at ${localitiesPath}. Parcels are still located; ` +
+        'rows that need an address lookup are left for the next run. See npm run geocode:localities.',
+    );
+  }
   const summary = await backfillPropertyLocations(databaseUrl(), {
-    mapboxToken: process.env.MAPBOX_TOKEN?.trim() || null,
+    localities,
+    nominatimEmail: process.env.NOMINATIM_EMAIL?.trim() || null,
     minIntervalMs: rateLimitIntervalMs(process.env.GEOCODE_MIN_INTERVAL_MS),
     rowLimit: args.limit,
     propertyId: args.propertyId,

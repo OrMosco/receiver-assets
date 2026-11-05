@@ -179,10 +179,11 @@ before(async () => {
     '015_ad_sources.sql',
     '016_property_location.sql',
     '017_property_photos.sql',
+    '018_geocode_cache.sql',
   ]);
   const second = await migrate(url);
   assert.deepEqual(second.applied, []);
-  assert.equal(second.skipped.length, 16);
+  assert.equal(second.skipped.length, 17);
   pool = new pg.Pool({
     ...pgConfig(url),
     options: '-c search_path=public',
@@ -2449,5 +2450,58 @@ describe('property photos (017)', { concurrency: 1 }, () => {
       () => pool.query('SELECT approve_property_photo($1)', ['00000000-0000-4000-8000-000000000000']),
       'P0002',
     );
+  });
+});
+
+describe('geocode cache (018)', { concurrency: 1 }, () => {
+  beforeEach(async () => {
+    await pool.query('TRUNCATE geocode_cache');
+  });
+
+  it('stores one answer per provider lookup, found or not found', async () => {
+    const insert = `
+      INSERT INTO geocode_cache (provider, lookup_key, found, lat, lng, geo_precision)
+      VALUES ($1, $2, $3, $4, $5, $6)
+      ON CONFLICT (provider, lookup_key) DO NOTHING
+    `;
+    await pool.query(insert, ['nominatim', 'הרצל 1|תל אביב יפו', true, 32.06, 34.78, 'street']);
+    await pool.query(insert, ['nominatim', 'הרצל 1|תל אביב יפו', true, 1, 1, 'city']);
+    await pool.query(insert, ['govmap', '7103/43', false, null, null, null]);
+    const rows = await pool.query<{ provider: string; found: boolean; lat: number | null }>(
+      'SELECT provider, found, lat FROM geocode_cache ORDER BY provider',
+    );
+    assert.deepEqual(rows.rows, [
+      { provider: 'govmap', found: false, lat: null },
+      { provider: 'nominatim', found: true, lat: 32.06 },
+    ]);
+  });
+
+  it('rejects inconsistent rows and unknown providers', async () => {
+    const insert = (params: unknown[]) =>
+      pool.query(
+        'INSERT INTO geocode_cache (provider, lookup_key, found, lat, lng, geo_precision) VALUES ($1, $2, $3, $4, $5, $6)',
+        params,
+      );
+    await expectPgCode(() => insert(['mapbox', 'k', false, null, null, null]), '23514');
+    await expectPgCode(() => insert(['nominatim', 'k', true, null, null, null]), '23514');
+    await expectPgCode(() => insert(['nominatim', 'k', false, 32, 34, 'street']), '23514');
+    await expectPgCode(() => insert(['nominatim', 'k', true, 32, 34, 'rooftop']), '23514');
+    await expectPgCode(() => insert(['nominatim', 'k', true, 95, 34, 'street']), '23514');
+    await expectPgCode(() => insert(['nominatim', '', false, null, null, null]), '23514');
+  });
+
+  it('keeps the cache away from anon and authenticated', async () => {
+    await expectRoleDenied('anon', 'SELECT 1 FROM geocode_cache');
+    await expectRoleDenied('authenticated', 'SELECT 1 FROM geocode_cache');
+    await expectRoleDenied('service_role', 'DELETE FROM geocode_cache');
+    const rls = await one<{ relrowsecurity: boolean }>(
+      `SELECT relrowsecurity FROM pg_class WHERE oid = 'geocode_cache'::regclass`,
+    );
+    assert.equal(rls.relrowsecurity, true);
+    const comment = await one<{ comment: string }>(
+      `SELECT col_description('properties'::regclass, attnum) AS comment
+       FROM pg_attribute WHERE attrelid = 'properties'::regclass AND attname = 'geo_source'`,
+    );
+    assert.match(comment.comment, /Nominatim/);
   });
 });
