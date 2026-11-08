@@ -281,6 +281,16 @@ Photos come from law-firm replies: WhatsApp JPEGs attached directly, and photos 
 
 `db/verify_017_property_photos.sql` checks the grants, the view, the guard, and admin and owner approval, then rolls back. It is not part of `npm test`. This migration was not applied to the hosted database from the repository.
 
+### Appraisal facts (migration 019)
+
+Structured facts from an appraisal or tender document. Design: [docs/appraisal-facts.md](docs/appraisal-facts.md).
+
+- `property_appraisal_facts`: one row per source document and `extractor_version`. Typed, nullable columns for recurring facts (occupancy, floor, areas, attachments, building, legal checks), plus `checks` and `extras` jsonb lists for everything else, and `field_sources` with the page of each typed value. The database validates the jsonb shapes. The source document must belong to the same property.
+- Publication is automatic: no person approves and no second model verifies. `web` `npm run extract-appraisals` sends each appraisal or tender document to Claude Opus 5.5, validates the structured output, inserts a `pending` row as `service_role`, and calls `publish_property_appraisal_facts(id)`, which publishes it and supersedes the previous row. `service_role` cannot write the decision columns directly or edit a published row. Writes are audited. `approve_/reject_property_appraisal_facts` remain as an owner override.
+- `property_appraisal_facts_public` is what the site reads: the approved row of an `active`, unarchived listing, without the source document, extractor, or decision columns.
+
+`test/schema.test.ts` covers the grants, shape checks, guard, approval, and the view. This migration was not applied to the hosted database from the repository.
+
 ## Indexes
 
 - `properties (auction_at)`

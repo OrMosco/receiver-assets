@@ -2,32 +2,40 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { AppraisalSheetSections, ExtrasCard, LegalCard } from "@/components/appraisal-facts";
 import { buttonClass } from "@/components/button";
 import { AuctionCountdownBadge } from "@/components/days-left-badge";
-import { BuildingIcon, FileIcon } from "@/components/icons";
+import { BuildingIcon } from "@/components/icons";
 import { MapPlaceholder } from "@/components/map/map-placeholder";
 import { PropertyDetailMap } from "@/components/map/map-clients";
 import { PageHeader } from "@/components/page-header";
 import { CityHeroPhoto } from "@/components/city-hero-photo";
+import {
+  AuctionCard,
+  DocumentsCard,
+  MobileActionBar,
+  PriceCard,
+  PricesCard,
+  SimilarListingsSection,
+} from "@/components/property-detail-cards";
 import { PropertyGallery } from "@/components/property-gallery";
 import { PropertyMedia } from "@/components/property-media";
 import { getRepository, readRequestData } from "@/lib/data";
 import { locatedPoint } from "@/lib/map/listings";
 import { mapboxPublicToken } from "@/lib/map/token";
 import { cityImage } from "@/lib/city-images";
-import type { PropertyDetail, Repository } from "@/lib/data/repository";
+import type { PropertyDetail, PropertyListItem, Repository } from "@/lib/data/repository";
+import type { AppraisalFacts } from "@/lib/appraisal";
 import type { PropertyPhoto } from "@/lib/types";
+import { formatDate, formatShekel, formatShortDateTime, safeHttpUrl } from "@/lib/format";
 import {
-  formatDate,
-  formatDateTime,
-  formatShekel,
-  formatShekelPerSqm,
-  formatSqm,
-  mailtoHref,
-  safeHttpUrl,
-  telHref,
-} from "@/lib/format";
-import { areaPlaceLabel, auctionCountdownLabel, daysLeftLabel, propertyStatusLabel, propertyTypeLabel } from "@/lib/labels";
+  documentChips,
+  headlineStats,
+  parcelLine,
+  publishedLabel,
+  similarListings,
+  type PublicDocument,
+} from "@/lib/property-detail";
 import { isUuid } from "@/lib/validate";
 
 export async function generateMetadata(props: PageProps<"/properties/[id]">): Promise<Metadata> {
@@ -49,12 +57,26 @@ export default function PropertyPage(props: PageProps<"/properties/[id]">) {
 async function PropertyDetailView({ params }: { params: PageProps<"/properties/[id]">["params"] }) {
   const { id } = await params;
   if (!isUuid(id)) notFound();
-  const [property, photos] = await readRequestData(() => {
+  const [property, photos, facts, documents, listings] = await readRequestData(() => {
     const repository = getRepository();
-    return Promise.all([repository.getActiveProperty(id), photosOrEmpty(repository, id)]);
+    return Promise.all([
+      repository.getActiveProperty(id),
+      photosOrEmpty(repository, id),
+      factsOrNull(repository, id),
+      documentsOrEmpty(repository, id),
+      listingsOrEmpty(repository),
+    ]);
   });
   if (!property) notFound();
-  return <PropertyArticle property={property} photos={photos} />;
+  return (
+    <PropertyArticle
+      property={property}
+      photos={photos}
+      facts={facts}
+      documents={documents}
+      similar={similarListings(listings, property)}
+    />
+  );
 }
 
 /** The gallery is an extra. A failed photo query falls back to the single image. */
@@ -67,53 +89,56 @@ async function photosOrEmpty(repository: Repository, propertyId: string): Promis
   }
 }
 
-function PropertyArticle({ property, photos }: { property: PropertyDetail; photos: PropertyPhoto[] }) {
+/** Appraisal facts are an extra too. A failed query reads as "no data yet". */
+async function factsOrNull(repository: Repository, propertyId: string): Promise<AppraisalFacts | null> {
+  try {
+    return await repository.getAppraisalFacts(propertyId);
+  } catch (error) {
+    console.error("[receiver-properties] appraisal facts", error);
+    return null;
+  }
+}
+
+async function documentsOrEmpty(repository: Repository, propertyId: string): Promise<PublicDocument[]> {
+  try {
+    return await repository.listPropertyDocuments(propertyId);
+  } catch (error) {
+    console.error("[receiver-properties] property documents", error);
+    return [];
+  }
+}
+
+/** Similar listings are an extra. A failed feed query shows the alert tile alone. */
+async function listingsOrEmpty(repository: Repository): Promise<PropertyListItem[]> {
+  try {
+    return await repository.listActiveProperties({ areaId: null, cities: [], propertyTypes: [] });
+  } catch (error) {
+    console.error("[receiver-properties] similar listings", error);
+    return [];
+  }
+}
+
+function PropertyArticle({
+  property,
+  photos,
+  facts,
+  documents,
+  similar,
+}: {
+  property: PropertyDetail;
+  photos: PropertyPhoto[];
+  facts: AppraisalFacts | null;
+  documents: PublicDocument[];
+  similar: PropertyListItem[];
+}) {
   const title = property.name ?? property.address;
   const point = locatedPoint(property);
   const token = mapboxPublicToken();
   const showCityPhoto = !property.image_url && cityImage(property.city) !== null;
-  const place = areaPlaceLabel(property.area, property.city);
-  const documentUrl = safeHttpUrl(property.document_url);
-  const mailto = mailtoHref(property.lawyer_email, `פנייה לגבי ${title}`);
-  const tel = telHref(property.lawyer_phone);
-
-  const priceRows = [
-    property.min_price !== null
-      ? { label: "מחיר מינימום", value: formatShekel(property.min_price) }
-      : null,
-    property.recommended_bid !== null
-      ? { label: "הצעה מומלצת", value: formatShekel(property.recommended_bid) }
-      : null,
-    property.avg_price_per_sqm !== null
-      ? { label: "מחיר ממוצע למ״ר", value: formatShekelPerSqm(property.avg_price_per_sqm) }
-      : null,
-  ].filter((row): row is Fact => Boolean(row));
-
-  const saleRows: Fact[] = [
-    {
-      label: "מועד המכרז",
-      value: property.auction_at ? formatDateTime(property.auction_at) : "טרם נקבע מועד",
-    },
-    { label: "ימים למכרז", value: auctionCountdownLabel(property.days_to_auction) },
-    { label: "עיר", value: property.city },
-    ...(property.area?.neighborhood ? [{ label: "שכונה", value: property.area.neighborhood }] : []),
-    { label: "כתובת", value: property.address },
-    { label: "סוג", value: propertyTypeLabel(property.property_type) },
-    ...(property.size_sqm ? [{ label: "שטח", value: formatSqm(property.size_sqm) }] : []),
-    { label: "סטטוס", value: propertyStatusLabel(property.status) },
-    { label: "תוקף הפרסום", value: daysLeftLabel(property.days_left) },
-  ];
-
-  const contactRows: Fact[] = [
-    { label: "משרד", value: property.law_firm },
-    ...(property.receiver ? [{ label: "עורך דין", value: property.receiver.name }] : []),
-    ...(property.lawyer_email
-      ? [{ label: "אימייל", value: property.lawyer_email, dir: "ltr" as const }]
-      : []),
-    ...(property.lawyer_phone
-      ? [{ label: "טלפון", value: property.lawyer_phone, dir: "ltr" as const }]
-      : []),
-  ];
+  const stats = headlineStats(property, facts);
+  const parcel = parcelLine(property.gush, property.helka, property.sub_helka);
+  const chips = documentChips(documents, safeHttpUrl(property.document_url));
+  const planning = facts?.extras.find((extra) => extra.group === "planning") ?? null;
 
   return (
     <>
@@ -121,20 +146,17 @@ function PropertyArticle({ property, photos }: { property: PropertyDetail; photo
         title={title}
         icon={<BuildingIcon />}
         actions={
-          <Link
-            href="/"
-            className={`shrink-0 ${buttonClass("secondary", "px-3")}`}
-          >
+          <Link href="/" className={`shrink-0 ${buttonClass("secondary", "px-3")}`}>
             חזרה לרשימה
           </Link>
         }
       />
-      <article className="mx-auto w-full max-w-300 space-y-4 px-4 py-6 sm:px-6">
+      <article className="mx-auto w-full max-w-300 space-y-6 px-4 pt-6 pb-feed-pill sm:px-6 md:pb-12">
         {photos.length > 0 ? (
           <PropertyGallery photos={photos} title={title} />
         ) : (
           <>
-            <div className="overflow-hidden rounded-2xl border border-border bg-tint">
+            <div className="relative overflow-hidden rounded-2xl bg-tint">
               <div className="relative h-56 w-full sm:h-80 md:h-112">
                 {showCityPhoto ? (
                   <CityHeroPhoto city={property.city} />
@@ -148,123 +170,110 @@ function PropertyArticle({ property, photos }: { property: PropertyDetail; photo
                   />
                 )}
               </div>
+              <div className="pointer-events-none absolute top-4 z-20 ltr:left-4 rtl:right-4">
+                <AuctionCountdownBadge days={property.days_to_auction} />
+              </div>
             </div>
             {property.image_url && property.image_captured_at ? (
-              <p className="text-xs text-muted">צולם ב-{formatDate(property.image_captured_at)}</p>
+              <p className="text-caption text-muted">צולם ב-{formatDate(property.image_captured_at)}</p>
             ) : null}
           </>
         )}
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div className="min-w-0">
-            <p className="text-sm text-muted">{property.address}</p>
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <span className="inline-flex h-6 items-center rounded-full border border-border bg-card px-2.5 text-badge">
-                {place}
-              </span>
-              <span className="inline-flex h-6 items-center rounded-lg border border-border bg-secondary px-2.5 text-chip text-muted">
-                {propertyTypeLabel(property.property_type)}
-              </span>
-              <AuctionCountdownBadge days={property.days_to_auction} />
-            </div>
-            {property.min_price !== null ? (
-              <p className="mt-4 text-2xl font-bold tabular-nums text-foreground">
-                {formatShekel(property.min_price)}
-              </p>
-            ) : (
-              <p className="mt-4 text-sm text-muted">לא פורסם מחיר מינימום</p>
-            )}
-            <p className="text-xs text-muted">מחיר מינימום למכרז</p>
-          </div>
-          <div className="flex w-full shrink-0 flex-col gap-2 sm:w-auto sm:min-w-44">
-            {mailto ? (
-              <a
-                href={mailto}
-                className={buttonClass("primary")}
-              >
-                פנייה לעורך הדין
-              </a>
+
+        <div className="flex flex-wrap items-start gap-6">
+          <div className="min-w-0 flex-999 basis-120 space-y-6">
+            {/* Property sheet: same language as the feed product card. */}
+            <section className="space-y-5 rounded-2xl bg-card p-5 shadow-lg sm:p-6" aria-labelledby="property-heading">
+              <div>
+                <p className="mb-3">
+                  <span className="inline-flex h-6 items-center rounded-full bg-tint px-2.5 text-badge text-title">
+                    מכירה בכינוס נכסים
+                  </span>
+                </p>
+                <h2 id="property-heading" className="text-display tracking-tight text-foreground">
+                  {title}
+                </h2>
+                <p className="mt-1 text-meta leading-6 text-muted">{property.address}</p>
+                <dl className="mt-5 flex flex-wrap gap-y-3">
+                  {stats.map((stat, index) => (
+                    <div
+                      key={stat.label}
+                      className={`flex flex-col gap-0.5 px-4 first:ps-0 sm:px-6 ${index > 0 ? "border-s border-border" : ""}`}
+                    >
+                      <dt className="order-last text-meta text-muted">{stat.label}</dt>
+                      <dd className="text-h1 tabular-nums text-title">
+                        {stat.value}
+                        {stat.suffix ? <span className="text-meta font-medium text-muted">{stat.suffix}</span> : null}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+                <p className="mt-4">
+                  <span className="inline-flex items-center rounded-full border border-border px-3 py-1 text-chip text-foreground">
+                    {property.min_price !== null
+                      ? `מחיר מינימום ${formatShekel(property.min_price)}`
+                      : "לא פורסם מחיר מינימום"}
+                  </span>
+                </p>
+                <div className="mt-3 text-body leading-6 text-muted">
+                  <p>
+                    {property.auction_at ? `המכרז ב-${formatShortDateTime(property.auction_at)}` : "טרם נקבע מועד מכרז"}
+                  </p>
+                  {parcel ? <p>{parcel}</p> : null}
+                  <p>כונס הנכסים: {property.law_firm}</p>
+                </div>
+              </div>
+              <AppraisalSheetSections facts={facts} />
+              <p className="border-t border-border pt-5 text-meta text-muted">{publishedLabel(property.scanned_at)}</p>
+            </section>
+
+            <LegalCard facts={facts} />
+            <AuctionCard property={property} />
+            <DocumentsCard chips={chips} />
+            <PricesCard property={property} />
+            <ExtrasCard facts={facts} />
+
+            {point || planning ? (
+              <section className="overflow-hidden rounded-2xl bg-card shadow-lg" aria-labelledby="location-heading">
+                <h2 id="location-heading" className="px-5 pt-5 text-h2 text-foreground sm:px-6">
+                  מיקום
+                </h2>
+                {point ? (
+                  <div className="mt-3">
+                    {token ? (
+                      <PropertyDetailMap token={token} listing={point} />
+                    ) : (
+                      <MapPlaceholder layout="mini" reason="missing-token" />
+                    )}
+                  </div>
+                ) : null}
+                <div className="space-y-2 px-5 pt-4 pb-5 sm:px-6">
+                  {point && parcel ? <p className="text-meta text-muted">מיקום לפי מרכז החלקה · {parcel}</p> : null}
+                  {planning ? (
+                    <p className="text-meta text-muted">
+                      <span className="font-medium text-foreground">פוטנציאל: </span>
+                      {planning.value}
+                    </p>
+                  ) : null}
+                </div>
+              </section>
             ) : null}
-            {tel ? (
-              <a
-                href={tel}
-                className={
-                  mailto
-                    ? "inline-flex h-9 items-center justify-center rounded-md border border-input bg-transparent px-4 text-sm font-medium hover:bg-accent"
-                    : buttonClass("primary")
-                }
-              >
-                חיוג לעורך הדין
-              </a>
-            ) : null}
-            {documentUrl ? (
-              <a
-                href={documentUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={buttonClass("secondary")}
-              >
-                <FileIcon />
-                מסמך המכרז
-              </a>
-            ) : (
-              <p className="text-sm text-muted">לא צורף מסמך מכרז</p>
-            )}
           </div>
+
+          <aside className="order-first w-full min-w-0 flex-1 basis-80 space-y-4 lg:sticky lg:top-24 lg:order-none lg:min-w-90 lg:max-w-95" aria-label="פעולות ויצירת קשר">
+            <PriceCard property={property} />
+          </aside>
         </div>
 
-        {point ? (
-          <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm" aria-labelledby="location-heading">
-            <h2 id="location-heading" className="px-5 pt-5 text-lead font-semibold text-foreground">
-              מיקום
-            </h2>
-            <div className="mt-3">
-              {token ? (
-                <PropertyDetailMap token={token} listing={point} />
-              ) : (
-                <MapPlaceholder layout="mini" reason="missing-token" />
-              )}
-            </div>
-          </section>
-        ) : null}
+        <SimilarListingsSection city={property.city} listings={similar} />
 
-        <FactList title="המכרז" rows={saleRows} />
-        {priceRows.length > 0 ? <FactList title="מחירים" rows={priceRows} /> : null}
-        <p className="text-xs leading-5 text-muted">הסכומים כפי שפורסמו במכרז, ואינם שומת שמאי.</p>
-        {property.market_comparison ? (
-          <section className="rounded-2xl border border-border bg-card p-5 shadow-sm">
-            <h2 className="text-lead font-semibold text-foreground">השוואה לשוק</h2>
-            <blockquote className="mt-3 text-sm leading-6">{property.market_comparison}</blockquote>
-          </section>
-        ) : null}
-        <FactList title="יצירת קשר" rows={contactRows} />
-        <p className="text-xs leading-5 text-muted">
-          נסרק ב-{formatDate(property.scanned_at)}. בתוקף עד {formatDate(property.expires_at)}.
+        <p className="border-t border-border pt-4 text-caption leading-5 text-muted">
+          נסרק ב-{formatDate(property.scanned_at)}. בתוקף עד {formatDate(property.expires_at)}. לפני הגשת הצעה יש לעיין
+          במסמכי המכרז המלאים.
         </p>
       </article>
+      <MobileActionBar />
     </>
-  );
-}
-
-type Fact = { label: string; value: string; dir?: "ltr" };
-
-function FactList({ title, rows }: { title: string; rows: Fact[] }) {
-  return (
-    <section className="rounded-2xl border border-border bg-card p-5 shadow-sm">
-      <h2 className="mb-1 text-lead font-semibold text-foreground">{title}</h2>
-      <dl>
-        {rows.map((row) => (
-          <div
-            key={row.label}
-            className="flex items-baseline justify-between gap-4 border-b border-border py-2.5 last:border-0"
-          >
-            <dt className="text-meta text-muted">{row.label}</dt>
-            <dd className="text-end text-body font-medium break-words text-foreground" dir={row.dir}>
-              {row.value}
-            </dd>
-          </div>
-        ))}
-      </dl>
-    </section>
   );
 }
 

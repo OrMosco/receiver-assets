@@ -3,7 +3,9 @@ import "server-only";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { daysToAuction } from "@/lib/days";
 import { applyActiveFilters, compareAreas, compareAuctionAt, type PropertyFilters } from "@/lib/query";
+import { APPRAISAL_COLUMNS, parseAppraisalFacts, type AppraisalFacts } from "@/lib/appraisal";
 import { countByProperty, publicPhotoUrl, sortPhotos } from "@/lib/photos";
+import type { PublicDocument } from "@/lib/property-detail";
 import {
   isImageSource,
   isPhotoClassification,
@@ -30,6 +32,8 @@ import {
  * Anon access from migration 006:
  * - read `areas`, active unarchived `properties_with_days_left`, and `receivers_public`
  * - read `property_photos_public` (migration 017); never the candidates table or the private bucket
+ * - read `property_appraisal_facts_public` (migration 019); never the facts table
+ * - read `property_documents_public` (migration 012); never the documents table or the private bucket
  * - insert `subscribers` and `subscriber_preferences`, without reading them back
  * Ids are generated here. `.insert().select()` and deletes are not allowed for anon.
  * A configured project that rejects a call does not fall back to the mock.
@@ -45,6 +49,8 @@ export function createSupabaseRepository(url: string, anonKey: string): Reposito
     getActiveProperty: (id) => getActiveProperty(supabase, id),
     listPropertyPhotos: (propertyId) => listPropertyPhotos(supabase, url, propertyId),
     countPhotosByProperty: () => countPhotosByProperty(supabase),
+    getAppraisalFacts: (propertyId) => getAppraisalFacts(supabase, propertyId),
+    listPropertyDocuments: (propertyId) => listPropertyDocuments(supabase, propertyId),
     createSubscriber: (input) => createSubscriber(supabase, input),
   };
 }
@@ -99,6 +105,34 @@ async function countPhotosByProperty(supabase: SupabaseClient): Promise<Record<s
   if (error) throw new DataAccessError(error.message, { cause: error });
   return countByProperty(
     (data ?? []).filter((row): row is { property_id: string } => typeof row.property_id === "string"),
+  );
+}
+
+async function getAppraisalFacts(supabase: SupabaseClient, propertyId: string): Promise<AppraisalFacts | null> {
+  const { data, error } = await supabase
+    .from("property_appraisal_facts_public")
+    .select(APPRAISAL_COLUMNS)
+    .eq("property_id", propertyId)
+    .maybeSingle();
+  if (error) throw new DataAccessError(error.message, { cause: error });
+  if (!data) return null;
+  const facts = parseAppraisalFacts(data);
+  if (!facts) console.warn("[receiver-properties] skipped appraisal facts row", { propertyId });
+  return facts;
+}
+
+async function listPropertyDocuments(supabase: SupabaseClient, propertyId: string): Promise<PublicDocument[]> {
+  const { data, error } = await supabase
+    .from("property_documents_public")
+    .select("id, doc_type, file_name")
+    .eq("property_id", propertyId)
+    .order("received_at", { ascending: true })
+    .order("id", { ascending: true });
+  if (error) throw new DataAccessError(error.message, { cause: error });
+  return (data ?? []).flatMap((row) =>
+    typeof row.id === "string" && typeof row.doc_type === "string" && typeof row.file_name === "string"
+      ? [{ id: row.id, doc_type: row.doc_type, file_name: row.file_name }]
+      : [],
   );
 }
 

@@ -323,14 +323,22 @@ export async function createApprovedDocumentSignedUrl(
   };
 }
 
+/**
+ * JSON `{ url, expiresAt }` by default. With `download`, a 302 to the signed
+ * URL, so a plain link on the page opens the file (the chip on /properties/[id]).
+ */
 export async function handlePropertyDocumentUrl(
   id: string,
   sign: (documentId: string) => Promise<{ url: string; expiresAt: string } | null>,
+  options: { download?: boolean } = {},
 ): Promise<Response> {
   const headers = { "cache-control": "private, no-store" };
   try {
     const signed = isUuid(id) ? await sign(id) : null;
     if (!signed) return Response.json({ error: "not_found" }, { status: 404, headers });
+    if (options.download) {
+      return new Response(null, { status: 302, headers: { ...headers, location: signed.url } });
+    }
     return Response.json({ url: signed.url, expiresAt: signed.expiresAt }, { status: 200, headers });
   } catch {
     return Response.json({ error: "unavailable" }, { status: 503, headers });
