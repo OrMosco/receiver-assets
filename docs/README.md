@@ -37,6 +37,7 @@ The site collects every property put up for sale by a court-appointed receiver (
 |---|---|
 | [agent-architecture.md](agent-architecture.md) | Agent architecture decided on 29/10/2026 (Hebrew): Collec, בובו, Personal Fronti, שלום, CPO, and Or. The property pipeline, infra, and planned chatbot and map |
 | [photo-extraction.md](photo-extraction.md) | Technical design (Hebrew, draft 29/10/2026): property photos from law-firm replies (direct images and appraisal/tender PDFs). Bobo extracts and classifies by hand for now; Gemini on the AI Gateway free tier (`PHOTO_VISION_MODEL`) later. Or's approval queue, publishing to `property-images`, migration 017 (written, not applied), cost |
+| [appraisal-facts.md](appraisal-facts.md) | Design (8/11/2026): structured facts from appraisals and tender documents. Typed columns plus `checks` and `extras` jsonb lists, admin approval, public view. Migration 019 (written and tested, not applied). Step 1 of 4 built |
 | [roadmap.md](roadmap.md) | Vision, 6-phase roadmap, progress updates (11/10, 17/10), open decisions per phase |
 | [property-intake-and-data-accuracy.md](property-intake-and-data-accuracy.md) | Priority 1 spec: sources, fields, checks, approval queue, accuracy, exit gate (decisions of 19/10) |
 | [development-plan.md](development-plan.md) | CTO technical plan (19/10): findings, architecture, phased PR list, risks, open questions |

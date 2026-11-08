@@ -1,3 +1,4 @@
+import type { AppraisalFacts } from "@/lib/appraisal";
 import type {
   Area,
   PropertyPhoto,
@@ -31,6 +32,11 @@ export interface Repository {
   listPropertyPhotos(propertyId: string): Promise<PropertyPhoto[]>;
   /** Photo count per property id, from one query over the whole view. */
   countPhotosByProperty(): Promise<Record<string, number>>;
+  /**
+   * Approved appraisal facts for one property, or null when none are approved.
+   * Read-only, anon, `property_appraisal_facts_public` (migration 019).
+   */
+  getAppraisalFacts(propertyId: string): Promise<AppraisalFacts | null>;
   createSubscriber(input: SubscribeInput): Promise<CreateSubscriberResult>;
 }
 

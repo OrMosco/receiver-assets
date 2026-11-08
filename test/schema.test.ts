@@ -181,10 +181,11 @@ before(async () => {
     '016_property_location.sql',
     '017_property_photos.sql',
     '018_geocode_cache.sql',
+    '019_property_appraisal_facts.sql',
   ]);
   const second = await migrate(url);
   assert.deepEqual(second.applied, []);
-  assert.equal(second.skipped.length, 17);
+  assert.equal(second.skipped.length, 18);
   pool = new pg.Pool({
     ...pgConfig(url),
     options: '-c search_path=public',
@@ -2601,5 +2602,191 @@ describe('free geocoding (018)', { concurrency: 1 }, () => {
        FROM pg_attribute WHERE attrelid = 'properties'::regclass AND attname = 'geo_source'`,
     );
     assert.match(comment.comment, /since 018/);
+  });
+});
+
+describe('appraisal facts (019)', { concurrency: 1 }, () => {
+  beforeEach(async () => {
+    await pool.query(`
+      TRUNCATE property_appraisal_facts, property_photo_candidates, property_document_photo_scans,
+        property_documents, audit_log, admin_users, alerts, subscriber_preferences, properties,
+        subscribers, receivers, areas
+      RESTART IDENTITY CASCADE
+    `);
+    await pool.query(`INSERT INTO admin_users (user_id, email) VALUES ($1, 'or@example.org')`, [ADMIN_ID]);
+  });
+
+  const FACTS_INSERT = `
+    INSERT INTO property_appraisal_facts (
+      property_id, source_document_id, extractor, extractor_version,
+      occupancy, floor, building_floors, registered_area_sqm, gross_area_sqm, aspects,
+      has_mortgage, checks, extras, field_sources
+    ) VALUES ($1, $2, 'bobo-manual', $3, 'vacant', 1, 5, 98.4, 105, ARRAY['south', 'west'],
+      false, $4, $5, $6)
+    RETURNING id`;
+
+  const goodChecks = [
+    { group: 'finish', label: 'ריצוף גרניט פורצלן', status: 'yes', page: 6 },
+    { group: 'finish', label: 'מזגן מרכזי', status: 'no' },
+    { label: 'גישה לנכים', status: 'unknown' },
+  ];
+  const goodExtras = [{ group: 'legal', label: 'חלק ברכוש המשותף', value: '24/440', page: 13 }];
+
+  async function insertFacts(
+    client: pg.PoolClient | pg.Pool,
+    propertyId: string,
+    documentId: string,
+    options: { version?: string; checks?: unknown; extras?: unknown; sources?: unknown } = {},
+  ): Promise<string> {
+    const result = await client.query<{ id: string }>(FACTS_INSERT, [
+      propertyId,
+      documentId,
+      options.version ?? 'v1',
+      JSON.stringify(options.checks ?? goodChecks),
+      JSON.stringify(options.extras ?? goodExtras),
+      JSON.stringify(options.sources ?? { floor: 6, occupancy: 2 }),
+    ]);
+    return result.rows[0].id;
+  }
+
+  it('keeps the table private and exposes only the public view to anon', async () => {
+    await expectRoleDenied('anon', 'SELECT 1 FROM property_appraisal_facts');
+    await expectRoleDenied('service_role', 'DELETE FROM property_appraisal_facts');
+    const privileges = await one<Record<string, boolean>>(`
+      SELECT
+        has_function_privilege('service_role', 'approve_property_appraisal_facts(uuid, text)', 'EXECUTE') AS service_approve,
+        has_function_privilege('anon', 'approve_property_appraisal_facts(uuid, text)', 'EXECUTE') AS anon_approve,
+        has_function_privilege('authenticated', 'approve_property_appraisal_facts(uuid, text)', 'EXECUTE') AS user_approve,
+        has_table_privilege('anon', 'property_appraisal_facts_public', 'SELECT') AS anon_view
+    `);
+    assert.deepEqual(privileges, { service_approve: false, anon_approve: false, user_approve: true, anon_view: true });
+    const propertyId = await insertProperty({ address: 'Facts private 1', status: 'active' });
+    const documentId = await insertPhotoDocument(propertyId);
+    await insertFacts(pool, propertyId, documentId);
+    const outsider = await asUser(OUTSIDER_ID, (client) => client.query('SELECT 1 FROM property_appraisal_facts'));
+    assert.equal(outsider.rowCount, 0);
+    const admin = await asUser(ADMIN_ID, (client) => client.query('SELECT 1 FROM property_appraisal_facts'));
+    assert.equal(admin.rowCount, 1);
+  });
+
+  it('validates the checks, extras, and field_sources shapes and the typed columns', async () => {
+    const propertyId = await insertProperty({ address: 'Facts shape 2', status: 'active' });
+    const documentId = await insertPhotoDocument(propertyId);
+    const bad: Array<[string, Parameters<typeof insertFacts>[3]]> = [
+      ['checks not an array', { checks: { label: 'x', status: 'yes' } }],
+      ['bad status', { checks: [{ label: 'x', status: 'maybe' }] }],
+      ['empty label', { checks: [{ label: ' ', status: 'yes' }] }],
+      ['unknown key', { checks: [{ label: 'x', status: 'yes', note: 'n' }] }],
+      ['page zero', { checks: [{ label: 'x', status: 'yes', page: 0 }] }],
+      ['fractional page', { extras: [{ label: 'x', value: 'y', page: 1.5 }] }],
+      ['extra without value', { extras: [{ label: 'x' }] }],
+      ['numeric value', { extras: [{ label: 'x', value: 5 }] }],
+      ['sources not object', { sources: [] }],
+      ['bad source key', { sources: { 'Floor-1': 3 } }],
+      ['source page string', { sources: { floor: '3' } }],
+    ];
+    for (const [name, options] of bad) {
+      await expectPgCode(() => insertFacts(pool, propertyId, documentId, { ...options, version: name }), '23514');
+    }
+    await expectPgCode(
+      () =>
+        pool.query(
+          `INSERT INTO property_appraisal_facts (property_id, source_document_id, extractor, extractor_version, floor, building_floors)
+           VALUES ($1, $2, 'bobo-manual', 'floors', 6, 5)`,
+          [propertyId, documentId],
+        ),
+      '23514',
+    );
+    await expectPgCode(
+      () =>
+        pool.query(
+          `INSERT INTO property_appraisal_facts (property_id, source_document_id, extractor, extractor_version, aspects)
+           VALUES ($1, $2, 'bobo-manual', 'aspects', ARRAY['up'])`,
+          [propertyId, documentId],
+        ),
+      '23514',
+    );
+    // The source document must belong to the same property.
+    const otherProperty = await insertProperty({ address: 'Facts shape other', status: 'active' });
+    await expectPgCode(() => insertFacts(pool, otherProperty, documentId, { version: 'cross' }), '23503');
+    await insertFacts(pool, propertyId, documentId);
+  });
+
+  it('lets service_role write pending rows but never decide', async () => {
+    const propertyId = await insertProperty({ address: 'Facts guard 3', status: 'active' });
+    const documentId = await insertPhotoDocument(propertyId);
+    const factsId = await asService((client) => insertFacts(client, propertyId, documentId));
+    await asService((client) =>
+      client.query(`UPDATE property_appraisal_facts SET floor = 2 WHERE id = $1`, [factsId]),
+    );
+    await expectRoleDenied('service_role', `UPDATE property_appraisal_facts SET status = 'approved' WHERE id = $1`, [factsId]);
+    await expectRoleDenied(
+      'service_role',
+      `INSERT INTO property_appraisal_facts (property_id, source_document_id, extractor, extractor_version, status, decided_at, decided_via)
+       VALUES ($1, $2, 'x', 'v9', 'approved', now(), 'owner')`,
+      [propertyId, documentId],
+    );
+    await expectRoleDenied('service_role', 'SELECT approve_property_appraisal_facts($1)', [factsId]);
+    await expectPgCode(
+      () => asUser(OUTSIDER_ID, (client) => client.query('SELECT approve_property_appraisal_facts($1)', [factsId])),
+      '42501',
+    );
+
+    await asUser(ADMIN_ID, (client) => client.query('SELECT approve_property_appraisal_facts($1)', [factsId]));
+    const decided = await one<{ status: string; decided_via: string; decided_by: string }>(
+      'SELECT status, decided_via, decided_by FROM property_appraisal_facts WHERE id = $1',
+      [factsId],
+    );
+    assert.deepEqual(decided, { status: 'approved', decided_via: 'admin', decided_by: ADMIN_ID });
+    await expectRoleDenied('service_role', `UPDATE property_appraisal_facts SET floor = 3 WHERE id = $1`, [factsId]);
+    const audit = await pool.query<{ action: string }>(
+      `SELECT action FROM audit_log WHERE table_name = 'property_appraisal_facts' AND row_id = $1 ORDER BY at`,
+      [factsId],
+    );
+    assert.deepEqual(audit.rows.map((row) => row.action), ['insert', 'update', 'status_change']);
+  });
+
+  it('publishes one approved row per active listing and supersedes the previous one', async () => {
+    const propertyId = await insertProperty({ address: 'Facts public 4', status: 'active' });
+    const documentId = await insertPhotoDocument(propertyId);
+    const first = await insertFacts(pool, propertyId, documentId, { version: 'v1' });
+    const second = await insertFacts(pool, propertyId, documentId, { version: 'v2' });
+
+    let visible = await withRole('anon', (client) => client.query('SELECT * FROM property_appraisal_facts_public'));
+    assert.equal(visible.rowCount, 0);
+
+    await pool.query('SELECT approve_property_appraisal_facts($1)', [first]);
+    visible = await withRole('anon', (client) => client.query('SELECT * FROM property_appraisal_facts_public'));
+    assert.equal(visible.rowCount, 1);
+    const row = visible.rows[0];
+    assert.equal(row.occupancy, 'vacant');
+    assert.equal(Number(row.registered_area_sqm), 98.4);
+    assert.deepEqual(row.aspects, ['south', 'west']);
+    assert.deepEqual(row.checks, goodChecks);
+    assert.equal('source_document_id' in row, false);
+    assert.equal('extractor' in row, false);
+
+    await pool.query('SELECT approve_property_appraisal_facts($1)', [second]);
+    const statuses = await pool.query<{ id: string; status: string }>(
+      'SELECT id, status FROM property_appraisal_facts ORDER BY extractor_version',
+    );
+    assert.deepEqual(statuses.rows, [
+      { id: first, status: 'superseded' },
+      { id: second, status: 'approved' },
+    ]);
+
+    await pool.query(`UPDATE properties SET is_archived = true, archived_at = now() WHERE id = $1`, [propertyId]);
+    visible = await withRole('anon', (client) => client.query('SELECT * FROM property_appraisal_facts_public'));
+    assert.equal(visible.rowCount, 0);
+    await pool.query(`UPDATE properties SET is_archived = false, archived_at = NULL WHERE id = $1`, [propertyId]);
+
+    await pool.query(`SELECT reject_property_appraisal_facts($1, 'wrong floor')`, [second]);
+    visible = await withRole('anon', (client) => client.query('SELECT * FROM property_appraisal_facts_public'));
+    assert.equal(visible.rowCount, 0);
+    await expectPgCode(() => pool.query(`SELECT reject_property_appraisal_facts($1, ' ')`, [second]), '22023');
+    await expectPgCode(
+      () => pool.query('SELECT approve_property_appraisal_facts($1)', ['00000000-0000-4000-8000-000000000000']),
+      'P0002',
+    );
   });
 });

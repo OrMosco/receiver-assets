@@ -139,6 +139,11 @@ export function createMockRepository(): Repository {
       return countByProperty(fixturePhotos);
     },
 
+    // No fixture facts yet: the page must look right without them.
+    async getAppraisalFacts() {
+      return null;
+    },
+
     async createSubscriber(input: SubscribeInput): Promise<CreateSubscriberResult> {
       const store = state();
       const knownAreas = new Set(areas().map((area) => area.id));

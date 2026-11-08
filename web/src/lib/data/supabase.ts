@@ -3,6 +3,7 @@ import "server-only";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { daysToAuction } from "@/lib/days";
 import { applyActiveFilters, compareAreas, compareAuctionAt, type PropertyFilters } from "@/lib/query";
+import { APPRAISAL_COLUMNS, parseAppraisalFacts, type AppraisalFacts } from "@/lib/appraisal";
 import { countByProperty, publicPhotoUrl, sortPhotos } from "@/lib/photos";
 import {
   isImageSource,
@@ -30,6 +31,7 @@ import {
  * Anon access from migration 006:
  * - read `areas`, active unarchived `properties_with_days_left`, and `receivers_public`
  * - read `property_photos_public` (migration 017); never the candidates table or the private bucket
+ * - read `property_appraisal_facts_public` (migration 019); never the facts table
  * - insert `subscribers` and `subscriber_preferences`, without reading them back
  * Ids are generated here. `.insert().select()` and deletes are not allowed for anon.
  * A configured project that rejects a call does not fall back to the mock.
@@ -45,6 +47,7 @@ export function createSupabaseRepository(url: string, anonKey: string): Reposito
     getActiveProperty: (id) => getActiveProperty(supabase, id),
     listPropertyPhotos: (propertyId) => listPropertyPhotos(supabase, url, propertyId),
     countPhotosByProperty: () => countPhotosByProperty(supabase),
+    getAppraisalFacts: (propertyId) => getAppraisalFacts(supabase, propertyId),
     createSubscriber: (input) => createSubscriber(supabase, input),
   };
 }
@@ -100,6 +103,19 @@ async function countPhotosByProperty(supabase: SupabaseClient): Promise<Record<s
   return countByProperty(
     (data ?? []).filter((row): row is { property_id: string } => typeof row.property_id === "string"),
   );
+}
+
+async function getAppraisalFacts(supabase: SupabaseClient, propertyId: string): Promise<AppraisalFacts | null> {
+  const { data, error } = await supabase
+    .from("property_appraisal_facts_public")
+    .select(APPRAISAL_COLUMNS)
+    .eq("property_id", propertyId)
+    .maybeSingle();
+  if (error) throw new DataAccessError(error.message, { cause: error });
+  if (!data) return null;
+  const facts = parseAppraisalFacts(data);
+  if (!facts) console.warn("[receiver-properties] skipped appraisal facts row", { propertyId });
+  return facts;
 }
 
 /** The card badge is optional. A failed count must not take the feed down. */

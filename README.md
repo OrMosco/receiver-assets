@@ -281,6 +281,16 @@ Photos come from law-firm replies: WhatsApp JPEGs attached directly, and photos 
 
 `db/verify_017_property_photos.sql` checks the grants, the view, the guard, and admin and owner approval, then rolls back. It is not part of `npm test`. This migration was not applied to the hosted database from the repository.
 
+### Appraisal facts (migration 019)
+
+Structured facts from an appraisal or tender document. Design: [docs/appraisal-facts.md](docs/appraisal-facts.md).
+
+- `property_appraisal_facts`: one row per source document and `extractor_version`. Typed, nullable columns for recurring facts (occupancy, floor, areas, attachments, building, legal checks), plus `checks` and `extras` jsonb lists for everything else, and `field_sources` with the page of each typed value. The database validates the jsonb shapes. The source document must belong to the same property.
+- `service_role` inserts `pending` rows and edits them while pending. `approve_property_appraisal_facts(id)` and `reject_property_appraisal_facts(id, reason)` run for an admin or the database owner only. Approving supersedes the previously approved row, so a property has at most one. Writes are audited.
+- `property_appraisal_facts_public` is what the site reads: the approved row of an `active`, unarchived listing, without the source document, extractor, or decision columns.
+
+`test/schema.test.ts` covers the grants, shape checks, guard, approval, and the view. This migration was not applied to the hosted database from the repository.
+
 ## Indexes
 
 - `properties (auction_at)`
