@@ -426,6 +426,17 @@ describe("handlePropertyDocumentUrl", () => {
       expiresAt: "2026-10-26T06:10:00.000Z",
     });
 
+    const redirect = await handlePropertyDocumentUrl(
+      PROPERTY_ID,
+      async () => ({ url: "https://example.test/sign?token=abc", expiresAt: "2026-10-26T06:10:00.000Z" }),
+      { download: true },
+    );
+    assert.equal(redirect.status, 302);
+    assert.equal(redirect.headers.get("location"), "https://example.test/sign?token=abc");
+    assert.equal(redirect.headers.get("cache-control"), "private, no-store");
+    const hiddenDownload = await handlePropertyDocumentUrl(PROPERTY_ID, async () => null, { download: true });
+    assert.equal(hiddenDownload.status, 404);
+
     const down = await handlePropertyDocumentUrl(PROPERTY_ID, async () => {
       throw new Error("service key sk_live_secret");
     });

@@ -142,6 +142,11 @@ export function createMockRepository(): Repository {
     },
 
     // Only the first fixture listing has facts, so the page is seen with and without them.
+    // No fixture files exist to download, so the page shows the dash.
+    async listPropertyDocuments() {
+      return [];
+    },
+
     async getAppraisalFacts(propertyId: string) {
       const row = fixtureAppraisalFactsRows.find((item) => item.property_id === propertyId);
       return row ? parseAppraisalFacts(row) : null;
