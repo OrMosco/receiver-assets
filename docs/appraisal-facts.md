@@ -29,6 +29,8 @@ The database checks the jsonb shapes (`appraisal_checks_ok`, `appraisal_extras_o
 
 **Rule for a new fact:** it goes into `checks` or `extras` first. It becomes a typed column only when the site needs to filter, sort, or alert on it.
 
+Operational protocol for the bots: [document-processing-protocol.md](document-processing-protocol.md).
+
 ## Automatic publication
 
 1. **Extract.** `npm run extract-appraisals` (in `web/`) sends each `appraisal` or `tender` document (PDF or image, up to 32 MB) to Claude Opus 5.5 as-is, with no OCR step: the model reads every page as text and as an image, so it sees the ☒ option marks, tables, and plans. The response is constrained to `APPRAISAL_OUTPUT_SCHEMA` (structured outputs), with a page number for every value. Server-side fallback (`fallbacks: "default"`) re-runs a request a safety classifier declines.
