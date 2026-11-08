@@ -1,12 +1,14 @@
 import type { ReactNode } from "react";
-import { CheckIcon, CloseIcon } from "@/components/icons";
+import { CheckIcon, CloseIcon, WarningIcon } from "@/components/icons";
 import {
   apartmentPills,
   buildingPills,
+  checkPresentation,
   legalChecks,
   occupancyView,
   type AppraisalCheck,
   type AppraisalFacts,
+  type LegalCheck,
   type OccupancyView,
 } from "@/lib/appraisal";
 
@@ -15,6 +17,8 @@ import {
  * (migration 019). Rule (decision of 8/11/2026): a piece with no data is not
  * rendered at all. Once a card is shown, a legal check the appraisal did not
  * mention reads "?" (לא צוין), so a reader can tell "no" from "not stated".
+ * A raised legal flag (mortgage, registry note, building violation) is a
+ * warning, not a missing feature.
  */
 
 const pillBase = "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-chip";
@@ -127,12 +131,22 @@ export function ExtrasCard({ facts }: { facts: AppraisalFacts | null }) {
   );
 }
 
-function CheckPill({ check }: { check: AppraisalCheck }) {
+function CheckPill({ check }: { check: AppraisalCheck | LegalCheck }) {
+  const view = checkPresentation(check.status);
+  if (check.status === "flagged") {
+    return (
+      <li className={`${pillBase} border border-warning-text bg-warning-tint text-warning-text`}>
+        <WarningIcon className="h-3.5 w-3.5 shrink-0" />
+        <span className="sr-only">{view.sr}</span>
+        {check.label}
+      </li>
+    );
+  }
   if (check.status === "yes") {
     return (
       <li className={`${pillBase} border border-border text-foreground`}>
         <CheckIcon className="h-3.5 w-3.5 shrink-0 text-primary" />
-        <span className="sr-only">יש: </span>
+        <span className="sr-only">{view.sr}</span>
         {check.label}
       </li>
     );
@@ -141,8 +155,8 @@ function CheckPill({ check }: { check: AppraisalCheck }) {
     return (
       <li className={`${pillBase} border border-secondary bg-secondary text-muted`}>
         <CloseIcon className="h-3.5 w-3.5 shrink-0" />
-        <span className="sr-only">אין: </span>
-        <span className="line-through">{check.label}</span>
+        <span className="sr-only">{view.sr}</span>
+        {view.strike ? <span className="line-through">{check.label}</span> : check.label}
       </li>
     );
   }
@@ -151,7 +165,7 @@ function CheckPill({ check }: { check: AppraisalCheck }) {
       <span className="font-bold" aria-hidden>
         ?
       </span>
-      <span className="sr-only">לא צוין: </span>
+      <span className="sr-only">{view.sr}</span>
       {check.label}
     </li>
   );

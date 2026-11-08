@@ -28,7 +28,9 @@ Supporting tokens, same file, do not recolor ad hoc:
 | secondary | `bg-secondary` | `#f5f5f5` | Quiet fills (chips, skeletons, page-header wash) |
 | accent | `hover:bg-accent` | `#f5f5f5` | Hover on secondary controls |
 | destructive | `text-destructive` `bg-destructive` | `#e7000b` | Errors, auction within 7 days |
-| warning | `bg-warning` | `#f59e0b` | Auction within 14 days |
+| warning | `bg-warning` | `#f59e0b` | Auction within 14 days. Fill and dot only: 2.15:1 on white, so never text |
+| warning-text | `text-warning-text` `border-warning-text` | `#9a3412` | Raised legal flag. Amber-red label and icon. 7.31:1 on white, 6.88:1 on warning-tint |
+| warning-tint | `bg-warning-tint` | `#fff7ed` | Pale amber fill behind warning-text. Background only |
 | success | `bg-success` | `#00852c` | Auction further out |
 | input | `border-input` `bg-input` | `#8e929a` | Field borders, passed or unset auction dot |
 | ring | `ring-ring` | `#3530d2` | Focus ring. Same violet as primary; the ring sits outside the control |

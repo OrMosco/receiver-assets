@@ -7,6 +7,7 @@ import {
   buildingPills,
   floorLabel,
   groupChecks,
+  checkPresentation,
   legalChecks,
   occupancyView,
   parseAppraisalFacts,
@@ -111,6 +112,7 @@ describe("parseCheck and parseExtra", () => {
     assert.equal(parseCheck({ label: "x", status: "yes", note: "extra key" }), null);
     assert.equal(parseCheck({ label: "x", status: "yes", page: 1.5 }), null);
     assert.equal(parseCheck({ label: "x".repeat(81), status: "yes" }), null);
+    assert.equal(parseCheck({ label: "x", status: "flagged" }), null, "flagged is display-only");
     assert.ok(parseExtra({ label: "זיקת הנאה", value: "מעבר ומפרץ חניה" }));
     assert.equal(parseExtra({ label: "x", value: 5 }), null);
     assert.equal(parseExtra({ label: "x", value: "y", group: "" }), null);
@@ -157,12 +159,36 @@ describe("labels", () => {
     assert.deepEqual(
       unknown.map((check) => [check.label, check.status]),
       [
-        ["רשומה משכנתא", "no"],
+        ["רשומה משכנתא", "flagged"],
         ["הערות רשם", "unknown"],
         ["אין חריגות בנייה", "yes"],
         ["תעודת גמר", "unknown"],
       ],
     );
+    const raised = legalChecks({
+      ...facts,
+      has_mortgage: true,
+      has_registry_notes: true,
+      has_building_violations: true,
+    });
+    assert.deepEqual(
+      raised.map((check) => [check.label, check.status]),
+      [
+        ["רשומה משכנתא", "flagged"],
+        ["יש הערות רשם", "flagged"],
+        ["קיימות חריגות בנייה", "flagged"],
+        ["תעודת גמר · 2018", "yes"],
+      ],
+    );
+  });
+
+  it("warns on a raised legal flag and strikes through only an absent feature", () => {
+    assert.deepEqual(checkPresentation("flagged"), { sr: "שים לב: ", strike: false });
+    assert.deepEqual(checkPresentation("no"), { sr: "אין: ", strike: true });
+    assert.equal(checkPresentation("yes").sr, "יש: ");
+    assert.equal(checkPresentation("yes").strike, false);
+    assert.equal(checkPresentation("unknown").sr, "לא צוין: ");
+    assert.equal(checkPresentation("unknown").strike, false);
   });
 
   it("builds the apartment and building pills, skipping missing values", () => {
