@@ -127,3 +127,27 @@ export function publishedLabel(scannedAt: string, now = Date.now()): string {
   const relative = formatRelative(scannedAt, now);
   return relative ? `פורסם ${relative}` : "פורסם";
 }
+
+type SimilarCandidate = Pick<Property, "id" | "city" | "property_type" | "auction_at">;
+
+/**
+ * Up to `limit` other active listings for the "נכסים דומים" row: same city and
+ * type first, then same city, then same type. Within a rank, the nearest
+ * auction first and listings without a date last. Nothing else is shown.
+ */
+export function similarListings<T extends SimilarCandidate>(all: readonly T[], current: SimilarCandidate, limit = 3): T[] {
+  const city = current.city.trim();
+  const rank = (item: T): number => {
+    const sameCity = item.city.trim() === city;
+    const sameType = item.property_type === current.property_type;
+    if (sameCity && sameType) return 0;
+    if (sameCity) return 1;
+    if (sameType) return 2;
+    return 3;
+  };
+  const time = (item: T): number => (item.auction_at ? Date.parse(item.auction_at) : Number.POSITIVE_INFINITY);
+  return all
+    .filter((item) => item.id !== current.id && rank(item) < 3)
+    .sort((a, b) => rank(a) - rank(b) || time(a) - time(b) || (a.id < b.id ? -1 : 1))
+    .slice(0, limit);
+}

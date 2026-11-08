@@ -7,6 +7,7 @@ import {
   marketTiles,
   parcelLine,
   publishedLabel,
+  similarListings,
 } from "./property-detail.ts";
 
 const facts = parseAppraisalFacts({
@@ -89,5 +90,20 @@ describe("page helpers", () => {
   it("says when the listing was published", () => {
     const now = Date.parse("2026-11-08T12:00:00Z");
     assert.equal(publishedLabel("2026-11-06T12:00:00Z", now), "פורסם לפני 2 ימים");
+  });
+
+  it("picks similar listings: same city and type first, nearest auction first", () => {
+    const current = { id: "x", city: "חיפה", property_type: "apartment" as const, auction_at: null };
+    const all = [
+      current,
+      { id: "a", city: "חיפה", property_type: "commercial" as const, auction_at: "2026-11-20T10:00:00Z" },
+      { id: "b", city: "חיפה", property_type: "apartment" as const, auction_at: "2026-12-01T10:00:00Z" },
+      { id: "c", city: "חיפה", property_type: "apartment" as const, auction_at: "2026-11-15T10:00:00Z" },
+      { id: "d", city: "תל אביב-יפו", property_type: "apartment" as const, auction_at: null },
+      { id: "e", city: "אילת", property_type: "plot" as const, auction_at: "2026-11-10T10:00:00Z" },
+    ];
+    assert.deepEqual(similarListings(all, current).map((item) => item.id), ["c", "b", "a"]);
+    assert.deepEqual(similarListings(all, current, 5).map((item) => item.id), ["c", "b", "a", "d"]);
+    assert.deepEqual(similarListings([current], current), []);
   });
 });

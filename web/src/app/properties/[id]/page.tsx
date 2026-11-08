@@ -16,7 +16,7 @@ import {
   MobileActionBar,
   PriceCard,
   PricesCard,
-  SimilarAlertCard,
+  SimilarListingsSection,
 } from "@/components/property-detail-cards";
 import { PropertyGallery } from "@/components/property-gallery";
 import { PropertyMedia } from "@/components/property-media";
@@ -24,7 +24,7 @@ import { getRepository, readRequestData } from "@/lib/data";
 import { locatedPoint } from "@/lib/map/listings";
 import { mapboxPublicToken } from "@/lib/map/token";
 import { cityImage } from "@/lib/city-images";
-import type { PropertyDetail, Repository } from "@/lib/data/repository";
+import type { PropertyDetail, PropertyListItem, Repository } from "@/lib/data/repository";
 import type { AppraisalFacts } from "@/lib/appraisal";
 import type { PropertyPhoto } from "@/lib/types";
 import { formatDate, formatShekel, formatShortDateTime, safeHttpUrl } from "@/lib/format";
@@ -33,6 +33,7 @@ import {
   headlineStats,
   parcelLine,
   publishedLabel,
+  similarListings,
   type PublicDocument,
 } from "@/lib/property-detail";
 import { isUuid } from "@/lib/validate";
@@ -56,17 +57,26 @@ export default function PropertyPage(props: PageProps<"/properties/[id]">) {
 async function PropertyDetailView({ params }: { params: PageProps<"/properties/[id]">["params"] }) {
   const { id } = await params;
   if (!isUuid(id)) notFound();
-  const [property, photos, facts, documents] = await readRequestData(() => {
+  const [property, photos, facts, documents, listings] = await readRequestData(() => {
     const repository = getRepository();
     return Promise.all([
       repository.getActiveProperty(id),
       photosOrEmpty(repository, id),
       factsOrNull(repository, id),
       documentsOrEmpty(repository, id),
+      listingsOrEmpty(repository),
     ]);
   });
   if (!property) notFound();
-  return <PropertyArticle property={property} photos={photos} facts={facts} documents={documents} />;
+  return (
+    <PropertyArticle
+      property={property}
+      photos={photos}
+      facts={facts}
+      documents={documents}
+      similar={similarListings(listings, property)}
+    />
+  );
 }
 
 /** The gallery is an extra. A failed photo query falls back to the single image. */
@@ -98,16 +108,28 @@ async function documentsOrEmpty(repository: Repository, propertyId: string): Pro
   }
 }
 
+/** Similar listings are an extra. A failed feed query shows the alert tile alone. */
+async function listingsOrEmpty(repository: Repository): Promise<PropertyListItem[]> {
+  try {
+    return await repository.listActiveProperties({ areaId: null, cities: [], propertyTypes: [] });
+  } catch (error) {
+    console.error("[receiver-properties] similar listings", error);
+    return [];
+  }
+}
+
 function PropertyArticle({
   property,
   photos,
   facts,
   documents,
+  similar,
 }: {
   property: PropertyDetail;
   photos: PropertyPhoto[];
   facts: AppraisalFacts | null;
   documents: PublicDocument[];
+  similar: PropertyListItem[];
 }) {
   const title = property.name ?? property.address;
   const point = locatedPoint(property);
@@ -159,7 +181,7 @@ function PropertyArticle({
         )}
 
         <div className="flex flex-wrap items-start gap-6">
-          <div className="min-w-0 flex-999 basis-140 space-y-6">
+          <div className="min-w-0 flex-999 basis-120 space-y-6">
             {/* Property sheet: same language as the feed product card. */}
             <section className="space-y-5 rounded-2xl bg-card p-5 shadow-lg sm:p-6" aria-labelledby="property-heading">
               <div>
@@ -238,11 +260,12 @@ function PropertyArticle({
             ) : null}
           </div>
 
-          <aside className="order-first w-full min-w-0 flex-1 basis-80 space-y-4 md:sticky md:top-header md:order-none md:max-w-95" aria-label="פעולות ויצירת קשר">
+          <aside className="order-first w-full min-w-0 flex-1 basis-80 space-y-4 lg:sticky lg:top-24 lg:order-none lg:min-w-90 lg:max-w-95" aria-label="פעולות ויצירת קשר">
             <PriceCard property={property} />
-            <SimilarAlertCard city={property.city} />
           </aside>
         </div>
+
+        <SimilarListingsSection city={property.city} listings={similar} />
 
         <p className="border-t border-border pt-4 text-caption leading-5 text-muted">
           נסרק ב-{formatDate(property.scanned_at)}. בתוקף עד {formatDate(property.expires_at)}. לפני הגשת הצעה יש לעיין

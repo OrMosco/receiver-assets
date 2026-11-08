@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { buttonClass } from "@/components/button";
 import { AuctionCountdownBadge } from "@/components/days-left-badge";
-import { BellIcon, FileIcon } from "@/components/icons";
-import type { PropertyDetail } from "@/lib/data/repository";
+import { BellIcon, CalendarCheckIcon, CalendarIcon, FileIcon, GavelIcon } from "@/components/icons";
+import { PropertyCard } from "@/components/property-card";
+import { SaveHeart } from "@/components/save-heart";
+import type { PropertyDetail, PropertyListItem } from "@/lib/data/repository";
 import { formatDate, formatDateTime, formatShekel, mailtoHref, telHref } from "@/lib/format";
 import { auctionCountdownLabel, propertyStatusLabel } from "@/lib/labels";
 import { marketTiles, type DocumentChip } from "@/lib/property-detail";
@@ -23,10 +25,12 @@ const card = "rounded-2xl bg-card p-5 shadow-lg sm:p-6";
 export function ActionButtons({ className = "" }: { className?: string }) {
   return (
     <div className={`grid grid-cols-2 gap-2 ${className}`.trim()}>
-      <button type="button" title="בקרוב" data-placeholder="submit-offer" className={buttonClass("primary", "w-full px-3")}>
+      <button type="button" title="בקרוב" data-placeholder="submit-offer" className={buttonClass("primary", "w-full px-2 whitespace-nowrap")}>
+        <GavelIcon />
         הגש הצעה
       </button>
-      <button type="button" title="בקרוב" data-placeholder="tour-signup" className={buttonClass("secondary", "w-full px-3")}>
+      <button type="button" title="בקרוב" data-placeholder="tour-signup" className={buttonClass("secondary", "w-full px-2 whitespace-nowrap")}>
+        <CalendarCheckIcon />
         הרשם לסיור בנכס
       </button>
     </div>
@@ -38,7 +42,8 @@ export function PriceCard({ property }: { property: PropertyDetail }) {
   const mailto = mailtoHref(property.lawyer_email, `פנייה לגבי ${property.name ?? property.address}`);
   const tel = telHref(property.lawyer_phone);
   return (
-    <section className={`${card} space-y-4`} aria-label="מחיר ופעולות">
+    <section className={`${card} relative space-y-4`} aria-label="מחיר ופעולות">
+      <SaveHeart id={property.id} className="top-5 ltr:right-5 rtl:left-5 sm:top-6 ltr:sm:right-6 rtl:sm:left-6" />
       <div>
         <p className="text-meta text-muted">מחיר מינימום למכרז</p>
         {property.min_price !== null ? (
@@ -56,8 +61,9 @@ export function PriceCard({ property }: { property: PropertyDetail }) {
           <p className="text-display tabular-nums text-primary">{formatShekel(property.recommended_bid)}</p>
         </div>
       ) : null}
-      <div className="flex items-center justify-between gap-3 rounded-lg bg-secondary p-3">
-        <div className="min-w-0">
+      <div className="flex items-center gap-3 rounded-lg bg-secondary p-3">
+        <CalendarIcon className="h-4.5 w-4.5 shrink-0 text-foreground" />
+        <div className="min-w-0 flex-1">
           <p className="text-meta text-muted">מועד המכרז</p>
           <p className="text-body font-medium text-foreground">
             {property.auction_at ? formatDateTime(property.auction_at) : "טרם נקבע מועד"}
@@ -101,21 +107,44 @@ export function PriceCard({ property }: { property: PropertyDetail }) {
   );
 }
 
-/** Alert sign-up for similar listings in the same city. */
-export function SimilarAlertCard({ city }: { city: string }) {
+/** Alert sign-up tile at the start of the similar-listings row. */
+function SimilarAlertCard({ city }: { city: string }) {
   return (
-    <section className={`${card} flex items-start gap-3`} aria-labelledby="similar-heading">
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-tint text-primary">
-        <BellIcon className="h-4 w-4" />
+    <div className={`${card} flex h-full flex-col gap-3 bg-tint shadow-none`}>
+      <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-card text-primary">
+        <BellIcon className="h-5 w-5" />
       </span>
-      <div className="min-w-0 space-y-1">
-        <h2 id="similar-heading" className="text-h3 text-foreground">
-          נכסים דומים ב{city}
-        </h2>
-        <p className="text-meta text-muted">התראה במייל כשמתפרסם מכרז חדש באזור.</p>
-        <Link href="/alerts" className="text-button text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          יצירת התראה
-        </Link>
+      <p className="text-h3 text-title">מכרזים חדשים ב{city}</p>
+      <p className="text-body text-title">התראה במייל כשמתפרסם מכרז חדש באזור, לפני כולם.</p>
+      <Link href="/alerts" className={`mt-auto ${buttonClass("primary", "w-full px-4")}`}>
+        יצירת התראה
+      </Link>
+    </div>
+  );
+}
+
+/**
+ * Bottom of the page: the alert tile, then up to three similar listings as the
+ * same product cards the feed uses. Phones get the compact list card.
+ */
+export function SimilarListingsSection({ city, listings }: { city: string; listings: readonly PropertyListItem[] }) {
+  return (
+    <section aria-labelledby="similar-heading" className="space-y-4">
+      <h2 id="similar-heading" className="text-h1 text-title">
+        נכסים דומים
+      </h2>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <SimilarAlertCard city={city} />
+        {listings.map((listing) => (
+          <div key={listing.id} className="min-w-0">
+            <div className="hidden sm:block">
+              <PropertyCard property={listing} layout="cards" frame="feature" />
+            </div>
+            <div className="sm:hidden">
+              <PropertyCard property={listing} layout="list" />
+            </div>
+          </div>
+        ))}
       </div>
     </section>
   );
