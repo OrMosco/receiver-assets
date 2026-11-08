@@ -345,3 +345,53 @@ function property(
     updated_at: SEED_TIMESTAMP,
   };
 }
+
+/**
+ * Published appraisal facts for the first fixture listing, shaped like a row of
+ * `property_appraisal_facts_public` (numerics as strings, as PostgREST returns them).
+ * Values follow a real appraisal of a 4-room flat in Petah Tikva; no names.
+ */
+export const fixtureAppraisalFactsRows: Record<string, unknown>[] = [
+  {
+    property_id: "50000000-0000-4000-8000-000000000001",
+    appraisal_date: "2026-10-06",
+    appraised_value: null,
+    occupancy: "vacant",
+    floor: 1,
+    building_floors: 5,
+    building_units: 16,
+    rooms: "4.0",
+    registered_area_sqm: "98.40",
+    gross_area_sqm: "105.00",
+    aspects: ["south", "west"],
+    building_position: "rear",
+    finish_level: "renovated",
+    parking_spaces: 1,
+    parking_area_sqm: "15.00",
+    storage_area_sqm: "9.70",
+    year_built: null,
+    tama38_year: 2018,
+    has_elevator: true,
+    has_mortgage: false,
+    has_registry_notes: false,
+    has_building_violations: false,
+    completion_certificate_year: 2018,
+    checks: [
+      { group: "finish", label: "ריצוף גרניט פורצלן", status: "yes", page: 6 },
+      { group: "finish", label: "חיפוי חדרי רחצה: גרניט פורצלן", status: "yes", page: 6 },
+      { group: "finish", label: "מטבח: ארונות עליונים ותחתונים", status: "yes", page: 6 },
+      { group: "finish", label: "משטח שיש קיסר", status: "yes", page: 6 },
+      { group: "finish", label: "חלונות אלומיניום ותריסים", status: "yes", page: 6 },
+      { group: "finish", label: "דלת פלדלת", status: "yes", page: 6 },
+      { group: "finish", label: "מזגנים מפוצלים", status: "yes", page: 6 },
+      { group: "finish", label: "מזגן מרכזי", status: "no", page: 6 },
+    ],
+    extras: [
+      { group: "legal", label: "חלק ברכוש המשותף", value: "24/440", page: 13 },
+      { group: "legal", label: "זיקת הנאה", value: "מעבר ומפרץ חניה, 67 מ״ר", page: 13 },
+      { group: "planning", label: "תכנון", value: "אזור מגורים ב׳, תוכנית מתאר כוללנית בתכנון", page: 11 },
+    ],
+    field_sources: { occupancy: 2, floor: 6, registered_area_sqm: 6, has_mortgage: 13 },
+    approved_at: "2026-11-08T12:00:00Z",
+  },
+];

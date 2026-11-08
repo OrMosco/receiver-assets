@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  apartmentPills,
   areaLabel,
   aspectsLabel,
+  buildingPills,
   floorLabel,
   groupChecks,
   legalChecks,
@@ -161,6 +163,23 @@ describe("labels", () => {
         ["תעודת גמר", "unknown"],
       ],
     );
+  });
+
+  it("builds the apartment and building pills, skipping missing values", () => {
+    const facts = parseAppraisalFacts(row);
+    assert.ok(facts);
+    assert.deepEqual(apartmentPills(facts), [
+      "משופצת",
+      "כיווני אוויר: דרום ומערב",
+      "דירה בעורף הבניין",
+      "חניה צמודה · 15 מ״ר",
+      "מחסן צמוד · 9.7 מ״ר",
+    ]);
+    assert.deepEqual(buildingPills(facts), ["תמ״א 38 · 2018", "5 קומות · 16 יח״ד", "מעלית"]);
+    const empty = parseAppraisalFacts({ property_id: row.property_id });
+    assert.ok(empty);
+    assert.deepEqual(apartmentPills(empty), []);
+    assert.deepEqual(buildingPills(empty), []);
   });
 
   it("groups checks in first-seen order and cites the source page", () => {

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { AppraisalSections } from "@/components/appraisal-facts";
 import { buttonClass } from "@/components/button";
 import { AuctionCountdownBadge } from "@/components/days-left-badge";
 import { BuildingIcon, FileIcon } from "@/components/icons";
@@ -16,6 +17,7 @@ import { locatedPoint } from "@/lib/map/listings";
 import { mapboxPublicToken } from "@/lib/map/token";
 import { cityImage } from "@/lib/city-images";
 import type { PropertyDetail, Repository } from "@/lib/data/repository";
+import type { AppraisalFacts } from "@/lib/appraisal";
 import type { PropertyPhoto } from "@/lib/types";
 import {
   formatDate,
@@ -49,12 +51,12 @@ export default function PropertyPage(props: PageProps<"/properties/[id]">) {
 async function PropertyDetailView({ params }: { params: PageProps<"/properties/[id]">["params"] }) {
   const { id } = await params;
   if (!isUuid(id)) notFound();
-  const [property, photos] = await readRequestData(() => {
+  const [property, photos, facts] = await readRequestData(() => {
     const repository = getRepository();
-    return Promise.all([repository.getActiveProperty(id), photosOrEmpty(repository, id)]);
+    return Promise.all([repository.getActiveProperty(id), photosOrEmpty(repository, id), factsOrNull(repository, id)]);
   });
   if (!property) notFound();
-  return <PropertyArticle property={property} photos={photos} />;
+  return <PropertyArticle property={property} photos={photos} facts={facts} />;
 }
 
 /** The gallery is an extra. A failed photo query falls back to the single image. */
@@ -67,7 +69,25 @@ async function photosOrEmpty(repository: Repository, propertyId: string): Promis
   }
 }
 
-function PropertyArticle({ property, photos }: { property: PropertyDetail; photos: PropertyPhoto[] }) {
+/** Appraisal facts are an extra too. A failed query hides those sections and nothing else. */
+async function factsOrNull(repository: Repository, propertyId: string): Promise<AppraisalFacts | null> {
+  try {
+    return await repository.getAppraisalFacts(propertyId);
+  } catch (error) {
+    console.error("[receiver-properties] appraisal facts", error);
+    return null;
+  }
+}
+
+function PropertyArticle({
+  property,
+  photos,
+  facts,
+}: {
+  property: PropertyDetail;
+  photos: PropertyPhoto[];
+  facts: AppraisalFacts | null;
+}) {
   const title = property.name ?? property.address;
   const point = locatedPoint(property);
   const token = mapboxPublicToken();
@@ -211,6 +231,8 @@ function PropertyArticle({ property, photos }: { property: PropertyDetail; photo
             )}
           </div>
         </div>
+
+        {facts ? <AppraisalSections facts={facts} /> : null}
 
         {point ? (
           <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm" aria-labelledby="location-heading">

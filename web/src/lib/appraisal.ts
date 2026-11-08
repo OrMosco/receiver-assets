@@ -360,6 +360,44 @@ export function groupChecks(checks: readonly AppraisalCheck[]): Array<{ group: s
   return [...groups].map(([group, items]) => ({ group, items }));
 }
 
+function sqm(value: number): string {
+  return `${trimNumber(value)} מ״ר`;
+}
+
+/** Pills for the "הדירה" section, in display order. Missing values are skipped. */
+export function apartmentPills(facts: AppraisalFacts): string[] {
+  const pills: string[] = [];
+  if (facts.finish_level) pills.push(finishLevelLabels[facts.finish_level]);
+  const directions = aspectsLabel(facts.aspects);
+  if (directions) pills.push(`כיווני אוויר: ${directions}`);
+  if (facts.building_position) pills.push(`דירה ב${buildingPositionLabels[facts.building_position]} הבניין`);
+  if (facts.parking_spaces !== null && facts.parking_spaces > 0) {
+    const head = facts.parking_spaces === 1 ? "חניה צמודה" : `${facts.parking_spaces} חניות צמודות`;
+    pills.push(facts.parking_area_sqm ? `${head} · ${sqm(facts.parking_area_sqm)}` : head);
+  } else if (facts.parking_area_sqm) {
+    pills.push(`חניה צמודה · ${sqm(facts.parking_area_sqm)}`);
+  }
+  if (facts.storage_area_sqm) pills.push(`מחסן צמוד · ${sqm(facts.storage_area_sqm)}`);
+  return pills;
+}
+
+/** Pills for the "הבניין" section. The תמ״א year comes first: it matters more than the original year. */
+export function buildingPills(facts: AppraisalFacts): string[] {
+  const pills: string[] = [];
+  if (facts.tama38_year !== null) pills.push(`תמ״א 38 · ${facts.tama38_year}`);
+  if (facts.building_floors !== null && facts.building_units !== null) {
+    pills.push(`${facts.building_floors} קומות · ${facts.building_units} יח״ד`);
+  } else if (facts.building_floors !== null) {
+    pills.push(`${facts.building_floors} קומות`);
+  } else if (facts.building_units !== null) {
+    pills.push(`${facts.building_units} יח״ד`);
+  }
+  if (facts.has_elevator === true) pills.push("מעלית");
+  if (facts.has_elevator === false) pills.push("ללא מעלית");
+  if (facts.year_built !== null) pills.push(`נבנה ב-${facts.year_built}`);
+  return pills;
+}
+
 /** "לפי השמאות, עמ׳ 6" for a typed column with a known page, otherwise "לפי השמאות". */
 export function sourceLabel(facts: Pick<AppraisalFacts, "field_sources">, column: string): string {
   const found = facts.field_sources[column];

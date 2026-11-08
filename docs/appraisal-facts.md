@@ -1,8 +1,8 @@
 # Appraisal facts (migration 019)
 
-Status: step 1 of 3 built (8/11/2026). Migration 019 is written and tested, not applied to the hosted database.
+Status: all 3 steps built (8/11/2026). Migration 019 is written and tested, not applied to the hosted database. The extraction script has not run against a real document yet: it needs `ANTHROPIC_API_KEY`.
 
-Decision of 8/11/2026: publication is fully automatic. No person approves appraisal facts. A second model verifies what the first one extracted, and what passes goes live.
+Decisions of 8/11/2026: publication is fully automatic. No person approves appraisal facts and no second model verifies them. One model (Claude Opus 5.5) extracts, the output is validated against the schema, and what passes goes live.
 
 ## Why
 
@@ -31,28 +31,34 @@ The database checks the jsonb shapes (`appraisal_checks_ok`, `appraisal_extras_o
 
 ## Automatic publication
 
-1. **Extract.** The extractor model reads the document and the pipeline inserts a `pending` row as `service_role` (`extractor` = the model id, `extractor_version` = the prompt version).
-2. **Verify.** A different model (the verifier) gets the same document and the extracted row. For every field it checks the cited page and answers whether the document says the same thing. It returns a report: `{ "result": "pass" | "fail", "checked": [...], "disagreements": [{ "field", "extracted", "document", "page" }] }`.
-3. **Decide.**
-   - All fields agree: `auto_approve_property_appraisal_facts(id, verifier, verifier_version, report)`. The row goes live and supersedes the property's previous row.
-   - Some fields disagree: the pipeline sets those fields to null in a new extraction (a new `extractor_version`), so the page shows them as "לא צוין", and verifies again. A wrong value is worse than a missing one.
-   - The occupancy or a legal flag disagrees, or the second attempt fails: `auto_reject_property_appraisal_facts(...)` with the report. Nothing from that extraction goes live, and the previous approved row, if any, stays.
+1. **Extract.** `npm run extract-appraisals` (in `web/`) sends each `appraisal` or `tender` document (PDF or image, up to 32 MB) to Claude Opus 5.5 as-is, with no OCR step: the model reads every page as text and as an image, so it sees the ☒ option marks, tables, and plans. The response is constrained to `APPRAISAL_OUTPUT_SCHEMA` (structured outputs), with a page number for every value. Server-side fallback (`fallbacks: "default"`) re-runs a request a safety classifier declines.
+2. **Validate.** `toFactsInsert` runs the output through `parseAppraisalFacts`, the same rules the site reads with. A value that breaks a rule becomes null, and the page shows it as "לא צוין": a missing value is better than a wrong one. The script logs how many values were dropped.
+3. **Publish.** The script inserts a `pending` row as `service_role` and calls `publish_property_appraisal_facts(id)`, which publishes it and supersedes the property's previous row in one step.
 
-The database enforces the guard rails, so a bug in the pipeline cannot publish unverified data:
+The database still guards the shape, so a bug in the script cannot publish a malformed row:
 
-- `service_role` cannot set `status`, the decision columns, or the verifier columns directly. It goes through the two functions.
-- Automatic approval requires a report with `result = "pass"`, and a verifier different from the extractor.
-- Only `pending` rows can be decided automatically. Every write goes to `audit_log`, with the full report.
+- The jsonb checks and typed constraints reject bad values on insert.
+- `service_role` cannot write `status` or the decision columns directly, and cannot edit a published row.
+- Only a `pending` row can be published. Every write goes to `audit_log`.
 
-`approve_property_appraisal_facts` and `reject_property_appraisal_facts` stay as an override for the database owner (for example, to pull a bad row off the site). They are not part of the normal flow, and there is no admin screen.
+`approve_property_appraisal_facts` and `reject_property_appraisal_facts` stay as an override for the database owner (for example, to pull a bad row off the site). There is no admin screen.
 
-`anon` reads only `property_appraisal_facts_public`: the approved row of an active, unarchived listing, without the source document id, extractor, or decision columns. The site reads it through `Repository.getAppraisalFacts`.
+### Running it
+
+```bash
+cd web
+npm run extract-appraisals -- --dry-run --limit 1     # call the model, print the row, write nothing
+npm run extract-appraisals                            # every document not yet extracted at EXTRACTOR_VERSION
+npm run extract-appraisals -- --document-id <uuid>
+```
+
+Needs `SUPABASE_URL` (or `NEXT_PUBLIC_SUPABASE_URL`), `SUPABASE_SERVICE_ROLE_KEY`, and `ANTHROPIC_API_KEY`, server-side only. A document is extracted once per `EXTRACTOR_VERSION`; bump it in `web/src/lib/appraisal-extraction.ts` after changing the prompt or schema to extract everything again (`--force` re-runs one version). Rough cost: 13 pages is about 25-40 thousand input tokens, around $0.25 per appraisal on Opus 5.5.
 
 ## Steps
 
-1. **Table and schema** (done): migration 019 with automatic approval, schema tests in `test/schema.test.ts`, the parser and Hebrew labels in `web/src/lib/appraisal.ts` with tests, and `getAppraisalFacts` in the Supabase and mock repositories.
-2. **Extraction and verification pipeline**: for each `property_documents` row with `doc_type` `appraisal` or `tender`, extract with one model, validate with the parser, insert `pending`, verify with a second model, and decide as above. Runs after a document is ingested, and again when the prompt version changes.
-3. **Property page**: read `getAppraisalFacts` on `/properties/[id]` and render the legal card (with occupancy), the apartment and building pills, and the finishes list, as in the design canvas. Each section is hidden when it has no data.
+1. **Table and schema** (done): migration 019, schema tests in `test/schema.test.ts`, the parser and Hebrew labels in `web/src/lib/appraisal.ts` with tests, and `getAppraisalFacts` in the Supabase and mock repositories.
+2. **Extraction** (done): `web/src/lib/appraisal-extraction.ts` (schema, prompt, conversion, with tests) and `web/scripts/extract-appraisal-facts.ts`. Not yet run on a real document. Next: call it after `ingestEmailAttachments` stores an appraisal, so new documents are extracted without a manual run.
+3. **Property page** (done): `/properties/[id]` reads `getAppraisalFacts` and renders `AppraisalSections` (`web/src/components/appraisal-facts.tsx`): property details (apartment and building pills), legal checks with occupancy, finishes, and other details. Each section is hidden when it has no data. The mock data source has facts for the first fixture listing (`NEXT_PUBLIC_USE_MOCKS=1`).
 
 ## Not in scope
 

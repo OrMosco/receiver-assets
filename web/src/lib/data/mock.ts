@@ -1,7 +1,9 @@
 import "server-only";
 
 import { daysLeft, daysToAuction } from "@/lib/days";
+import { parseAppraisalFacts } from "@/lib/appraisal";
 import {
+  fixtureAppraisalFactsRows,
   fixtureAreas,
   fixturePreferences,
   fixtureProperties,
@@ -139,9 +141,10 @@ export function createMockRepository(): Repository {
       return countByProperty(fixturePhotos);
     },
 
-    // No fixture facts yet: the page must look right without them.
-    async getAppraisalFacts() {
-      return null;
+    // Only the first fixture listing has facts, so the page is seen with and without them.
+    async getAppraisalFacts(propertyId: string) {
+      const row = fixtureAppraisalFactsRows.find((item) => item.property_id === propertyId);
+      return row ? parseAppraisalFacts(row) : null;
     },
 
     async createSubscriber(input: SubscribeInput): Promise<CreateSubscriberResult> {
