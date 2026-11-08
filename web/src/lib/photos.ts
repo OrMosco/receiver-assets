@@ -135,3 +135,23 @@ export function countByProperty(rows: readonly { property_id: string }[]): Recor
   for (const row of rows) counts[row.property_id] = (counts[row.property_id] ?? 0) + 1;
   return counts;
 }
+
+/** Desktop gallery: one large tile and up to four small ones, as in the design canvas. */
+export const GALLERY_TILE_COUNT = 5;
+
+/**
+ * Grid placement for small tile `position` (0-based) when `smallCount` small
+ * tiles sit beside the large one in a 4-column, 2-row grid. Four fill a 2×2
+ * block; fewer stretch so the block never has holes.
+ */
+export function galleryTileClass(smallCount: number, position: number): string {
+  if (smallCount <= 1) return "col-span-2 row-span-2";
+  if (smallCount === 2) return "col-span-2";
+  if (smallCount === 3) return position === 2 ? "col-span-2" : "";
+  return "";
+}
+
+/** "כל 8 התמונות" on the last small tile when there are more photos than tiles. */
+export function morePhotosLabel(total: number): string | null {
+  return total > GALLERY_TILE_COUNT ? `כל ${total} התמונות` : null;
+}

@@ -20,6 +20,7 @@ import {
 } from "@/components/property-detail-cards";
 import { PropertyGallery } from "@/components/property-gallery";
 import { PropertyMedia } from "@/components/property-media";
+import { SaveHeart } from "@/components/save-heart";
 import { getRepository, readRequestData } from "@/lib/data";
 import { locatedPoint } from "@/lib/map/listings";
 import { mapboxPublicToken } from "@/lib/map/token";
@@ -153,7 +154,12 @@ function PropertyArticle({
       />
       <article className="mx-auto w-full max-w-300 space-y-6 px-4 pt-6 pb-feed-pill sm:px-6 md:pb-12">
         {photos.length > 0 ? (
-          <PropertyGallery photos={photos} title={title} />
+          <PropertyGallery
+            photos={photos}
+            title={title}
+            propertyId={property.id}
+            badge={<AuctionCountdownBadge days={property.days_to_auction} />}
+          />
         ) : (
           <>
             <div className="relative overflow-hidden rounded-2xl bg-tint">
@@ -173,6 +179,7 @@ function PropertyArticle({
               <div className="pointer-events-none absolute top-4 z-20 ltr:left-4 rtl:right-4">
                 <AuctionCountdownBadge days={property.days_to_auction} />
               </div>
+              <SaveHeart id={property.id} />
             </div>
             {property.image_url && property.image_captured_at ? (
               <p className="text-caption text-muted">צולם ב-{formatDate(property.image_captured_at)}</p>
