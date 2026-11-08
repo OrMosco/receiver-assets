@@ -2789,4 +2789,83 @@ describe('appraisal facts (019)', { concurrency: 1 }, () => {
       'P0002',
     );
   });
+
+  it('publishes automatically only after a different model passes the extraction', async () => {
+    const privileges = await one<Record<string, boolean>>(`
+      SELECT
+        has_function_privilege('service_role', 'auto_approve_property_appraisal_facts(uuid, text, text, jsonb)', 'EXECUTE') AS service_auto,
+        has_function_privilege('anon', 'auto_approve_property_appraisal_facts(uuid, text, text, jsonb)', 'EXECUTE') AS anon_auto,
+        has_function_privilege('authenticated', 'auto_approve_property_appraisal_facts(uuid, text, text, jsonb)', 'EXECUTE') AS user_auto,
+        has_function_privilege('service_role', 'auto_decide_property_appraisal_facts(uuid, boolean, text, text, jsonb, text)', 'EXECUTE') AS service_inner
+    `);
+    assert.deepEqual(privileges, { service_auto: true, anon_auto: false, user_auto: false, service_inner: false });
+
+    const propertyId = await insertProperty({ address: 'Facts auto 5', status: 'active' });
+    const documentId = await insertPhotoDocument(propertyId);
+    const pass = JSON.stringify({ result: 'pass', checked: ['occupancy', 'floor'], disagreements: [] });
+    const fail = JSON.stringify({ result: 'fail', disagreements: [{ field: 'floor', extracted: 1, document: 7 }] });
+    const auto = (client: pg.PoolClient, fn: string, id: string, verifier: string, report: string) =>
+      client.query(`SELECT ${fn}($1, $2, 'v1', $3::jsonb) AS status`, [id, verifier, report]);
+
+    const first = await asService((client) => insertFacts(client, propertyId, documentId, { version: 'v1' }));
+    // The extractor cannot verify itself, and a failed report cannot publish.
+    await expectPgCode(
+      () => asService((client) => auto(client, 'auto_approve_property_appraisal_facts', first, 'bobo-manual', pass)),
+      '22023',
+    );
+    await expectPgCode(
+      () => asService((client) => auto(client, 'auto_approve_property_appraisal_facts', first, 'verifier-model', fail)),
+      '22023',
+    );
+    // service_role still cannot write the decision columns directly.
+    await expectRoleDenied(
+      'service_role',
+      `UPDATE property_appraisal_facts SET verifier = 'verifier-model', verification = '{"result":"pass"}' WHERE id = $1`,
+      [first],
+    );
+
+    const approved = await asService((client) =>
+      auto(client, 'auto_approve_property_appraisal_facts', first, 'verifier-model', pass),
+    );
+    assert.equal(approved.rows[0].status, 'approved');
+    const row = await one<{ status: string; decided_via: string; verifier: string; result: string }>(
+      `SELECT status, decided_via, verifier, verification ->> 'result' AS result
+       FROM property_appraisal_facts WHERE id = $1`,
+      [first],
+    );
+    assert.deepEqual(row, { status: 'approved', decided_via: 'auto', verifier: 'verifier-model', result: 'pass' });
+    let visible = await withRole('anon', (client) => client.query('SELECT 1 FROM property_appraisal_facts_public'));
+    assert.equal(visible.rowCount, 1);
+
+    // A decided row cannot be decided again automatically.
+    await expectPgCode(
+      () => asService((client) => auto(client, 'auto_approve_property_appraisal_facts', first, 'verifier-model', pass)),
+      '55000',
+    );
+
+    // A failed re-extraction is rejected and leaves the published row in place.
+    const second = await asService((client) => insertFacts(client, propertyId, documentId, { version: 'v2' }));
+    const rejected = await asService((client) =>
+      client.query(
+        `SELECT auto_reject_property_appraisal_facts($1, 'verifier-model', 'v1', $2::jsonb, 'floor mismatch') AS status`,
+        [second, fail],
+      ),
+    );
+    assert.equal(rejected.rows[0].status, 'rejected');
+    const statuses = await pool.query<{ status: string; rejected_reason: string | null }>(
+      'SELECT status, rejected_reason FROM property_appraisal_facts ORDER BY extractor_version',
+    );
+    assert.deepEqual(statuses.rows, [
+      { status: 'approved', rejected_reason: null },
+      { status: 'rejected', rejected_reason: 'floor mismatch' },
+    ]);
+
+    // A passing re-extraction supersedes the published row.
+    const third = await asService((client) => insertFacts(client, propertyId, documentId, { version: 'v3' }));
+    await asService((client) => auto(client, 'auto_approve_property_appraisal_facts', third, 'verifier-model', pass));
+    const live = await pool.query<{ id: string }>(`SELECT id FROM property_appraisal_facts WHERE status = 'approved'`);
+    assert.deepEqual(live.rows.map((r) => r.id), [third]);
+    visible = await withRole('anon', (client) => client.query('SELECT 1 FROM property_appraisal_facts_public'));
+    assert.equal(visible.rowCount, 1);
+  });
 });

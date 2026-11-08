@@ -10,10 +10,19 @@
 -- A fact moves from extras to a typed column only when the site needs to
 -- filter, sort, or alert on it.
 --
--- Same approval rule as photos (017): a script (service_role or the owner)
--- writes pending rows; only an admin or the database owner approves. Nothing
--- reaches anon until it is approved, and anon reads property_appraisal_facts_public
--- only. Approving a row supersedes the property's previously approved row.
+-- Publication is automatic. An extractor model writes a pending row; a second,
+-- different model (the verifier) checks it against the document and the
+-- pipeline calls auto_approve_property_appraisal_facts or
+-- auto_reject_property_appraisal_facts as service_role. No person approves.
+-- The database enforces the guard rails: a row is approved only through those
+-- functions, only with a verifier report whose result is "pass", and only when
+-- the verifier is not the extractor. Nothing reaches anon until it is approved,
+-- and anon reads property_appraisal_facts_public only. Approving a row
+-- supersedes the property's previously approved row.
+--
+-- approve_/reject_property_appraisal_facts stay as an override for the owner or
+-- an admin (pull bad data off the site, or force a fix). They are not part of
+-- the normal flow.
 --
 -- Not touched: properties, property_documents, and every 012-018 view, policy,
 -- and function.
@@ -167,6 +176,11 @@ CREATE TABLE property_appraisal_facts (
   extras jsonb NOT NULL DEFAULT '[]'::jsonb,
   field_sources jsonb NOT NULL DEFAULT '{}'::jsonb,
 
+  verifier text,
+  verifier_version text,
+  verification jsonb,
+  verified_at timestamptz,
+
   status text NOT NULL DEFAULT 'pending',
   rejected_reason text,
   decided_at timestamptz,
@@ -232,7 +246,22 @@ CREATE TABLE property_appraisal_facts (
     status IN ('pending', 'approved', 'rejected', 'superseded')
   ),
   CONSTRAINT property_appraisal_facts_decided_via_check CHECK (
-    decided_via IS NULL OR decided_via IN ('admin', 'owner')
+    decided_via IS NULL OR decided_via IN ('auto', 'admin', 'owner')
+  ),
+  CONSTRAINT property_appraisal_facts_verifier_check CHECK (
+    (verifier IS NULL OR (length(btrim(verifier)) > 0 AND length(verifier) <= 80))
+    AND (verifier_version IS NULL OR (length(btrim(verifier_version)) > 0 AND length(verifier_version) <= 40))
+    AND (verification IS NULL OR jsonb_typeof(verification) = 'object')
+  ),
+  -- An automatic decision needs a verification by a different model.
+  CONSTRAINT property_appraisal_facts_auto_check CHECK (
+    decided_via IS DISTINCT FROM 'auto'
+    OR (
+      verifier IS NOT NULL AND verifier_version IS NOT NULL
+      AND verification IS NOT NULL AND verified_at IS NOT NULL
+      AND verifier <> extractor
+      AND (status = 'rejected' OR verification ->> 'result' = 'pass')
+    )
   ),
   CONSTRAINT property_appraisal_facts_decision_check CHECK (
     (status = 'pending' AND decided_at IS NULL AND decided_via IS NULL AND rejected_reason IS NULL)
@@ -247,9 +276,13 @@ CREATE TABLE property_appraisal_facts (
 );
 
 COMMENT ON TABLE property_appraisal_facts IS
-  'Facts extracted from one appraisal or tender document (property_documents). Private. Pending until an admin or the database owner approves with approve_property_appraisal_facts. At most one approved row per property. anon reads property_appraisal_facts_public only. Design: docs/appraisal-facts.md.';
+  'Facts extracted from one appraisal or tender document (property_documents). Private. Pending until a verifier model passes it (auto_approve_property_appraisal_facts) or the owner or an admin overrides. At most one approved row per property. anon reads property_appraisal_facts_public only. Design: docs/appraisal-facts.md.';
 COMMENT ON COLUMN property_appraisal_facts.extractor IS
   'Who extracted: bobo-manual, or a model id such as anthropic/claude-sonnet.';
+COMMENT ON COLUMN property_appraisal_facts.verifier IS
+  'Model that checked the extraction against the document. Must differ from extractor for an automatic decision.';
+COMMENT ON COLUMN property_appraisal_facts.verification IS
+  'Verifier report: {"result": "pass" | "fail", "checked": [...], "disagreements": [...], ...}. Automatic approval requires result pass.';
 COMMENT ON COLUMN property_appraisal_facts.occupancy IS
   'vacant, occupied, or partial. Null when the document does not say; the site shows "not stated".';
 COMMENT ON COLUMN property_appraisal_facts.aspects IS
@@ -320,7 +353,8 @@ BEGIN
     NEW.created_at := COALESCE(NEW.created_at, now());
     IF api_writer AND (
       NEW.status <> 'pending' OR NEW.decided_at IS NOT NULL OR NEW.decided_by IS NOT NULL
-      OR NEW.decided_via IS NOT NULL
+      OR NEW.decided_via IS NOT NULL OR NEW.verifier IS NOT NULL OR NEW.verification IS NOT NULL
+      OR NEW.verified_at IS NOT NULL
     ) THEN
       RAISE EXCEPTION '% can only insert pending appraisal facts', writer
         USING ERRCODE = '42501';
@@ -345,8 +379,12 @@ BEGIN
      OR NEW.decided_via IS DISTINCT FROM OLD.decided_via
      OR NEW.rejected_reason IS DISTINCT FROM OLD.rejected_reason
      OR NEW.decision_note IS DISTINCT FROM OLD.decision_note
+     OR NEW.verifier IS DISTINCT FROM OLD.verifier
+     OR NEW.verifier_version IS DISTINCT FROM OLD.verifier_version
+     OR NEW.verification IS DISTINCT FROM OLD.verification
+     OR NEW.verified_at IS DISTINCT FROM OLD.verified_at
   THEN
-    RAISE EXCEPTION '% cannot change an appraisal decision; use approve_property_appraisal_facts() or reject_property_appraisal_facts()', writer
+    RAISE EXCEPTION '% cannot change an appraisal decision; use auto_approve_property_appraisal_facts() or auto_reject_property_appraisal_facts()', writer
       USING ERRCODE = '42501';
   END IF;
 
@@ -456,7 +494,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION approve_property_appraisal_facts(uuid, text) IS
-  'Approves pending, rejected, or superseded facts and supersedes the property''s previously approved row. Admin (is_admin()) or database owner only.';
+  'Override: approves pending, rejected, or superseded facts and supersedes the property''s previously approved row. Admin (is_admin()) or database owner only. The normal flow is auto_approve_property_appraisal_facts.';
 
 CREATE OR REPLACE FUNCTION reject_property_appraisal_facts(
   p_id uuid,
@@ -499,7 +537,124 @@ END;
 $$;
 
 COMMENT ON FUNCTION reject_property_appraisal_facts(uuid, text, text) IS
-  'Rejects facts, including approved ones, which takes them off property_appraisal_facts_public. Admin or database owner only.';
+  'Override: rejects facts, including approved ones, which takes them off property_appraisal_facts_public. Admin or database owner only.';
+
+-- Automatic decisions. service_role (the pipeline) calls these after the
+-- verifier model has checked the pending row against the document.
+
+CREATE OR REPLACE FUNCTION auto_decide_property_appraisal_facts(
+  p_id uuid,
+  p_approve boolean,
+  p_verifier text,
+  p_verifier_version text,
+  p_report jsonb,
+  p_reason text
+)
+RETURNS text
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  facts public.property_appraisal_facts%ROWTYPE;
+  stamp timestamptz := clock_timestamp();
+BEGIN
+  IF p_id IS NULL OR p_verifier IS NULL OR p_verifier_version IS NULL OR p_report IS NULL THEN
+    RAISE EXCEPTION 'an automatic decision requires an id, verifier, verifier version, and report'
+      USING ERRCODE = '22023';
+  END IF;
+  IF jsonb_typeof(p_report) <> 'object' THEN
+    RAISE EXCEPTION 'the verifier report must be a json object'
+      USING ERRCODE = '22023';
+  END IF;
+  IF p_approve AND p_report ->> 'result' IS DISTINCT FROM 'pass' THEN
+    RAISE EXCEPTION 'automatic approval requires a verifier report with result pass'
+      USING ERRCODE = '22023';
+  END IF;
+
+  SELECT * INTO facts
+  FROM public.property_appraisal_facts
+  WHERE id = p_id
+  FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'appraisal facts % not found', p_id
+      USING ERRCODE = 'P0002';
+  END IF;
+  IF facts.status <> 'pending' THEN
+    RAISE EXCEPTION 'appraisal facts % are already %', p_id, facts.status
+      USING ERRCODE = '55000';
+  END IF;
+  IF btrim(p_verifier) = facts.extractor THEN
+    RAISE EXCEPTION 'the verifier must be a different model from the extractor (%)', facts.extractor
+      USING ERRCODE = '22023';
+  END IF;
+
+  IF p_approve THEN
+    UPDATE public.property_appraisal_facts
+    SET status = 'superseded'
+    WHERE property_id = facts.property_id
+      AND status = 'approved';
+  END IF;
+
+  UPDATE public.property_appraisal_facts
+  SET
+    status = CASE WHEN p_approve THEN 'approved' ELSE 'rejected' END,
+    rejected_reason = CASE WHEN p_approve THEN NULL ELSE COALESCE(NULLIF(btrim(p_reason), ''), 'verification_failed') END,
+    verifier = btrim(p_verifier),
+    verifier_version = btrim(p_verifier_version),
+    verification = p_report,
+    verified_at = stamp,
+    decided_at = stamp,
+    decided_by = NULL,
+    decided_via = 'auto'
+  WHERE id = p_id;
+
+  RETURN CASE WHEN p_approve THEN 'approved' ELSE 'rejected' END;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION auto_approve_property_appraisal_facts(
+  p_id uuid,
+  p_verifier text,
+  p_verifier_version text,
+  p_report jsonb
+)
+RETURNS text
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT public.auto_decide_property_appraisal_facts(p_id, true, p_verifier, p_verifier_version, p_report, NULL);
+$$;
+
+CREATE OR REPLACE FUNCTION auto_reject_property_appraisal_facts(
+  p_id uuid,
+  p_verifier text,
+  p_verifier_version text,
+  p_report jsonb,
+  p_reason text DEFAULT 'verification_failed'
+)
+RETURNS text
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT public.auto_decide_property_appraisal_facts(p_id, false, p_verifier, p_verifier_version, p_report, p_reason);
+$$;
+
+COMMENT ON FUNCTION auto_approve_property_appraisal_facts(uuid, text, text, jsonb) IS
+  'Publishes a pending row after a verifier model (different from the extractor) passed it. Requires report.result = pass. Supersedes the previous approved row. service_role only.';
+COMMENT ON FUNCTION auto_reject_property_appraisal_facts(uuid, text, text, jsonb, text) IS
+  'Rejects a pending row the verifier did not pass, keeping the report. The pipeline may extract again with a new extractor_version. service_role only.';
+
+REVOKE ALL ON FUNCTION auto_decide_property_appraisal_facts(uuid, boolean, text, text, jsonb, text)
+  FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION auto_approve_property_appraisal_facts(uuid, text, text, jsonb)
+  FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION auto_reject_property_appraisal_facts(uuid, text, text, jsonb, text)
+  FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION auto_approve_property_appraisal_facts(uuid, text, text, jsonb) TO service_role;
+GRANT EXECUTE ON FUNCTION auto_reject_property_appraisal_facts(uuid, text, text, jsonb, text) TO service_role;
 
 REVOKE ALL ON FUNCTION appraisal_facts_require_decider() FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION property_appraisal_facts_guard() FROM PUBLIC, anon, authenticated, service_role;
@@ -587,6 +742,9 @@ GRANT SELECT ON property_appraisal_facts_public TO anon, authenticated, service_
 --
 -- BEGIN;
 -- DROP VIEW IF EXISTS property_appraisal_facts_public;
+-- DROP FUNCTION IF EXISTS auto_reject_property_appraisal_facts(uuid, text, text, jsonb, text);
+-- DROP FUNCTION IF EXISTS auto_approve_property_appraisal_facts(uuid, text, text, jsonb);
+-- DROP FUNCTION IF EXISTS auto_decide_property_appraisal_facts(uuid, boolean, text, text, jsonb, text);
 -- DROP FUNCTION IF EXISTS reject_property_appraisal_facts(uuid, text, text);
 -- DROP FUNCTION IF EXISTS approve_property_appraisal_facts(uuid, text);
 -- DROP TABLE IF EXISTS property_appraisal_facts;
