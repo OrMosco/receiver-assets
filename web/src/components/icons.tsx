@@ -140,6 +140,16 @@ export function HeartIcon({ className = "h-4 w-4", filled = false }: IconProps &
   );
 }
 
+/** Points right. In this RTL site it marks "back", after the link text, as in the design. */
+export function ArrowRightIcon({ className = "h-4.5 w-4.5" }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
+      <path d="M5 12h14" />
+      <path d="m12 5 7 7-7 7" />
+    </svg>
+  );
+}
+
 export function ChevronIcon({ className = "h-4 w-4" }: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
