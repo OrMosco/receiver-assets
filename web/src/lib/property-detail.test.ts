@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { parseAppraisalFacts } from "./appraisal.ts";
 import {
-  NO_DATA,
   documentChips,
   headlineStats,
   marketTiles,
@@ -33,17 +32,20 @@ describe("headlineStats", () => {
     );
   });
 
-  it("falls back to the listing row, then to the dash", () => {
+  it("falls back to the listing row and leaves out what is unknown", () => {
     const stats = headlineStats({ property_type: "apartment", size_sqm: 78, name: "דירת 3.5 חדרים", rooms: null }, null);
     assert.deepEqual(
-      stats.map((stat) => stat.value),
-      ["דירה", "78", "3.5", NO_DATA],
+      stats.map((stat) => [stat.value, stat.label]),
+      [
+        ["דירה", "סוג נכס"],
+        ["78", "מ״ר"],
+        ["3.5", "חדרים"],
+      ],
     );
-    assert.equal(stats[1].label, "מ״ר");
     const empty = headlineStats({ property_type: "plot", size_sqm: null, name: null }, null);
     assert.deepEqual(
       empty.map((stat) => stat.value),
-      ["מגרש", NO_DATA, NO_DATA, NO_DATA],
+      ["מגרש"],
     );
   });
 });
@@ -76,13 +78,12 @@ describe("page helpers", () => {
     assert.deepEqual(documentChips([], null), []);
   });
 
-  it("shows the dash for market data that is not connected yet", () => {
-    const tiles = marketTiles({ avg_price_per_sqm: null });
+  it("returns only the market cards that have a value", () => {
+    assert.deepEqual(marketTiles({ avg_price_per_sqm: null }), []);
     assert.deepEqual(
-      tiles.map((tile) => tile.value),
-      [NO_DATA, NO_DATA, NO_DATA, NO_DATA],
+      marketTiles({ avg_price_per_sqm: 19800 }).map((tile) => tile.label),
+      ["ממוצע למ״ר באזור"],
     );
-    assert.notEqual(marketTiles({ avg_price_per_sqm: 19800 })[2].value, NO_DATA);
   });
 
   it("says when the listing was published", () => {

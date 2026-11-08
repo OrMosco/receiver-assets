@@ -1,17 +1,17 @@
 import Link from "next/link";
-import { NoData } from "@/components/appraisal-facts";
 import { buttonClass } from "@/components/button";
 import { AuctionCountdownBadge } from "@/components/days-left-badge";
 import { BellIcon, FileIcon } from "@/components/icons";
 import type { PropertyDetail } from "@/lib/data/repository";
 import { formatDate, formatDateTime, formatShekel, mailtoHref, telHref } from "@/lib/format";
 import { auctionCountdownLabel, propertyStatusLabel } from "@/lib/labels";
-import { NO_DATA, marketTiles, type DocumentChip } from "@/lib/property-detail";
+import { marketTiles, type DocumentChip } from "@/lib/property-detail";
 
 /**
- * Cards of /properties/[id], as in the design canvas. Rule: a value we do not
- * have yet shows "-"; the viewing time (סיור בנכס) is hidden while unknown,
- * because often it is never published.
+ * Cards of /properties/[id], as in the design canvas. Rule (decision of
+ * 8/11/2026): a value we do not have is not shown, and a card with nothing in
+ * it is not rendered. The viewing time (סיור בנכס) has no source yet, so it
+ * does not appear.
  */
 
 const card = "rounded-2xl bg-card p-5 shadow-lg sm:p-6";
@@ -47,15 +47,15 @@ export function PriceCard({ property }: { property: PropertyDetail }) {
           <p className="text-body-lg text-muted">לא פורסם מחיר מינימום</p>
         )}
       </div>
-      <div>
-        <p className="flex items-center gap-1.5 text-meta text-muted">
-          מחיר מומלץ
-          <span className="inline-flex h-5 items-center rounded-full bg-tint px-2 text-micro text-title">הערכת כונס נדל״ן</span>
-        </p>
-        <p className="text-display tabular-nums text-primary">
-          {property.recommended_bid !== null ? formatShekel(property.recommended_bid) : NO_DATA}
-        </p>
-      </div>
+      {property.recommended_bid !== null ? (
+        <div>
+          <p className="flex items-center gap-1.5 text-meta text-muted">
+            מחיר מומלץ
+            <span className="inline-flex h-5 items-center rounded-full bg-tint px-2 text-micro text-title">הערכת כונס נדל״ן</span>
+          </p>
+          <p className="text-display tabular-nums text-primary">{formatShekel(property.recommended_bid)}</p>
+        </div>
+      ) : null}
       <div className="flex items-center justify-between gap-3 rounded-lg bg-secondary p-3">
         <div className="min-w-0">
           <p className="text-meta text-muted">מועד המכרז</p>
@@ -158,16 +158,18 @@ export function AuctionCard({ property }: { property: PropertyDetail }) {
   );
 }
 
-/** One chip per document type in a single scrolling row. */
+/** One chip per document type in a single scrolling row. Hidden when there are no documents. */
 export function DocumentsCard({ chips }: { chips: readonly DocumentChip[] }) {
+  if (chips.length === 0) return null;
   return (
     <section className={card} aria-labelledby="documents-heading">
       <h2 id="documents-heading" className="mb-3 text-h2 text-foreground">
         מסמכי המכרז
-        {chips.length > 0 ? <span className="ms-2 text-meta font-normal text-muted">{chips.length} מסמכים</span> : null}
+        <span className="ms-2 text-meta font-normal text-muted">
+          {chips.length === 1 ? "מסמך אחד" : `${chips.length} מסמכים`}
+        </span>
       </h2>
-      {chips.length > 0 ? (
-        <ul className="flex flex-nowrap gap-2 overflow-x-auto pb-1" aria-label="סוגי המסמכים">
+      <ul className="flex flex-nowrap gap-2 overflow-x-auto pb-1" aria-label="סוגי המסמכים">
           {chips.map((chip) => (
             <li key={chip.key} className="shrink-0">
               <a
@@ -180,10 +182,7 @@ export function DocumentsCard({ chips }: { chips: readonly DocumentChip[] }) {
               </a>
             </li>
           ))}
-        </ul>
-      ) : (
-        <NoData />
-      )}
+      </ul>
     </section>
   );
 }
@@ -196,15 +195,17 @@ export function PricesCard({ property }: { property: PropertyDetail }) {
       <h2 id="prices-heading" className="mb-4 text-h2 text-foreground">
         מחירים והשוואה לשוק
       </h2>
-      <ul className="mb-4 grid grid-cols-2 gap-3" aria-label="נתוני שוק">
-        {tiles.map((tile) => (
-          <li key={tile.label} className="flex flex-col gap-1 rounded-2xl border border-border p-4">
-            <span className="text-meta text-muted">{tile.label}</span>
-            <span className="text-h1 tabular-nums text-title">{tile.value}</span>
-            <span className="text-caption text-muted">{tile.note}</span>
-          </li>
-        ))}
-      </ul>
+      {tiles.length > 0 ? (
+        <ul className="mb-4 grid grid-cols-2 gap-3" aria-label="נתוני שוק">
+          {tiles.map((tile) => (
+            <li key={tile.label} className="flex flex-col gap-1 rounded-2xl border border-border p-4">
+              <span className="text-meta text-muted">{tile.label}</span>
+              <span className="text-h1 tabular-nums text-title">{tile.value}</span>
+              <span className="text-caption text-muted">{tile.note}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {property.market_comparison ? (
         <p className="mb-4 rounded-lg bg-tint px-4 py-3 text-body text-title">{property.market_comparison}</p>
       ) : null}
@@ -215,12 +216,12 @@ export function PricesCard({ property }: { property: PropertyDetail }) {
             {property.min_price !== null ? formatShekel(property.min_price) : "לא פורסם"}
           </dd>
         </div>
-        <div className="flex items-baseline justify-between gap-4 border-t border-border py-2.5">
-          <dt className="text-meta text-muted">מחיר מומלץ (הערכת כונס נדל״ן)</dt>
-          <dd className="text-body font-medium tabular-nums text-foreground">
-            {property.recommended_bid !== null ? formatShekel(property.recommended_bid) : NO_DATA}
-          </dd>
-        </div>
+        {property.recommended_bid !== null ? (
+          <div className="flex items-baseline justify-between gap-4 border-t border-border py-2.5">
+            <dt className="text-meta text-muted">מחיר מומלץ (הערכת כונס נדל״ן)</dt>
+            <dd className="text-body font-medium tabular-nums text-foreground">{formatShekel(property.recommended_bid)}</dd>
+          </div>
+        ) : null}
       </dl>
       <p className="mt-3 text-caption text-muted">הסכומים כפי שפורסמו במכרז, ואינם שומת שמאי.</p>
     </section>

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { AppraisalSheetSections, ExtrasCard, LegalCard, NoData } from "@/components/appraisal-facts";
+import { AppraisalSheetSections, ExtrasCard, LegalCard } from "@/components/appraisal-facts";
 import { buttonClass } from "@/components/button";
 import { AuctionCountdownBadge } from "@/components/days-left-badge";
 import { BuildingIcon } from "@/components/icons";
@@ -211,35 +211,31 @@ function PropertyArticle({
             <PricesCard property={property} />
             <ExtrasCard facts={facts} />
 
-            <section className="overflow-hidden rounded-2xl bg-card shadow-lg" aria-labelledby="location-heading">
-              <h2 id="location-heading" className="px-5 pt-5 text-h2 text-foreground sm:px-6">
-                מיקום
-              </h2>
-              <div className="mt-3">
+            {point || planning ? (
+              <section className="overflow-hidden rounded-2xl bg-card shadow-lg" aria-labelledby="location-heading">
+                <h2 id="location-heading" className="px-5 pt-5 text-h2 text-foreground sm:px-6">
+                  מיקום
+                </h2>
                 {point ? (
-                  token ? (
-                    <PropertyDetailMap token={token} listing={point} />
-                  ) : (
-                    <MapPlaceholder layout="mini" reason="missing-token" />
-                  )
-                ) : (
-                  <div className="px-5 sm:px-6">
-                    <NoData />
+                  <div className="mt-3">
+                    {token ? (
+                      <PropertyDetailMap token={token} listing={point} />
+                    ) : (
+                      <MapPlaceholder layout="mini" reason="missing-token" />
+                    )}
                   </div>
-                )}
-              </div>
-              <div className="space-y-3 px-5 pt-4 pb-5 sm:px-6">
-                {parcel ? <p className="text-meta text-muted">מיקום לפי מרכז החלקה · {parcel}</p> : null}
-                <div>
-                  <h3 className="mb-1 text-h3 text-foreground">הסביבה</h3>
-                  <NoData />
+                ) : null}
+                <div className="space-y-2 px-5 pt-4 pb-5 sm:px-6">
+                  {point && parcel ? <p className="text-meta text-muted">מיקום לפי מרכז החלקה · {parcel}</p> : null}
+                  {planning ? (
+                    <p className="text-meta text-muted">
+                      <span className="font-medium text-foreground">פוטנציאל: </span>
+                      {planning.value}
+                    </p>
+                  ) : null}
                 </div>
-                <p className="text-meta text-muted">
-                  <span className="font-medium text-foreground">פוטנציאל: </span>
-                  {planning ? planning.value : "-"}
-                </p>
-              </div>
-            </section>
+              </section>
+            ) : null}
           </div>
 
           <aside className="order-first w-full min-w-0 flex-1 basis-80 space-y-4 md:sticky md:top-header md:order-none md:max-w-95" aria-label="פעולות ויצירת קשר">

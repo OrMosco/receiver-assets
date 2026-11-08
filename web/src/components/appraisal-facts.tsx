@@ -9,19 +9,17 @@ import {
   type AppraisalFacts,
   type OccupancyView,
 } from "@/lib/appraisal";
-import { NO_DATA } from "@/lib/property-detail";
 
 /**
  * Pieces of /properties/[id] built from the published appraisal facts
- * (migration 019). Every piece renders with or without facts: a value that has
- * not arrived yet reads "-" (decision of 8/11/2026), and a legal check the
- * appraisal did not mention reads "?" (לא צוין). Nothing is guessed.
+ * (migration 019). Rule (decision of 8/11/2026): a piece with no data is not
+ * rendered at all. Once a card is shown, a legal check the appraisal did not
+ * mention reads "?" (לא צוין), so a reader can tell "no" from "not stated".
  */
 
 const pillBase = "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-chip";
 
-export function PillList({ pills }: { pills: readonly string[] }) {
-  if (pills.length === 0) return <NoData />;
+function PillList({ pills }: { pills: readonly string[] }) {
   return (
     <ul className="flex flex-wrap gap-2">
       {pills.map((pill) => (
@@ -30,15 +28,6 @@ export function PillList({ pills }: { pills: readonly string[] }) {
         </li>
       ))}
     </ul>
-  );
-}
-
-export function NoData() {
-  return (
-    <p className="text-body text-muted">
-      <span aria-hidden>{NO_DATA}</span>
-      <span className="sr-only">אין מידע עדיין</span>
-    </p>
   );
 }
 
@@ -51,42 +40,43 @@ function SubSection({ title, children }: { title: string; children: ReactNode })
   );
 }
 
-/** הדירה, הבניין, and מפרט וגימור inside the property sheet. */
+/** הדירה, הבניין, and מפרט וגימור inside the property sheet. Each appears only with data. */
 export function AppraisalSheetSections({ facts }: { facts: AppraisalFacts | null }) {
+  if (!facts) return null;
+  const apartment = apartmentPills(facts);
+  const building = buildingPills(facts);
   return (
     <>
-      <SubSection title="הדירה">
-        <PillList pills={facts ? apartmentPills(facts) : []} />
-      </SubSection>
-      <SubSection title="הבניין">
-        <PillList pills={facts ? buildingPills(facts) : []} />
-      </SubSection>
-      <SubSection title="מפרט וגימור">
-        {facts && facts.checks.length > 0 ? (
+      {apartment.length > 0 ? (
+        <SubSection title="הדירה">
+          <PillList pills={apartment} />
+        </SubSection>
+      ) : null}
+      {building.length > 0 ? (
+        <SubSection title="הבניין">
+          <PillList pills={building} />
+        </SubSection>
+      ) : null}
+      {facts.checks.length > 0 ? (
+        <SubSection title="מפרט וגימור">
           <ul className="flex flex-wrap gap-2">
             {facts.checks.map((check) => (
               <CheckPill key={`${check.group ?? "other"}-${check.label}`} check={check} />
             ))}
           </ul>
-        ) : (
-          <NoData />
-        )}
-      </SubSection>
+        </SubSection>
+      ) : null}
     </>
   );
 }
 
-/** Occupancy and the legal flags. Without facts every check reads "?". */
+/** Occupancy and the legal flags. Hidden unless the appraisal states at least one of them. */
 export function LegalCard({ facts }: { facts: AppraisalFacts | null }) {
-  const occupancy = occupancyView(facts?.occupancy ?? null);
-  const checks = facts
-    ? legalChecks(facts)
-    : legalChecks({
-        has_mortgage: null,
-        has_registry_notes: null,
-        has_building_violations: null,
-        completion_certificate_year: null,
-      } as AppraisalFacts);
+  if (!facts) return null;
+  const checks = legalChecks(facts);
+  const hasOccupancy = facts.occupancy !== null;
+  if (!hasOccupancy && checks.every((check) => check.status === "unknown")) return null;
+  const occupancy = occupancyView(facts.occupancy);
   return (
     <section className="rounded-2xl bg-card p-5 shadow-lg sm:p-6" aria-labelledby="legal-heading">
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
@@ -96,10 +86,12 @@ export function LegalCard({ facts }: { facts: AppraisalFacts | null }) {
         <p className="text-caption text-muted">לפי נסח הטאבו ותיק הבניין, מתוך השמאות</p>
       </div>
       <ul className="flex flex-wrap gap-2">
-        <li className={`${pillBase} border border-border text-foreground`}>
-          <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${toneClass(occupancy.tone)}`} aria-hidden />
-          {occupancy.long}
-        </li>
+        {hasOccupancy ? (
+          <li className={`${pillBase} border border-border text-foreground`}>
+            <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${toneClass(occupancy.tone)}`} aria-hidden />
+            {occupancy.long}
+          </li>
+        ) : null}
         {checks.map((check) => (
           <CheckPill key={check.label} check={check} />
         ))}
@@ -111,34 +103,31 @@ export function LegalCard({ facts }: { facts: AppraisalFacts | null }) {
   );
 }
 
-/** פרטים נוספים: facts with no typed column. */
+/** פרטים נוספים: facts with no typed column. Hidden when there are none. */
 export function ExtrasCard({ facts }: { facts: AppraisalFacts | null }) {
   const extras = facts?.extras ?? [];
+  if (extras.length === 0) return null;
   return (
     <section className="rounded-2xl bg-card p-5 shadow-lg sm:p-6" aria-labelledby="extras-heading">
       <h2 id="extras-heading" className="mb-1 text-h2 text-foreground">
         פרטים נוספים
       </h2>
-      {extras.length > 0 ? (
-        <dl>
-          {extras.map((extra) => (
-            <div
-              key={`${extra.group ?? "other"}-${extra.label}`}
-              className="flex items-baseline justify-between gap-4 border-b border-border py-2.5 last:border-0"
-            >
-              <dt className="text-meta text-muted">{extra.label}</dt>
-              <dd className="text-end text-body font-medium break-words text-foreground">{extra.value}</dd>
-            </div>
-          ))}
-        </dl>
-      ) : (
-        <NoData />
-      )}
+      <dl>
+        {extras.map((extra) => (
+          <div
+            key={`${extra.group ?? "other"}-${extra.label}`}
+            className="flex items-baseline justify-between gap-4 border-b border-border py-2.5 last:border-0"
+          >
+            <dt className="text-meta text-muted">{extra.label}</dt>
+            <dd className="text-end text-body font-medium break-words text-foreground">{extra.value}</dd>
+          </div>
+        ))}
+      </dl>
     </section>
   );
 }
 
-export function CheckPill({ check }: { check: AppraisalCheck }) {
+function CheckPill({ check }: { check: AppraisalCheck }) {
   if (check.status === "yes") {
     return (
       <li className={`${pillBase} border border-border text-foreground`}>
@@ -168,7 +157,7 @@ export function CheckPill({ check }: { check: AppraisalCheck }) {
   );
 }
 
-export function toneClass(tone: OccupancyView["tone"]): string {
+function toneClass(tone: OccupancyView["tone"]): string {
   if (tone === "success") return "bg-success";
   if (tone === "destructive") return "bg-destructive";
   if (tone === "warning") return "bg-warning";

@@ -1,8 +1,8 @@
 /**
  * View helpers for /properties/[id]. Pure, so the page logic is tested without
- * rendering. Rule (decision of 8/11/2026): a value we do not have yet shows
- * NO_DATA ("-"), so the layout stays fixed while data sources are connected.
- * The one exception is the viewing time (סיור בנכס), which is hidden when unknown.
+ * rendering. Rule (decision of 8/11/2026): a value we do not have is not shown
+ * at all; a section with nothing in it is hidden. When a source such as the
+ * appraisal provides the data, it appears.
  */
 
 import type { AppraisalFacts } from "@/lib/appraisal";
@@ -10,10 +10,8 @@ import { formatRelative, formatShekelPerSqm } from "@/lib/format";
 import { propertyTypeLabel } from "@/lib/labels";
 import type { Property } from "@/lib/types";
 
-export const NO_DATA = "-";
-
 export type HeadlineStat = {
-  /** The big value: "98.4", "4", "דירה", or NO_DATA. */
+  /** The big value: "98.4", "4", "דירה". */
   value: string;
   /** Smaller text right after the value, such as " / 5" for the floor. */
   suffix: string | null;
@@ -33,7 +31,7 @@ function roomsFromNameNumber(name: string | null): number | null {
 
 type StatsProperty = Pick<Property, "property_type" | "size_sqm" | "name"> & { rooms?: number | null };
 
-/** Type, area, rooms, floor. Appraisal values win over the listing row; missing values read NO_DATA. */
+/** Type, then area, rooms, and floor when known. Appraisal values win over the listing row. */
 export function headlineStats(property: StatsProperty, facts: AppraisalFacts | null): HeadlineStat[] {
   const area = facts?.registered_area_sqm ?? property.size_sqm ?? facts?.gross_area_sqm ?? null;
   const areaLabel =
@@ -44,16 +42,17 @@ export function headlineStats(property: StatsProperty, facts: AppraisalFacts | n
         : "מ״ר";
   const rooms = property.rooms ?? facts?.rooms ?? roomsFromNameNumber(property.name);
   const floor = facts?.floor ?? null;
-  return [
-    { value: propertyTypeLabel(property.property_type), suffix: null, label: "סוג נכס" },
-    { value: area !== null ? trimNumber(area) : NO_DATA, suffix: null, label: areaLabel },
-    { value: rooms !== null ? trimNumber(rooms) : NO_DATA, suffix: null, label: "חדרים" },
-    {
-      value: floor === null ? NO_DATA : floor === 0 ? "קרקע" : String(floor),
-      suffix: floor !== null && facts?.building_floors != null ? ` / ${facts.building_floors}` : null,
+  const stats: HeadlineStat[] = [{ value: propertyTypeLabel(property.property_type), suffix: null, label: "סוג נכס" }];
+  if (area !== null) stats.push({ value: trimNumber(area), suffix: null, label: areaLabel });
+  if (rooms !== null) stats.push({ value: trimNumber(rooms), suffix: null, label: "חדרים" });
+  if (floor !== null) {
+    stats.push({
+      value: floor === 0 ? "קרקע" : String(floor),
+      suffix: facts?.building_floors != null ? ` / ${facts.building_floors}` : null,
       label: "קומה",
-    },
-  ];
+    });
+  }
+  return stats;
 }
 
 /** "גוש 6712 חלקה 254 תת-חלקה 4", or null unless both גוש and חלקה are known. */
@@ -107,20 +106,20 @@ export function documentChips(documents: readonly PublicDocument[], documentUrl:
 export type MarketTile = { label: string; value: string; note: string };
 
 /**
- * The market cards. Only the area average per m² exists in the data today; the
- * other three read NO_DATA until their source is connected.
+ * The market cards that have a value. Today only the area average per m² is in
+ * the data. Building transactions, the building average, and a similar flat's
+ * price join this list when their source is connected.
  */
 export function marketTiles(property: Pick<Property, "avg_price_per_sqm">): MarketTile[] {
-  return [
-    { label: "עסקאות בבניין", value: NO_DATA, note: "ב-3 השנים האחרונות" },
-    { label: "ממוצע למ״ר בבניין", value: NO_DATA, note: "לפי עסקאות בבניין" },
-    {
+  const tiles: MarketTile[] = [];
+  if (property.avg_price_per_sqm !== null) {
+    tiles.push({
       label: "ממוצע למ״ר באזור",
-      value: property.avg_price_per_sqm !== null ? formatShekelPerSqm(property.avg_price_per_sqm) : NO_DATA,
+      value: formatShekelPerSqm(property.avg_price_per_sqm),
       note: "עסקאות דומות באזור",
-    },
-    { label: "מחיר דירה דומה באזור", value: NO_DATA, note: "עסקאות בשנים האחרונות" },
-  ];
+    });
+  }
+  return tiles;
 }
 
 /** "פורסם לפני 2 ימים" from scanned_at. */
