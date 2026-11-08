@@ -3,12 +3,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AppraisalSheetSections, ExtrasCard, LegalCard } from "@/components/appraisal-facts";
-import { buttonClass } from "@/components/button";
 import { AuctionCountdownBadge } from "@/components/days-left-badge";
-import { BuildingIcon } from "@/components/icons";
+import { ArrowRightIcon } from "@/components/icons";
 import { MapPlaceholder } from "@/components/map/map-placeholder";
 import { PropertyDetailMap } from "@/components/map/map-clients";
-import { PageHeader } from "@/components/page-header";
 import { CityHeroPhoto } from "@/components/city-hero-photo";
 import {
   AuctionCard,
@@ -143,16 +141,16 @@ function PropertyArticle({
 
   return (
     <>
-      <PageHeader
-        title={title}
-        icon={<BuildingIcon />}
-        actions={
-          <Link href="/" className={`shrink-0 ${buttonClass("secondary", "px-3")}`}>
-            חזרה לרשימה
-          </Link>
-        }
-      />
       <article className="mx-auto w-full max-w-300 space-y-6 px-4 pt-6 pb-feed-pill sm:px-6 md:pb-12">
+        <nav aria-label="ניווט">
+          <Link
+            href="/"
+            className="inline-flex min-h-11 items-center gap-2 rounded-lg text-body-lg font-medium text-foreground hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            לרשימת הנכסים
+            <ArrowRightIcon />
+          </Link>
+        </nav>
         {photos.length > 0 ? (
           <PropertyGallery
             photos={photos}
@@ -197,9 +195,9 @@ function PropertyArticle({
                     מכירה בכינוס נכסים
                   </span>
                 </p>
-                <h2 id="property-heading" className="text-display tracking-tight text-foreground">
+                <h1 id="property-heading" className="text-display tracking-tight text-foreground">
                   {title}
-                </h2>
+                </h1>
                 <p className="mt-1 text-meta leading-6 text-muted">{property.address}</p>
                 <dl className="mt-5 flex flex-wrap gap-y-3">
                   {stats.map((stat, index) => (
@@ -287,9 +285,9 @@ function PropertyArticle({
 function DetailFallback() {
   return (
     <div aria-busy="true">
-      <div className="h-16 animate-pulse border-b border-border bg-secondary/60" />
       <p className="sr-only">טוענים את פרטי המכרז</p>
       <div className="mx-auto max-w-300 space-y-4 px-4 py-6">
+        <div className="h-6 w-40 animate-pulse rounded-lg bg-secondary" />
         <div className="h-24 animate-pulse rounded-2xl bg-secondary" />
         <div className="h-48 animate-pulse rounded-2xl bg-secondary" />
       </div>
