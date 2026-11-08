@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   arrowKeyDelta,
+  galleryTileClass,
+  morePhotosLabel,
   countByProperty,
   photoAlt,
   photoCounter,
@@ -161,5 +163,19 @@ describe("photoFit", () => {
     assert.equal(photoFit({ classification: "plan" }), "contain");
     assert.equal(photoFit({ classification: "map" }), "contain");
     assert.equal(photoFit({ classification: "interior" }), "cover");
+  });
+});
+
+describe("desktop gallery tiles", () => {
+  it("fills the 2×2 block beside the large photo without holes", () => {
+    assert.deepEqual([0, 1, 2, 3].map((i) => galleryTileClass(4, i)), ["", "", "", ""]);
+    assert.deepEqual([0, 1, 2].map((i) => galleryTileClass(3, i)), ["", "", "col-span-2"]);
+    assert.deepEqual([0, 1].map((i) => galleryTileClass(2, i)), ["col-span-2", "col-span-2"]);
+    assert.equal(galleryTileClass(1, 0), "col-span-2 row-span-2");
+  });
+
+  it("offers all photos only when there are more than the five tiles", () => {
+    assert.equal(morePhotosLabel(5), null);
+    assert.equal(morePhotosLabel(8), "כל 8 התמונות");
   });
 });
