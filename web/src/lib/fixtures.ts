@@ -132,6 +132,9 @@ export const fixtureProperties = [
     helka: 12,
     sub_helka: 2,
     rooms: 3.5,
+    // A point, so the location card and the map are seen in development.
+    lat: 32.0566,
+    lng: 34.7703,
     min_price: 1_450_000,
     auction_at: "2026-11-15T11:00:00+02:00",
     market_comparison: "עסקאות דומות בפלורנטין נסגרו ב-1.6 עד 1.9 מיליון ש״ח",

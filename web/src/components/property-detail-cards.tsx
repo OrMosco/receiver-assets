@@ -66,7 +66,10 @@ export function PriceCard({ property }: { property: PropertyDetail }) {
         <AuctionCountdownBadge days={property.days_to_auction} />
       </div>
       <div className="space-y-2">
-        <ActionButtons />
+        {/* On a phone the same two buttons are in MobileActionBar, pinned to the bottom. */}
+        <div className="hidden md:block">
+          <ActionButtons />
+        </div>
         <p className="text-caption text-muted">עורך דין מטעמנו יכין ויגיש עבורך את מסמכי ההצעה לכונס הנכסים.</p>
       </div>
       <div className="space-y-1 border-t border-border pt-4">
@@ -228,7 +231,7 @@ export function PricesCard({ property }: { property: PropertyDetail }) {
   );
 }
 
-/** Phone only: the two actions pinned to the bottom of the screen. */
+/** Phone only: the two actions pinned to the bottom of the screen. The price card hides its copy below `md`. */
 export function MobileActionBar() {
   return (
     <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface px-4 pt-3 pb-sheet-safe shadow-lg md:hidden">
