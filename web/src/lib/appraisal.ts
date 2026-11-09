@@ -4,7 +4,7 @@
  * The parser mirrors the database checks, so a row that passed the database
  * also passes here. It is defensive anyway: a single bad item in `checks` or
  * `extras` is dropped rather than failing the whole page, and a missing typed
- * value is `null`, which the page shows as "not stated" (לא צוין).
+ * value is `null`. The page omits a check it cannot state, rather than drawing a placeholder.
  *
  * The same parser validates extractor output before it is written (step 2 of
  * docs/appraisal-facts.md), so both directions share one definition.
@@ -12,6 +12,40 @@
 
 export const checkStatuses = ["yes", "no", "unknown"] as const;
 export type CheckStatus = (typeof checkStatuses)[number];
+
+/**
+ * Pill status. "flagged" is display-only: the database and the extractor still
+ * allow only yes, no, and unknown on stored `checks`. A raised legal flag uses
+ * it so the page does not strike the label out as a missing feature.
+ */
+export type CheckPillStatus = CheckStatus | "flagged";
+
+export type CheckPresentation = {
+  /** Screen-reader prefix. The visible label follows it. */
+  sr: string;
+  /** True only for an absent feature. A flagged legal check is never struck through. */
+  strike: boolean;
+  /** False when the appraisal did not state a value. That pill is not rendered. */
+  visible: boolean;
+};
+
+export function checkPresentation(status: CheckPillStatus): CheckPresentation {
+  switch (status) {
+    case "yes":
+      return { sr: "יש: ", strike: false, visible: true };
+    case "no":
+      return { sr: "אין: ", strike: true, visible: true };
+    case "flagged":
+      return { sr: "שים לב: ", strike: false, visible: true };
+    case "unknown":
+      return { sr: "לא צוין: ", strike: false, visible: false };
+  }
+}
+
+/** Drops checks the appraisal did not state. A missing value is omitted, not drawn as "?". */
+export function shownChecks<T extends { status: CheckPillStatus }>(checks: readonly T[]): T[] {
+  return checks.filter((check) => checkPresentation(check.status).visible);
+}
 
 export const occupancies = ["vacant", "occupied", "partial"] as const;
 export type Occupancy = (typeof occupancies)[number];
@@ -31,6 +65,9 @@ export type AppraisalCheck = {
   status: CheckStatus;
   page: number | null;
 };
+
+/** A legal-card row. Same shape as a stored check, plus the display-only "flagged" status. */
+export type LegalCheck = Omit<AppraisalCheck, "status"> & { status: CheckPillStatus };
 
 export type AppraisalExtra = {
   group: string | null;
@@ -328,14 +365,16 @@ export function floorLabel(floor: number | null, buildingFloors: number | null):
 }
 
 /**
- * The legal card: each typed legal column as a check. "No mortgage" is the good
- * answer, so it reads as a passed check; a recorded mortgage reads as a failed one.
+ * The legal card: each typed legal column as a check. A clean flag (false) is
+ * the good answer and reads as a passed check ("אין משכנתאות"). A raised flag
+ * (true) is "flagged" — a warning, not an absent feature. Null stays "unknown"
+ * and the card omits that pill.
  */
-export function legalChecks(facts: AppraisalFacts): AppraisalCheck[] {
-  const fromFlag = (value: boolean | null, clean: string, flagged: string, unknown: string): AppraisalCheck => ({
+export function legalChecks(facts: AppraisalFacts): LegalCheck[] {
+  const fromFlag = (value: boolean | null, clean: string, flagged: string, unknown: string): LegalCheck => ({
     group: "legal",
     label: value === null ? unknown : value ? flagged : clean,
-    status: value === null ? "unknown" : value ? "no" : "yes",
+    status: value === null ? "unknown" : value ? "flagged" : "yes",
     page: null,
   });
   return [

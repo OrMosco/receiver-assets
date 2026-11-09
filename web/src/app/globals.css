@@ -4,7 +4,7 @@
   Interim tokens. Replace this file's theme (and web/DESIGN.md) when the
   full design system arrives. Do not add one-off colors in components.
   Logo samples: house violet #3530D2, hover #2824A5 (22% less HSL lightness), wordmark navy #060C27.
-  Contrast on white: primary 8.38:1, primary-hover 11.14:1, title 19.27:1, muted 5.22:1.
+  Contrast on white: primary 8.38:1, primary-hover 11.14:1, title 19.27:1, muted 5.22:1, warning-text 7.31:1.
 */
 @theme inline {
   --font-sans: var(--font-heebo), var(--font-assistant), var(--font-rubik), system-ui, sans-serif;
@@ -32,6 +32,9 @@
   --color-ring: #3530d2;
   --color-success: #00852c;
   --color-warning: #f59e0b;
+  /* warning (#f59e0b) is 2.15:1 on white, so it stays a dot. warning-text is the readable amber-red. */
+  --color-warning-text: #9a3412; /* 7.31:1 on white, 6.88:1 on warning-tint */
+  --color-warning-tint: #fff7ed;
   /* Pale credit on a city photo. White, kept translucent so it sits in the picture. */
   --color-photo-credit: rgb(255 255 255 / 0.78);
 }
