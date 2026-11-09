@@ -10,6 +10,7 @@ import {
   checkPresentation,
   legalChecks,
   occupancyView,
+  shownChecks,
   parseAppraisalFacts,
   parseCheck,
   parseExtra,
@@ -183,12 +184,39 @@ describe("labels", () => {
   });
 
   it("warns on a raised legal flag and strikes through only an absent feature", () => {
-    assert.deepEqual(checkPresentation("flagged"), { sr: "שים לב: ", strike: false });
-    assert.deepEqual(checkPresentation("no"), { sr: "אין: ", strike: true });
+    assert.deepEqual(checkPresentation("flagged"), { sr: "שים לב: ", strike: false, visible: true });
+    assert.deepEqual(checkPresentation("no"), { sr: "אין: ", strike: true, visible: true });
     assert.equal(checkPresentation("yes").sr, "יש: ");
+    assert.equal(checkPresentation("yes").visible, true);
     assert.equal(checkPresentation("yes").strike, false);
-    assert.equal(checkPresentation("unknown").sr, "לא צוין: ");
-    assert.equal(checkPresentation("unknown").strike, false);
+    assert.equal(checkPresentation("unknown").visible, false);
+  });
+
+  it("omits a check the appraisal did not state", () => {
+    const facts = parseAppraisalFacts(row);
+    assert.ok(facts);
+    const mixed = legalChecks({
+      ...facts,
+      has_mortgage: true,
+      has_registry_notes: null,
+      has_building_violations: false,
+      completion_certificate_year: null,
+    });
+    assert.deepEqual(
+      shownChecks(mixed).map((check) => [check.label, check.status]),
+      [
+        ["רשומה משכנתא", "flagged"],
+        ["אין חריגות בנייה", "yes"],
+      ],
+    );
+    assert.deepEqual(
+      shownChecks([
+        { status: "yes" as const, label: "ריצוף" },
+        { status: "unknown" as const, label: "גישה לנכים" },
+        { status: "no" as const, label: "מזגן מרכזי" },
+      ]).map((check) => check.label),
+      ["ריצוף", "מזגן מרכזי"],
+    );
   });
 
   it("builds the apartment and building pills, skipping missing values", () => {

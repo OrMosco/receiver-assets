@@ -6,6 +6,7 @@ import {
   checkPresentation,
   legalChecks,
   occupancyView,
+  shownChecks,
   type AppraisalCheck,
   type AppraisalFacts,
   type LegalCheck,
@@ -15,10 +16,9 @@ import {
 /**
  * Pieces of /properties/[id] built from the published appraisal facts
  * (migration 019). Rule (decision of 8/11/2026): a piece with no data is not
- * rendered at all. Once a card is shown, a legal check the appraisal did not
- * mention reads "?" (לא צוין), so a reader can tell "no" from "not stated".
- * A raised legal flag (mortgage, registry note, building violation) is a
- * warning, not a missing feature.
+ * rendered at all. A check the appraisal did not state is omitted, not drawn
+ * as a dashed "?" pill. A raised legal flag (mortgage, registry note, building
+ * violation) is a warning, not a missing feature.
  */
 
 const pillBase = "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-chip";
@@ -49,6 +49,7 @@ export function AppraisalSheetSections({ facts }: { facts: AppraisalFacts | null
   if (!facts) return null;
   const apartment = apartmentPills(facts);
   const building = buildingPills(facts);
+  const finishes = shownChecks(facts.checks);
   return (
     <>
       {apartment.length > 0 ? (
@@ -61,10 +62,10 @@ export function AppraisalSheetSections({ facts }: { facts: AppraisalFacts | null
           <PillList pills={building} />
         </SubSection>
       ) : null}
-      {facts.checks.length > 0 ? (
+      {finishes.length > 0 ? (
         <SubSection title="מפרט וגימור">
           <ul className="flex flex-wrap gap-2">
-            {facts.checks.map((check) => (
+            {finishes.map((check) => (
               <CheckPill key={`${check.group ?? "other"}-${check.label}`} check={check} />
             ))}
           </ul>
@@ -77,9 +78,9 @@ export function AppraisalSheetSections({ facts }: { facts: AppraisalFacts | null
 /** Occupancy and the legal flags. Hidden unless the appraisal states at least one of them. */
 export function LegalCard({ facts }: { facts: AppraisalFacts | null }) {
   if (!facts) return null;
-  const checks = legalChecks(facts);
+  const checks = shownChecks(legalChecks(facts));
   const hasOccupancy = facts.occupancy !== null;
-  if (!hasOccupancy && checks.every((check) => check.status === "unknown")) return null;
+  if (!hasOccupancy && checks.length === 0) return null;
   const occupancy = occupancyView(facts.occupancy);
   return (
     <section className="rounded-2xl bg-card p-5 shadow-lg sm:p-6" aria-labelledby="legal-heading">
@@ -133,6 +134,7 @@ export function ExtrasCard({ facts }: { facts: AppraisalFacts | null }) {
 
 function CheckPill({ check }: { check: AppraisalCheck | LegalCheck }) {
   const view = checkPresentation(check.status);
+  if (!view.visible) return null;
   if (check.status === "flagged") {
     return (
       <li className={`${pillBase} border border-warning-text bg-warning-tint text-warning-text`}>
@@ -160,15 +162,7 @@ function CheckPill({ check }: { check: AppraisalCheck | LegalCheck }) {
       </li>
     );
   }
-  return (
-    <li className={`${pillBase} border border-dashed border-input text-muted`}>
-      <span className="font-bold" aria-hidden>
-        ?
-      </span>
-      <span className="sr-only">{view.sr}</span>
-      {check.label}
-    </li>
-  );
+  return null;
 }
 
 function toneClass(tone: OccupancyView["tone"]): string {

@@ -4,7 +4,7 @@
  * The parser mirrors the database checks, so a row that passed the database
  * also passes here. It is defensive anyway: a single bad item in `checks` or
  * `extras` is dropped rather than failing the whole page, and a missing typed
- * value is `null`, which the page shows as "not stated" (לא צוין).
+ * value is `null`. The page omits a check it cannot state, rather than drawing a placeholder.
  *
  * The same parser validates extractor output before it is written (step 2 of
  * docs/appraisal-facts.md), so both directions share one definition.
@@ -25,19 +25,26 @@ export type CheckPresentation = {
   sr: string;
   /** True only for an absent feature. A flagged legal check is never struck through. */
   strike: boolean;
+  /** False when the appraisal did not state a value. That pill is not rendered. */
+  visible: boolean;
 };
 
 export function checkPresentation(status: CheckPillStatus): CheckPresentation {
   switch (status) {
     case "yes":
-      return { sr: "יש: ", strike: false };
+      return { sr: "יש: ", strike: false, visible: true };
     case "no":
-      return { sr: "אין: ", strike: true };
+      return { sr: "אין: ", strike: true, visible: true };
     case "flagged":
-      return { sr: "שים לב: ", strike: false };
+      return { sr: "שים לב: ", strike: false, visible: true };
     case "unknown":
-      return { sr: "לא צוין: ", strike: false };
+      return { sr: "לא צוין: ", strike: false, visible: false };
   }
+}
+
+/** Drops checks the appraisal did not state. A missing value is omitted, not drawn as "?". */
+export function shownChecks<T extends { status: CheckPillStatus }>(checks: readonly T[]): T[] {
+  return checks.filter((check) => checkPresentation(check.status).visible);
 }
 
 export const occupancies = ["vacant", "occupied", "partial"] as const;
@@ -360,8 +367,8 @@ export function floorLabel(floor: number | null, buildingFloors: number | null):
 /**
  * The legal card: each typed legal column as a check. A clean flag (false) is
  * the good answer and reads as a passed check ("אין משכנתאות"). A raised flag
- * (true) is "flagged" — a warning, not an absent feature. Null stays unknown
- * (לא צוין).
+ * (true) is "flagged" — a warning, not an absent feature. Null stays "unknown"
+ * and the card omits that pill.
  */
 export function legalChecks(facts: AppraisalFacts): LegalCheck[] {
   const fromFlag = (value: boolean | null, clean: string, flagged: string, unknown: string): LegalCheck => ({
