@@ -2,7 +2,7 @@
   "name": "receiver-assets",
   "version": "0.1.0",
   "private": true,
-  "description": "PostgreSQL schema for receiver-sale (כונס נכסים) property listings, subscribers, and alerts.",
+  "description": "Receiver-sale (כונס נכסים) listings: Supabase Postgres migrations, the public website (web/), the admin app (admin/), and data scripts.",
   "type": "module",
   "engines": {
     "node": ">=20"
@@ -10,12 +10,13 @@
   "scripts": {
     "setup": "tsx scripts/migrate.ts",
     "migrate": "tsx scripts/migrate.ts",
+    "migrate:status": "tsx scripts/migrate-status.ts",
     "seed": "tsx scripts/seed.ts",
     "archive": "tsx scripts/archive.ts",
     "geocode": "tsx scripts/geocode.ts",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test test/**/*.test.ts",
-    "test:unit": "tsx --test test/geocode.test.ts"
+    "test:unit": "tsx --test test/geocode.test.ts test/migrate-status.test.ts test/seed-guard.test.ts test/connection.test.ts"
   },
   "dependencies": {
     "dotenv": "^16.4.7",

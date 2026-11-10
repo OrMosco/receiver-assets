@@ -31,6 +31,11 @@ The site collects every property put up for sale by a court-appointed receiver (
 - **Admin app, version 1: original ads.** A separate Next.js app in `admin/` with email one-time-code login for the `admin_users` allowlist. Upload newspaper photos, PDFs, links, or text into the private `ad-sources` bucket, and link each ad to the listings it contains. Migration `015_ad_sources`. See [admin/README.md](../admin/README.md). Not live until migration 015 is applied, Supabase Auth is configured, and a Vercel project is created.
 - CI now runs the database tests against a Postgres container.
 
+### Update (10/11/2026)
+- **Repo vs. production:** [repo-status.md](repo-status.md) lists every migration, what is known to run on the live database, and what lives outside the repo. `npm run migrate:status` checks a database read-only.
+- **Alert signup:** migration 020 replaces direct anon inserts with `subscribe_to_alerts()`: email + cities + consent, double opt-in, unsubscribe. No email is sent yet. Build plan: [alerts-plan.md](alerts-plan.md).
+- **Analytics:** Vercel Web Analytics for page views, and migration 021 for per-listing events (views, contact clicks, document opens). See [analytics.md](analytics.md).
+
 ## Index
 
 | File | Contents |
@@ -39,6 +44,9 @@ The site collects every property put up for sale by a court-appointed receiver (
 | [photo-extraction.md](photo-extraction.md) | Technical design (Hebrew, draft 29/10/2026): property photos from law-firm replies (direct images and appraisal/tender PDFs). Bobo extracts and classifies by hand for now; Gemini on the AI Gateway free tier (`PHOTO_VISION_MODEL`) later. Or's approval queue, publishing to `property-images`, migration 017 (written, not applied), cost |
 | [document-processing-protocol.md](document-processing-protocol.md) | Protocol for the bots (Hebrew, 8/11/2026): from a law firm's reply to data on the property page. Roles (Shalom, Bobo), document types, ingest and extraction commands, field-by-field extraction rules, what may be published, post-publish checks, failure handling, per-document checklist |
 | [appraisal-facts.md](appraisal-facts.md) | Design (8/11/2026): structured facts from appraisals and tender documents. Typed columns plus `checks` and `extras` jsonb lists, one model (Claude Opus 5.5) extracts and publishes automatically, no admin step, public view, property page sections. Migration 019 (written and tested, not applied). All 3 steps built; extraction not yet run on a real document |
+| [repo-status.md](repo-status.md) | What is in the repo vs. what runs in production, per migration (Hebrew, 10/11/2026). Start here |
+| [alerts-plan.md](alerts-plan.md) | Email alerts by city: what is built (signup, migration 020) and the build plan for sending (Hebrew, 10/11/2026) |
+| [analytics.md](analytics.md) | Vercel Web Analytics and first-party per-listing events, migration 021 (Hebrew, 10/11/2026) |
 | [roadmap.md](roadmap.md) | Vision, 6-phase roadmap, progress updates (11/10, 17/10), open decisions per phase |
 | [property-intake-and-data-accuracy.md](property-intake-and-data-accuracy.md) | Priority 1 spec: sources, fields, checks, approval queue, accuracy, exit gate (decisions of 19/10) |
 | [development-plan.md](development-plan.md) | CTO technical plan (19/10): findings, architecture, phased PR list, risks, open questions |

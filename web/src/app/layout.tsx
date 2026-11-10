@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Assistant, Heebo, Rubik } from "next/font/google";
 import { Suspense } from "react";
+import { SiteAnalytics } from "@/components/analytics";
 import { SiteSidebar, SiteSidebarFallback } from "@/components/desktop-sidebar";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
@@ -63,6 +64,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             </div>
           </div>
         </div>
+        {/* Vercel Web Analytics reads the route on the client; Suspense keeps it out of the static shell. */}
+        <Suspense fallback={null}>
+          <SiteAnalytics />
+        </Suspense>
       </body>
     </html>
   );

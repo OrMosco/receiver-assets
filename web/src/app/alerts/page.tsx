@@ -7,7 +7,7 @@ import { getRepository, readRequestData } from "@/lib/data";
 
 export const metadata: Metadata = {
   title: "התראות",
-  description: "הרשמה להתראות על מכרזי כונס נכסים לפי אזור, סוג נכס וטווח מחיר.",
+  description: "הרשמה להתראות במייל על נכסי כונס חדשים בערים שבחרתם.",
 };
 
 export default function AlertsPage() {
@@ -16,8 +16,8 @@ export default function AlertsPage() {
       <PageHeader title="התראות" icon={<BellIcon />} />
       <div className="mx-auto w-full max-w-2xl px-4 py-6 sm:px-6">
         <p className="mb-5 text-sm leading-6 text-muted">
-          השאירו פרטים ונשמור את ההרשמה. כשמכרז מתאים יפורסם, העדכון יישלח לפי האזורים
-          וטווח המחיר שבחרתם.
+          בחרו ערים והשאירו אימייל. כשמתפרסם נכס חדש באחת מהן, נשלח אליכם מייל. ההתראות
+          מתחילות אחרי שתאשרו את הכתובת בקישור שיישלח אליכם.
         </p>
         <Suspense fallback={<FormFallback />}>
           <Signup />

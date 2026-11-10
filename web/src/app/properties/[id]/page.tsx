@@ -36,6 +36,7 @@ import {
   type PublicDocument,
 } from "@/lib/property-detail";
 import { isUuid } from "@/lib/validate";
+import { PropertyViewBeacon } from "@/components/analytics";
 
 export async function generateMetadata(props: PageProps<"/properties/[id]">): Promise<Metadata> {
   const { id } = await props.params;
@@ -141,6 +142,7 @@ function PropertyArticle({
 
   return (
     <>
+      <PropertyViewBeacon propertyId={property.id} />
       <article className="mx-auto w-full max-w-300 space-y-6 px-4 pt-6 pb-feed-pill sm:px-6 md:pb-12">
         <nav aria-label="ניווט">
           <Link
@@ -234,7 +236,7 @@ function PropertyArticle({
 
             <LegalCard facts={facts} />
             <AuctionCard property={property} />
-            <DocumentsCard chips={chips} />
+            <DocumentsCard chips={chips} propertyId={property.id} />
             <PricesCard property={property} />
             <ExtrasCard facts={facts} />
 

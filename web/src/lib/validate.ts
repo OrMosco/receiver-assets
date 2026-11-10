@@ -1,29 +1,52 @@
 import { isPropertyType, type PropertyType } from "@/lib/types";
 
-export type SubscribeField =
-  | "name"
-  | "email"
-  | "phone"
-  | "areaIds"
-  | "propertyType"
-  | "minPrice"
-  | "maxPrice";
+/**
+ * Alert signup (migration 020). The form asks for an email, the cities to
+ * follow, and consent. Name, property type, and price range are optional.
+ * There is no phone field: alerts go by email only, so the number is not collected.
+ */
+
+/** Version of the consent text in the form. Stored with the signup; bump it when the text changes. */
+export const CONSENT_VERSION = "alerts-v1";
+
+/** Shown next to the checkbox. The stored version above names this exact text. */
+export const CONSENT_TEXT =
+  "אני מסכים/ה לקבל מכונס נדל״ן מיילים על נכסים חדשים באזורים שבחרתי. אפשר להסיר את ההרשמה בקישור שבכל מייל.";
+
+/** Same limit as subscribe_to_alerts. */
+export const MAX_AREAS = 30;
+
+/** Hidden field. People leave it empty; simple bots fill it in. */
+export const HONEYPOT_FIELD = "website";
+
+export type SubscribeField = "name" | "email" | "areaIds" | "propertyType" | "minPrice" | "maxPrice" | "consent";
 
 export type SubscribeInput = {
-  name: string;
+  name: string | null;
   email: string;
-  phone: string;
   areaIds: string[];
   propertyType: PropertyType | null;
   minPrice: number | null;
   maxPrice: number | null;
+  consentVersion: string;
+};
+
+/** What the person typed, sent back so a failed submit does not clear the form. */
+export type SubscribeFormValues = {
+  name: string;
+  email: string;
+  areaIds: string[];
+  propertyType: string;
+  minPrice: string;
+  maxPrice: string;
+  consent: boolean;
 };
 
 export type SubscribeFormState = {
   status: "idle" | "success" | "error";
   fieldErrors: Partial<Record<SubscribeField, string>>;
+  values?: SubscribeFormValues;
   message?: string;
-  name?: string;
   email?: string;
   areaCount?: number;
 };
@@ -41,50 +64,68 @@ export function isUuid(value: string): boolean {
   return UUID_PATTERN.test(value);
 }
 
-export function subscribeInputFromFormData(formData: FormData) {
-  return {
-    name: formData.get("name"),
-    email: formData.get("email"),
-    phone: formData.get("phone"),
-    areaIds: formData.getAll("areaIds"),
-    propertyType: formData.get("propertyType"),
-    minPrice: formData.get("minPrice"),
-    maxPrice: formData.get("maxPrice"),
-  };
-}
-
-export function parseSubscribeInput(raw: {
+export type RawSubscribeInput = {
   name: unknown;
   email: unknown;
-  phone: unknown;
   areaIds: unknown;
   propertyType: unknown;
   minPrice: unknown;
   maxPrice: unknown;
-}): { ok: true; value: SubscribeInput } | { ok: false; fieldErrors: SubscribeFormState["fieldErrors"] } {
+  consent: unknown;
+  honeypot: unknown;
+};
+
+export function subscribeInputFromFormData(formData: FormData): RawSubscribeInput {
+  return {
+    name: formData.get("name"),
+    email: formData.get("email"),
+    areaIds: formData.getAll("areaIds"),
+    propertyType: formData.get("propertyType"),
+    minPrice: formData.get("minPrice"),
+    maxPrice: formData.get("maxPrice"),
+    consent: formData.get("consent"),
+    honeypot: formData.get(HONEYPOT_FIELD),
+  };
+}
+
+export function formValues(raw: RawSubscribeInput): SubscribeFormValues {
+  return {
+    name: text(raw.name).slice(0, 200),
+    email: text(raw.email).slice(0, 320),
+    areaIds: uniqueStrings(raw.areaIds).slice(0, 100),
+    propertyType: text(raw.propertyType),
+    minPrice: text(raw.minPrice).slice(0, 20),
+    maxPrice: text(raw.maxPrice).slice(0, 20),
+    consent: text(raw.consent) === "yes",
+  };
+}
+
+/** True when the hidden field was filled in. The caller answers "success" and stores nothing. */
+export function isLikelyBot(raw: Pick<RawSubscribeInput, "honeypot">): boolean {
+  return text(raw.honeypot).length > 0;
+}
+
+export function parseSubscribeInput(
+  raw: RawSubscribeInput,
+): { ok: true; value: SubscribeInput } | { ok: false; fieldErrors: SubscribeFormState["fieldErrors"] } {
   const fieldErrors: SubscribeFormState["fieldErrors"] = {};
 
   const name = text(raw.name);
-  if (!name) fieldErrors.name = "יש להזין שם.";
-  else if (name.length > 200) fieldErrors.name = "השם ארוך מדי.";
+  if (name.length > 200) fieldErrors.name = "השם ארוך מדי.";
 
-  const email = text(raw.email);
+  const email = text(raw.email).toLowerCase();
   if (!email || !EMAIL_PATTERN.test(email) || email.length > 320) {
     fieldErrors.email = "יש להזין כתובת אימייל תקינה.";
   }
 
-  const phone = text(raw.phone);
-  const phoneDigits = phone.replace(/[\s-]/g, "");
-  if (!phone || !/^0\d{8,9}$/.test(phoneDigits)) {
-    fieldErrors.phone = "יש להזין מספר טלפון ישראלי, למשל 052-0000000.";
-  }
-
-  const areaIds = uniqueStrings(raw.areaIds).filter((id) => isUuid(id));
   const submittedAreas = uniqueStrings(raw.areaIds);
+  const areaIds = submittedAreas.filter((id) => isUuid(id));
   if (submittedAreas.length === 0) {
-    fieldErrors.areaIds = "יש לבחור לפחות אזור אחד.";
+    fieldErrors.areaIds = "יש לבחור לפחות עיר אחת.";
   } else if (areaIds.length !== submittedAreas.length) {
     fieldErrors.areaIds = "אחד האזורים שנבחרו אינו מוכר.";
+  } else if (areaIds.length > MAX_AREAS) {
+    fieldErrors.areaIds = `אפשר לבחור עד ${MAX_AREAS} אזורים.`;
   }
 
   const propertyTypeRaw = text(raw.propertyType);
@@ -111,6 +152,11 @@ export function parseSubscribeInput(raw: {
     fieldErrors.maxPrice = "המחיר המקסימלי נמוך מהמחיר המינימלי.";
   }
 
+  const consent = text(raw.consent);
+  if (consent !== "yes") {
+    fieldErrors.consent = "כדי לקבל התראות יש לאשר קבלת מיילים.";
+  }
+
   if (Object.keys(fieldErrors).length > 0 || !minPrice.ok || !maxPrice.ok) {
     return { ok: false, fieldErrors };
   }
@@ -118,15 +164,25 @@ export function parseSubscribeInput(raw: {
   return {
     ok: true,
     value: {
-      name,
+      name: name || null,
       email,
-      phone,
       areaIds,
       propertyType,
       minPrice: minPrice.value,
       maxPrice: maxPrice.value,
+      consentVersion: CONSENT_VERSION,
     },
   };
+}
+
+/** State of the confirm and unsubscribe buttons. */
+export type LinkActionState = { status: "idle" | "done" | "invalid" | "error" };
+
+export const initialLinkState: LinkActionState = { status: "idle" };
+
+/** Confirmation tokens from issue_subscriber_confirmation: 64 hex characters. */
+export function isConfirmToken(value: unknown): value is string {
+  return typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
 }
 
 function text(value: unknown): string {

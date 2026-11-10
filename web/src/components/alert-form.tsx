@@ -7,7 +7,12 @@ import { Button, buttonClass } from "@/components/button";
 import { areaOptionLabel, propertyTypeLabel } from "@/lib/labels";
 import { compareAreas } from "@/lib/query";
 import { propertyTypes, type Area } from "@/lib/types";
-import { initialSubscribeState, type SubscribeField } from "@/lib/validate";
+import {
+  CONSENT_TEXT,
+  HONEYPOT_FIELD,
+  initialSubscribeState,
+  type SubscribeField,
+} from "@/lib/validate";
 
 const fieldClass =
   "h-9 w-full rounded-lg border bg-surface px-3 text-sm text-foreground outline-none focus:border-primary focus:ring-1 focus:ring-primary/20";
@@ -20,21 +25,25 @@ export function AlertForm({ areas }: { areas: Area[] }) {
     const areasLabel = state.areaCount === 1 ? "אזור אחד" : `${state.areaCount ?? 0} אזורים`;
     return (
       <div className="rounded-2xl border border-border bg-card p-5 shadow-sm" role="status">
-        <h2 className="text-heading font-bold text-title">נרשמת להתראות</h2>
+        <h2 className="text-heading font-bold text-title">ההרשמה נשמרה</h2>
         <p className="mt-3 text-sm leading-6 text-muted">
-          {state.name}, נשלח עדכון אל {state.email} כשמכרז מתאים יפורסם. ההרשמה כוללת {areasLabel}.
+          שמרנו את ההרשמה של <span dir="ltr">{state.email}</span> ל{areasLabel}. לפני ההתראה הראשונה
+          יישלח לכתובת הזו מייל לאישור. ההתראות יתחילו להגיע רק אחרי שתאשרו.
         </p>
         <Link
           href="/"
           className={`mt-5 ${buttonClass("primary", "w-full px-4")}`}
         >
-          למכרזים הפעילים
+          לנכסים הפעילים
         </Link>
       </div>
     );
   }
 
   const errors = state.fieldErrors;
+  // React resets a form after its action; these defaults put the typed values back.
+  const values = state.values;
+  const chosenAreas = new Set(values?.areaIds ?? []);
 
   return (
     <form
@@ -49,23 +58,11 @@ export function AlertForm({ areas }: { areas: Area[] }) {
         </p>
       ) : null}
 
-      <Field label="שם מלא" name="name" error={errors.name}>
-        <input
-          id="name"
-          name="name"
-          type="text"
-          autoComplete="name"
-          required
-          aria-invalid={Boolean(errors.name)}
-          aria-describedby={errors.name ? "name-error" : undefined}
-          className={controlClass(Boolean(errors.name))}
-        />
-      </Field>
-
       <Field label="אימייל" name="email" error={errors.email}>
         <input
           id="email"
           name="email"
+          defaultValue={values?.email}
           type="email"
           dir="ltr"
           autoComplete="email"
@@ -77,25 +74,30 @@ export function AlertForm({ areas }: { areas: Area[] }) {
         />
       </Field>
 
-      <Field label="טלפון" name="phone" error={errors.phone}>
+      <Field label="שם" name="name" error={errors.name} hint="רשות.">
         <input
-          id="phone"
-          name="phone"
-          type="tel"
-          dir="ltr"
-          autoComplete="tel"
-          inputMode="tel"
-          placeholder="052-0000000"
-          required
-          aria-invalid={Boolean(errors.phone)}
-          aria-describedby={errors.phone ? "phone-error" : undefined}
-          className={`${controlClass(Boolean(errors.phone))} text-start`}
+          id="name"
+          name="name"
+          defaultValue={values?.name}
+          type="text"
+          autoComplete="name"
+          aria-invalid={Boolean(errors.name)}
+          aria-describedby={errors.name ? "name-error" : undefined}
+          className={controlClass(Boolean(errors.name))}
         />
       </Field>
 
+      {/* Spam trap: hidden from people and from screen readers. Bots fill it in. */}
+      <div aria-hidden="true" className="sr-only">
+        <label htmlFor={HONEYPOT_FIELD}>אתר אינטרנט</label>
+        <input id={HONEYPOT_FIELD} name={HONEYPOT_FIELD} type="text" tabIndex={-1} autoComplete="off" />
+      </div>
+
       <fieldset>
-        <legend className="text-label tracking-wide text-muted uppercase">אזורים</legend>
-        <p className="mt-1 text-xs leading-5 text-muted">אפשר לבחור יותר מאזור אחד.</p>
+        <legend className="text-label tracking-wide text-muted uppercase">ערים ואזורים</legend>
+        <p className="mt-1 text-xs leading-5 text-muted">
+          נשלח מייל כשמתפרסם נכס חדש באזור שבחרתם. עיר כוללת את כל השכונות שלה.
+        </p>
         <div className="mt-2 rounded-lg border border-border px-3 py-1.5">
           {sortedAreas.map((area) => (
             <label key={area.id} className="flex items-center gap-3 py-2 text-sm">
@@ -103,6 +105,7 @@ export function AlertForm({ areas }: { areas: Area[] }) {
                 type="checkbox"
                 name="areaIds"
                 value={area.id}
+                defaultChecked={chosenAreas.has(area.id)}
                 className="h-4 w-4 shrink-0 rounded-md border border-input accent-primary"
               />
               <span>{areaOptionLabel(area)}</span>
@@ -116,7 +119,7 @@ export function AlertForm({ areas }: { areas: Area[] }) {
         <select
           id="propertyType"
           name="propertyType"
-          defaultValue=""
+          defaultValue={values?.propertyType ?? ""}
           aria-invalid={Boolean(errors.propertyType)}
           aria-describedby={errors.propertyType ? "propertyType-error" : undefined}
           className={controlClass(Boolean(errors.propertyType))}
@@ -141,6 +144,7 @@ export function AlertForm({ areas }: { areas: Area[] }) {
             <input
               id="minPrice"
               name="minPrice"
+              defaultValue={values?.minPrice}
               inputMode="decimal"
               dir="ltr"
               aria-invalid={Boolean(errors.minPrice)}
@@ -153,6 +157,7 @@ export function AlertForm({ areas }: { areas: Area[] }) {
             <input
               id="maxPrice"
               name="maxPrice"
+              defaultValue={values?.maxPrice}
               inputMode="decimal"
               dir="ltr"
               aria-invalid={Boolean(errors.maxPrice)}
@@ -164,6 +169,23 @@ export function AlertForm({ areas }: { areas: Area[] }) {
         <FieldError name="minPrice" error={errors.minPrice} />
         <FieldError name="maxPrice" error={errors.maxPrice} />
       </fieldset>
+
+      <div>
+        <label className="flex items-start gap-3 text-sm leading-6">
+          <input
+            type="checkbox"
+            name="consent"
+            value="yes"
+            defaultChecked={values?.consent ?? false}
+            required
+            aria-invalid={Boolean(errors.consent)}
+            aria-describedby={errors.consent ? "consent-error" : undefined}
+            className="mt-1 h-4 w-4 shrink-0 rounded-md border border-input accent-primary"
+          />
+          <span>{CONSENT_TEXT}</span>
+        </label>
+        <FieldError name="consent" error={errors.consent} />
+      </div>
 
       <Button type="submit" disabled={pending} className="w-full px-4">
         {pending ? "שולחים…" : "הרשמה להתראות"}

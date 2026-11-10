@@ -14,7 +14,8 @@ import { applyActiveFilters, compareAreas, compareAuctionAt, type PropertyFilter
 import { countByProperty, sortPhotos } from "@/lib/photos";
 import type { Area, Property, PropertyPhoto, Receiver, Subscriber, SubscriberPreference } from "@/lib/types";
 import type { SubscribeInput } from "@/lib/validate";
-import type { CreateSubscriberResult, PropertyDetail, PropertyListItem, Repository } from "@/lib/data/repository";
+import type { SiteEventInput } from "@/lib/analytics";
+import type { PropertyDetail, PropertyListItem, Repository, SubscribeResult } from "@/lib/data/repository";
 
 type MockState = {
   subscribers: Subscriber[];
@@ -152,51 +153,63 @@ export function createMockRepository(): Repository {
       return row ? parseAppraisalFacts(row) : null;
     },
 
-    async createSubscriber(input: SubscribeInput): Promise<CreateSubscriberResult> {
+    // Mirrors subscribe_to_alerts (migration 020): same answer for a new and a known address,
+    // a confirmed address is not changed, and nothing is confirmed until the emailed link.
+    async subscribeToAlerts(input: SubscribeInput): Promise<SubscribeResult> {
       const store = state();
       const knownAreas = new Set(areas().map((area) => area.id));
-      if (input.areaIds.some((id) => !knownAreas.has(id))) {
-        return { ok: false, reason: "unknown_area" };
+      if (input.areaIds.length === 0 || input.areaIds.some((id) => !knownAreas.has(id))) {
+        return { ok: false, reason: "invalid_input" };
       }
-      if (store.subscribers.some((subscriber) => subscriber.email === input.email)) {
-        return { ok: false, reason: "duplicate_email" };
-      }
-
       const now = new Date().toISOString();
-      const subscriber: Subscriber = {
+      const existing = store.subscribers.find((row) => row.email.toLowerCase() === input.email);
+      if (existing && existing.email_confirmed_at && existing.subscription_status === "active") {
+        return { ok: true };
+      }
+      const subscriber: Subscriber = existing ?? {
         id: crypto.randomUUID(),
         name: input.name,
         email: input.email,
-        phone: input.phone,
+        phone: null,
         preferred_channel: "email",
         signed_up_at: now,
         subscription_status: "active",
+        email_confirmed_at: null,
         created_at: now,
         updated_at: now,
       };
-      const preferences: SubscriberPreference[] = input.areaIds.map((areaId) => ({
-        id: crypto.randomUUID(),
-        subscriber_id: subscriber.id,
-        area_id: areaId,
-        address: null,
-        property_type: input.propertyType,
-        min_price: input.minPrice,
-        max_price: input.maxPrice,
-        created_at: now,
-      }));
+      subscriber.subscription_status = "active";
+      subscriber.email_confirmed_at = null;
+      subscriber.updated_at = now;
+      if (!existing) store.subscribers.push(subscriber);
+      store.preferences = store.preferences.filter((row) => row.subscriber_id !== subscriber.id);
+      store.preferences.push(
+        ...input.areaIds.map((areaId) => ({
+          id: crypto.randomUUID(),
+          subscriber_id: subscriber.id,
+          area_id: areaId,
+          address: null,
+          property_type: input.propertyType,
+          min_price: input.minPrice,
+          max_price: input.maxPrice,
+          created_at: now,
+        })),
+      );
+      console.info("[receiver-properties] mock subscriber stored", { id: subscriber.id, areaIds: input.areaIds });
+      return { ok: true };
+    },
 
-      store.subscribers.push(subscriber);
-      store.preferences.push(...preferences);
-      console.info("[receiver-properties] mock subscriber stored", {
-        id: subscriber.id,
-        email: subscriber.email,
-        areaIds: input.areaIds,
-        propertyType: input.propertyType,
-        minPrice: input.minPrice,
-        maxPrice: input.maxPrice,
-      });
+    // No mock email is sent, so no token exists to confirm or unsubscribe with.
+    async confirmSubscription() {
+      return false;
+    },
 
-      return { ok: true, subscriber, preferences };
+    async unsubscribeAlerts() {
+      return false;
+    },
+
+    async trackEvent(input: SiteEventInput) {
+      console.info("[receiver-properties] mock event", input.event, input.propertyId ?? "");
     },
   };
 }
