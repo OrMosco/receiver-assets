@@ -16,13 +16,12 @@ import {
   type PropertyPhoto,
   type PropertyWithDaysLeft,
   type ReceiverPublic,
-  type Subscriber,
-  type SubscriberPreference,
 } from "@/lib/types";
+import type { SiteEventInput } from "@/lib/analytics";
 import type { SubscribeInput } from "@/lib/validate";
 import {
   DataAccessError,
-  type CreateSubscriberResult,
+  type SubscribeResult,
   type PropertyDetail,
   type PropertyListItem,
   type Repository,
@@ -34,8 +33,9 @@ import {
  * - read `property_photos_public` (migration 017); never the candidates table or the private bucket
  * - read `property_appraisal_facts_public` (migration 019); never the facts table
  * - read `property_documents_public` (migration 012); never the documents table or the private bucket
- * - insert `subscribers` and `subscriber_preferences`, without reading them back
- * Ids are generated here. `.insert().select()` and deletes are not allowed for anon.
+ * - call `subscribe_to_alerts`, `confirm_subscription`, and `unsubscribe_alerts` (migration 020);
+ *   anon has no grant on `subscribers` or `subscriber_preferences`
+ * - call `track_site_event` (migration 021); anon cannot read `site_events`
  * A configured project that rejects a call does not fall back to the mock.
  */
 export function createSupabaseRepository(url: string, anonKey: string): Repository {
@@ -51,7 +51,10 @@ export function createSupabaseRepository(url: string, anonKey: string): Reposito
     countPhotosByProperty: () => countPhotosByProperty(supabase),
     getAppraisalFacts: (propertyId) => getAppraisalFacts(supabase, propertyId),
     listPropertyDocuments: (propertyId) => listPropertyDocuments(supabase, propertyId),
-    createSubscriber: (input) => createSubscriber(supabase, input),
+    subscribeToAlerts: (input) => subscribeToAlerts(supabase, input),
+    confirmSubscription: (token) => confirmSubscription(supabase, token),
+    unsubscribeAlerts: (token) => unsubscribeAlerts(supabase, token),
+    trackEvent: (input) => trackEvent(supabase, input),
   };
 }
 
@@ -192,68 +195,48 @@ async function fetchPublicReceiver(
   return data ? mapPublicReceiver(data) : null;
 }
 
-async function createSubscriber(
-  supabase: SupabaseClient,
-  input: SubscribeInput,
-): Promise<CreateSubscriberResult> {
-  const { data: areas, error: areaError } = await supabase
-    .from("areas")
-    .select("id")
-    .in("id", input.areaIds);
-  if (areaError) throw new DataAccessError(areaError.message, { cause: areaError });
-  if ((areas ?? []).length !== input.areaIds.length) {
-    return { ok: false, reason: "unknown_area" };
-  }
-
-  const now = new Date().toISOString();
-  const subscriber: Subscriber = {
-    id: crypto.randomUUID(),
-    name: input.name,
-    email: input.email,
-    phone: input.phone,
-    preferred_channel: "email",
-    signed_up_at: now,
-    subscription_status: "active",
-    created_at: now,
-    updated_at: now,
-  };
-  const { error: insertError } = await supabase.from("subscribers").insert({
-    id: subscriber.id,
-    name: subscriber.name,
-    email: subscriber.email,
-    phone: subscriber.phone,
-    preferred_channel: subscriber.preferred_channel,
+async function subscribeToAlerts(supabase: SupabaseClient, input: SubscribeInput): Promise<SubscribeResult> {
+  const { error } = await supabase.rpc("subscribe_to_alerts", {
+    p_email: input.email,
+    p_area_ids: input.areaIds,
+    p_consent_version: input.consentVersion,
+    p_name: input.name,
+    p_property_type: input.propertyType,
+    p_min_price: input.minPrice,
+    p_max_price: input.maxPrice,
   });
-  if (insertError) {
-    if (insertError.code === "23505") return { ok: false, reason: "duplicate_email" };
-    throw new DataAccessError(insertError.message, { cause: insertError });
+  if (error) {
+    // 22023: the database rejected the input (an unknown area, for example).
+    if (error.code === "22023") return { ok: false, reason: "invalid_input" };
+    throw new DataAccessError(error.message, { cause: error });
   }
+  return { ok: true };
+}
 
-  const preferences: SubscriberPreference[] = input.areaIds.map((areaId) => ({
-    id: crypto.randomUUID(),
-    subscriber_id: subscriber.id,
-    area_id: areaId,
-    address: null,
-    property_type: input.propertyType,
-    min_price: input.minPrice,
-    max_price: input.maxPrice,
-    created_at: now,
-  }));
-  const { error: preferenceError } = await supabase.from("subscriber_preferences").insert(
-    preferences.map((row) => ({
-      id: row.id,
-      subscriber_id: row.subscriber_id,
-      area_id: row.area_id,
-      property_type: row.property_type,
-      min_price: row.min_price,
-      max_price: row.max_price,
-    })),
-  );
-  if (preferenceError) {
-    throw new DataAccessError(preferenceError.message, { cause: preferenceError });
+async function confirmSubscription(supabase: SupabaseClient, token: string): Promise<boolean> {
+  const { data, error } = await supabase.rpc("confirm_subscription", { p_token: token });
+  if (error) throw new DataAccessError(error.message, { cause: error });
+  return data === true;
+}
+
+async function unsubscribeAlerts(supabase: SupabaseClient, token: string): Promise<boolean> {
+  const { data, error } = await supabase.rpc("unsubscribe_alerts", { p_token: token });
+  if (error) {
+    // 22P02: not a uuid.
+    if (error.code === "22P02") return false;
+    throw new DataAccessError(error.message, { cause: error });
   }
+  return data === true;
+}
 
-  return { ok: true, subscriber, preferences };
+async function trackEvent(supabase: SupabaseClient, input: SiteEventInput): Promise<void> {
+  const { error } = await supabase.rpc("track_site_event", {
+    p_event: input.event,
+    p_property_id: input.propertyId,
+    p_path: input.path,
+    p_referrer_host: input.referrerHost,
+  });
+  if (error) throw new DataAccessError(error.message, { cause: error });
 }
 
 function attachArea(property: PropertyWithDaysLeft, areaList: readonly Area[]): PropertyListItem {

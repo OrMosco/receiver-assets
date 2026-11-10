@@ -1,8 +1,10 @@
 # receiver-assets
 
-מסד נתונים לנכסים בכינוס (כונס נכסים): עורכי דין, אזורים, נכסים, מנויים, והתראות. אין כאן סורק ואין ממשק — רק סכמה ומיגרציות על Supabase Postgres.
+אתר נכסים בכינוס (כונס נכסים): מסד הנתונים ב-Supabase Postgres, האתר הציבורי ב-`web/`, אפליקציית האדמין ב-`admin/`, ותסריטים לגיאוקוד ולמסמכים. הסורק (Collec) ותסריט חילוץ המודעות עדיין מחוץ לריפו.
 
-PostgreSQL schema for a site that lists properties sold by court receivers. Buyers subscribe to cities, neighborhoods, or addresses and get an alert when a matching listing becomes active. Listings are collected elsewhere; this repository is only the database, connected to Supabase.
+A site that lists properties sold by court receivers. This repository holds the Supabase Postgres schema and migrations, the public Next.js website (`web/`), the internal admin app (`admin/`), and data scripts (geocoding, document ingest, appraisal extraction). Listings are collected outside this repository by the Collec bot.
+
+What is in the repository and what runs in production: [docs/repo-status.md](docs/repo-status.md). Check which migrations a database has applied with `npm run migrate:status` (read-only).
 
 ## Setup
 
@@ -38,10 +40,11 @@ ALLOW_DEV_SEED=1 npm run seed
 | --- | --- |
 | `npm run setup` | Apply migrations. Same as `npm run migrate`. Does not load demo data. |
 | `npm run migrate` | Apply SQL files in `migrations/` |
+| `npm run migrate:status` | Read-only: list each migration as applied, pending, modified, or unknown on `DATABASE_URL`. Exit code 1 when one is modified or unknown |
 | `npm run seed` | Load `db/dev/seed.sql` when `ALLOW_DEV_SEED=1`. Refuses `NODE_ENV=production`. |
 | `npm run archive` | Archive expired or closed properties |
 | `npm run geocode` | Fill `lat`/`lng` from free sources: the block and parcel centroid, or the parcel found from the address. Does not overwrite `geo_source = manual` |
-| `npm run test:unit` | Geocoder tests with mocked HTTP. No database |
+| `npm run test:unit` | Tests that need no database: geocoder (mocked HTTP), migration status, seed guard, connection |
 | `npm test` | Reset schema `public` on `TEST_DATABASE_URL`, migrate, and run the checks |
 
 The Supabase database is already named `postgres`. These commands do not create a database.
@@ -62,13 +65,12 @@ With the anon key the site can:
 - Read `areas`.
 - Read `properties` and `properties_with_days_left` only when `status` is `active` and the row is not archived. That includes `image_url`, `image_source`, `image_is_illustrative`, `image_captured_at`, `days_left`, `days_to_auction`, `gush`, `helka`, `sub_helka`, `rooms`, `lat`, and `lng`. It does not include `reviewed_at`, `reviewed_by`, `legacy_unreviewed`, `geo_source`, `geo_precision`, `geocoded_at`, `parcel_source`, or the lawyer-outreach columns (`outreach_status`, `outreach_sent_at`, `outreach_replied_at`, `outreach_reply_has_documents`, `outreach_reply_summary`, `outreach_reply_count`, `not_receivership`), and anon cannot select those columns on `properties`. The view runs as the caller, so the same filter applies. When `image_is_illustrative` is true, the UI must say the photo is of the area, not of the property. Anon has `SELECT` only on `properties_with_days_left` and on `receivers_public`. `authenticated` may `SELECT` the property view, but it has no row policy on `properties`, so that read returns no rows. Table policies are unchanged.
 - Read a receiver's `id`, `name`, and `law_firm` from `receivers_public` (or those columns on `receivers`). Email and phone on the receiver directory are not granted. The public contact for a listing is `properties.lawyer_email` and `properties.lawyer_phone`. Anon can read the phone the same way it can read the email.
-- Insert into `subscribers` and `subscriber_preferences` for the signup form.
-
-Generate both UUIDs in the browser and send them on the insert. Anon cannot read those tables back, so `.insert().select()` fails and a preference row needs the subscriber id the client already chose.
+- Call `subscribe_to_alerts`, `confirm_subscription`, and `unsubscribe_alerts` for alert signup (migration 020). Since 020 anon has no grant on `subscribers` or `subscriber_preferences`.
+- Call `track_site_event` for analytics (migration 021). Anon cannot read `site_events`.
 
 Anon cannot:
 
-- Read, update, or delete subscribers, preferences, alerts, `schema_migrations`, or `property_outreach_log`.
+- Read, insert, update, or delete subscribers, preferences, alerts, `site_events`, `schema_migrations`, or `property_outreach_log`.
 - Select the lawyer-outreach columns on `properties`.
 - Insert, update, or delete properties, areas, or receivers.
 - See listings that are still `new`, `pending_approval`, `closed`, `not_relevant`, or archived.
@@ -117,7 +119,7 @@ Set `SUPABASE_SERVICE_ROLE_KEY` and `SUPABASE_URL` (or `NEXT_PUBLIC_SUPABASE_URL
 psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/verify_012_property_documents.sql
 ```
 
-Migrations are plain SQL, applied in filename order inside a transaction, and recorded in `schema_migrations` with a checksum. Do not edit a file after it has been applied. The migrate runner does not apply down migrations. `010_admin_review.sql` and `012_property_documents.sql` keep a commented rollback at the bottom of the file for a manual revert.
+Migrations are plain SQL, applied in filename order inside a transaction, and recorded in `schema_migrations` with a checksum. Do not edit a file after it has been applied. There is no `013`: the number was reserved for admin RPCs in the 19/10 plan and never used, and numbers are not reused. The migrate runner does not apply down migrations. `010_admin_review.sql` and `012_property_documents.sql` keep a commented rollback at the bottom of the file for a manual revert.
 
 ## Schema
 
@@ -198,7 +200,7 @@ Before each insert or update, a trigger writes:
 
 ### Subscribers and preferences
 
-`subscribers`: `name`, `email` (unique), optional `phone`, `preferred_channel` (`email`, `sms`, `whatsapp`), `signed_up_at`, `subscription_status` (`active`, `paused`, `cancelled`).
+`subscribers`: optional `name` (required before 020), `email` (unique, also case-insensitively since 020), optional `phone`, `preferred_channel` (`email`, `sms`, `whatsapp`), `signed_up_at`, `subscription_status` (`active`, `paused`, `cancelled`), and from 020 the confirmation, consent, and unsubscribe columns described under [Alert signups](#alert-signups-migration-020).
 
 `subscriber_preferences`: many rows per subscriber. Each row needs an `area_id` and/or an `address`. `property_type`, `min_price`, and `max_price` are optional filters. A row with both area and address must match both.
 
@@ -206,7 +208,7 @@ Before each insert or update, a trigger writes:
 
 `alerts`: `property_id`, `subscriber_id`, `channel`, `status` (`pending`, `sent`, `failed`), `sent_at`. Unique on `(property_id, subscriber_id)`.
 
-When a property is inserted as `active`, or its status changes to `active`, and it is not archived, `create_alerts_for_property` inserts one pending alert per matching **active** subscriber. Approving a legacy row that is already `active` does not create a second alert. `channel` is a snapshot of `preferred_channel` at that moment. Activating the same property again does not create a second alert.
+When a property is inserted as `active`, or its status changes to `active`, and it is not archived, `create_alerts_for_property` inserts one pending alert per matching **active, confirmed** subscriber (`email_confirmed_at` set; migration 020). Approving a legacy row that is already `active` does not create a second alert. `channel` is a snapshot of `preferred_channel` at that moment. Activating the same property again does not create a second alert.
 
 A preference matches when:
 
@@ -291,6 +293,21 @@ Structured facts from an appraisal or tender document. Design: [docs/appraisal-f
 
 `test/schema.test.ts` covers the grants, shape checks, guard, approval, and the view. This migration was not applied to the hosted database from the repository.
 
+### Alert signups (migration 020)
+
+Buyers pick cities and get an email when a listing there goes live. Build plan for sending: [docs/alerts-plan.md](docs/alerts-plan.md). No email is sent yet.
+
+- `subscribe_to_alerts(p_email, p_area_ids, p_consent_version, p_name, p_property_type, p_min_price, p_max_price)` is the only signup path (anon). It lowercases the email, needs 1–30 known areas and a consent version, and raises SQLSTATE `22023` on bad input. It returns nothing, and answers the same for a new and a known address. A known address that is not confirmed and active gets its preferences replaced and must confirm again; a confirmed, active subscriber is not changed.
+- `issue_subscriber_confirmation(subscriber_id)` (`service_role` only) returns a one-time 64-hex token valid for 7 days, or null when the subscriber is confirmed, cancelled, or got a token in the last 24 hours. Only `sha256` of the token is stored.
+- `confirm_subscription(token)` (anon) sets `email_confirmed_at` and spends the token. `/alerts/confirm?token=…` calls it from a button, not on page load, because mail scanners open links.
+- `unsubscribe_alerts(unsubscribe_token)` (anon) sets `subscription_status = 'cancelled'`. `/alerts/unsubscribe?token=…` calls it from a button. Signing up again needs a new confirmation.
+- `consent_version` and `consented_at` record what the person agreed to. The text is `CONSENT_TEXT` in `web/src/lib/validate.ts`.
+- Subscribers who signed up before 020 stay unconfirmed and get no alerts until they confirm.
+
+### Site events (migration 021)
+
+First-party analytics without personal data: [docs/analytics.md](docs/analytics.md). `site_events` holds listing views, clicks on the firm's email or phone, document opens, and signup events, with the path (no query string) and the referrer host only. No IP, user agent, or visitor id. `track_site_event(event, property_id, path, referrer_host)` is the only write (anon); it drops events about a listing that is not public. `site_event_daily` counts events per Israel-time day, event, listing, and law firm, for admins, `service_role`, and the owner. Page views come from Vercel Web Analytics in `web/`.
+
 ## Indexes
 
 - `properties (auction_at)`
@@ -359,7 +376,9 @@ Create a **second** Supabase project for tests and paste its direct (or session-
 - `DELETE` on `properties` fails and the row remains
 - dedup uses the normalized address and the Jerusalem auction date
 - becoming `active` creates one alert per matching subscriber, and a second activation does not duplicate it. The test session is the table owner, which may still set `status` directly; `db/verify_010_admin_review.sql` covers the application-role rejection and `approve_property`
-- anon, simulated with `SET ROLE` and `request.jwt.claims`, can only read active listings and can insert a signup; `service_role` can read alerts and hidden listings
+- anon, simulated with `SET ROLE` and `request.jwt.claims`, can only read active listings and cannot insert into the signup tables; `service_role` can read alerts and hidden listings
+- signup through `subscribe_to_alerts`, confirmation tokens, unsubscribe, and alerts only for confirmed subscribers (020)
+- analytics events are written only through `track_site_event` and read only by admins (021)
 
 - original ads are hidden from anon and from non-admins, a file registers only after it is uploaded, the same file is stored once, links and unlinks are kept and audited, and nothing is deleted
 

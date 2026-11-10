@@ -111,8 +111,8 @@ async function insertSubscriber(options: {
   status?: string;
 }): Promise<string> {
   const row = await one<{ id: string }>(
-    `INSERT INTO subscribers (name, email, preferred_channel, subscription_status)
-     VALUES ($1, $2, $3, $4)
+    `INSERT INTO subscribers (name, email, preferred_channel, subscription_status, email_confirmed_at)
+     VALUES ($1, $2, $3, $4, now())
      RETURNING id`,
     [options.name, options.email, options.channel ?? 'email', options.status ?? 'active'],
   );
@@ -182,10 +182,12 @@ before(async () => {
     '017_property_photos.sql',
     '018_geocode_cache.sql',
     '019_property_appraisal_facts.sql',
+    '020_alert_signups.sql',
+    '021_site_events.sql',
   ]);
   const second = await migrate(url);
   assert.deepEqual(second.applied, []);
-  assert.equal(second.skipped.length, 18);
+  assert.equal(second.skipped.length, 20);
   pool = new pg.Pool({
     ...pgConfig(url),
     options: '-c search_path=public',
@@ -880,7 +882,7 @@ describe('receiver-sale schema', { concurrency: 1 }, () => {
     assert.ok(view.reloptions?.includes('security_invoker=true'));
   });
 
-  it('lets anon read active listings, areas, and receiver names, and insert a signup', async () => {
+  it('lets anon read active listings, areas, and receiver names, and not insert signups directly', async () => {
     const areaId = await insertArea('חיפה');
     await pool.query(
       `INSERT INTO receivers (name, law_firm, email, phone)
@@ -981,29 +983,16 @@ describe('receiver-sale schema', { concurrency: 1 }, () => {
        VALUES ('a@b.co', 'Firm', 'Secret 9', 'חיפה', 'apartment')`,
     );
 
-    const subscriberId = '30000000-0000-4000-8000-000000000099';
-    const preferenceId = '40000000-0000-4000-8000-000000000099';
-    await withRole('anon', async (client) => {
-      await client.query(
-        `INSERT INTO subscribers (id, name, email) VALUES ($1, 'Michal', 'michal-rls@example.com')`,
-        [subscriberId],
-      );
-      await client.query(
-        `INSERT INTO subscriber_preferences (id, subscriber_id, area_id) VALUES ($1, $2, $3)`,
-        [preferenceId, subscriberId, areaId],
-      );
-      await client.query('RESET ROLE');
-      const saved = await client.query(
-        'SELECT email FROM subscribers WHERE id = $1',
-        [subscriberId],
-      );
-      assert.equal(saved.rows[0]?.email, 'michal-rls@example.com');
-      const preference = await client.query(
-        'SELECT area_id FROM subscriber_preferences WHERE id = $1',
-        [preferenceId],
-      );
-      assert.equal(preference.rows[0]?.area_id, areaId);
-    });
+    // Signup goes through subscribe_to_alerts (020), not a direct insert.
+    await expectRoleDenied(
+      'anon',
+      `INSERT INTO subscribers (name, email) VALUES ('Michal', 'michal-rls@example.com')`,
+    );
+    await expectRoleDenied(
+      'anon',
+      `INSERT INTO subscriber_preferences (subscriber_id, area_id) VALUES (gen_random_uuid(), $1)`,
+      [areaId],
+    );
   });
 
   it('hides alerts and schema_migrations from anon and leaves them open to service_role', async () => {
@@ -2839,5 +2828,300 @@ describe('appraisal facts (019)', { concurrency: 1 }, () => {
       () => asService((client) => publish(client, '00000000-0000-4000-8000-000000000000')),
       'P0002',
     );
+  });
+});
+
+/** Like withRole, but commits, so the next query sees the effect. */
+async function committedAs<T>(
+  role: 'anon' | 'authenticated' | 'service_role',
+  run: (client: pg.PoolClient) => Promise<T>,
+): Promise<T> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(`SELECT set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ role })]);
+    await client.query(`SET LOCAL ROLE ${role}`);
+    const result = await run(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+describe('alert signups (020)', { concurrency: 1 }, () => {
+  beforeEach(async () => {
+    await pool.query(`
+      TRUNCATE alerts, subscriber_preferences, properties, subscribers, receivers, areas
+      RESTART IDENTITY CASCADE
+    `);
+  });
+
+  const SUBSCRIBE = `SELECT subscribe_to_alerts(
+    p_email => $1, p_area_ids => $2::uuid[], p_consent_version => 'alerts-v1',
+    p_name => $3, p_property_type => $4::property_type, p_min_price => $5, p_max_price => $6)`;
+
+  async function subscribe(email: string, areaIds: string[], name: string | null = null): Promise<void> {
+    await committedAs('anon', (client) => client.query(SUBSCRIBE, [email, areaIds, name, null, null, null]));
+  }
+
+  async function subscriberRow(email: string) {
+    return one<{
+      id: string;
+      email: string;
+      name: string | null;
+      subscription_status: string;
+      email_confirmed_at: Date | null;
+      consent_version: string | null;
+      consented_at: Date | null;
+      unsubscribe_token: string;
+      confirm_token_hash: Buffer | null;
+    }>(
+      `SELECT id, email, name, subscription_status::text AS subscription_status, email_confirmed_at,
+              consent_version, consented_at, unsubscribe_token, confirm_token_hash
+       FROM subscribers WHERE lower(email) = lower($1)`,
+      [email],
+    );
+  }
+
+  async function areasOf(subscriberId: string): Promise<string[]> {
+    const result = await pool.query<{ area_id: string }>(
+      'SELECT area_id FROM subscriber_preferences WHERE subscriber_id = $1 ORDER BY area_id',
+      [subscriberId],
+    );
+    return result.rows.map((row) => row.area_id);
+  }
+
+  it('stores an unconfirmed subscriber with consent and one preference per city', async () => {
+    const haifa = await insertArea('חיפה');
+    const acre = await insertArea('עכו');
+    await subscribe('  Buyer@Example.com ', [haifa, acre, haifa]);
+
+    const row = await subscriberRow('buyer@example.com');
+    assert.equal(row.email, 'buyer@example.com');
+    assert.equal(row.name, null);
+    assert.equal(row.subscription_status, 'active');
+    assert.equal(row.email_confirmed_at, null);
+    assert.equal(row.consent_version, 'alerts-v1');
+    assert.ok(row.consented_at);
+    assert.ok(row.unsubscribe_token);
+    assert.deepEqual(await areasOf(row.id), [haifa, acre].sort());
+  });
+
+  it('rejects bad input with 22023 and stores nothing', async () => {
+    const haifa = await insertArea('חיפה');
+    const cases: Array<[string, unknown[]]> = [
+      ['not-an-email', [[haifa], null, null, null, null]],
+      ['a@b.co', [[], null, null, null, null]],
+      ['a@b.co', [['00000000-0000-4000-8000-000000000000'], null, null, null, null]],
+      ['a@b.co', [[haifa], null, null, 500, 100]],
+    ];
+    for (const [email, rest] of cases) {
+      await withRole('anon', async (client) => {
+        await expectPgCode(() => client.query(SUBSCRIBE, [email, ...rest]), '22023');
+      });
+    }
+    await withRole('anon', async (client) => {
+      await expectPgCode(
+        () => client.query(`SELECT subscribe_to_alerts('a@b.co', $1::uuid[], '  ')`, [[haifa]]),
+        '22023',
+      );
+    });
+    assert.equal((await pool.query('SELECT 1 FROM subscribers')).rowCount, 0);
+  });
+
+  it('answers the same for a known address and never changes a confirmed one', async () => {
+    const haifa = await insertArea('חיפה');
+    const acre = await insertArea('עכו');
+    await subscribe('buyer@example.com', [haifa], 'Dana');
+    const first = await subscriberRow('buyer@example.com');
+
+    // Not confirmed yet: a second signup replaces the cities.
+    await subscribe('BUYER@example.com', [acre]);
+    assert.deepEqual(await areasOf(first.id), [acre]);
+    assert.equal((await subscriberRow('buyer@example.com')).name, 'Dana');
+
+    // Confirmed: a signup with the same address changes nothing and does not fail.
+    await pool.query('UPDATE subscribers SET email_confirmed_at = now() WHERE id = $1', [first.id]);
+    await subscribe('buyer@example.com', [haifa]);
+    assert.deepEqual(await areasOf(first.id), [acre]);
+    assert.equal((await pool.query('SELECT 1 FROM subscribers')).rowCount, 1);
+  });
+
+  it('issues one confirmation token a day, confirms with it once, and stores only its hash', async () => {
+    const haifa = await insertArea('חיפה');
+    await subscribe('buyer@example.com', [haifa]);
+    const { id } = await subscriberRow('buyer@example.com');
+
+    await expectRoleDenied('anon', 'SELECT issue_subscriber_confirmation($1)', [id]);
+    const token = await committedAs('service_role', async (client) => {
+      const result = await client.query<{ token: string | null }>(
+        'SELECT issue_subscriber_confirmation($1) AS token',
+        [id],
+      );
+      return result.rows[0]?.token ?? null;
+    });
+    assert.match(token ?? '', /^[0-9a-f]{64}$/);
+    const stored = await subscriberRow('buyer@example.com');
+    assert.ok(stored.confirm_token_hash);
+    assert.notEqual(stored.confirm_token_hash?.toString('hex'), token);
+
+    const again = await committedAs('service_role', (client) =>
+      client.query<{ token: string | null }>('SELECT issue_subscriber_confirmation($1) AS token', [id]),
+    );
+    assert.equal(again.rows[0]?.token, null);
+
+    const confirm = (value: string) =>
+      committedAs('anon', async (client) => {
+        const result = await client.query<{ ok: boolean }>('SELECT confirm_subscription($1) AS ok', [value]);
+        return result.rows[0]?.ok;
+      });
+    assert.equal(await confirm('f'.repeat(64)), false);
+    assert.equal(await confirm('not a token'), false);
+    assert.equal(await confirm(token ?? ''), true);
+    assert.equal(await confirm(token ?? ''), false);
+
+    const confirmed = await subscriberRow('buyer@example.com');
+    assert.ok(confirmed.email_confirmed_at);
+    assert.equal(confirmed.confirm_token_hash, null);
+  });
+
+  it('refuses an expired confirmation token', async () => {
+    const haifa = await insertArea('חיפה');
+    await subscribe('buyer@example.com', [haifa]);
+    const { id } = await subscriberRow('buyer@example.com');
+    const token = (await one<{ token: string }>('SELECT issue_subscriber_confirmation($1) AS token', [id])).token;
+    await pool.query(
+      `UPDATE subscribers SET confirm_token_expires_at = now() - interval '1 minute' WHERE id = $1`,
+      [id],
+    );
+    const result = await committedAs('anon', (client) =>
+      client.query<{ ok: boolean }>('SELECT confirm_subscription($1) AS ok', [token]),
+    );
+    assert.equal(result.rows[0]?.ok, false);
+  });
+
+  it('creates alerts only for confirmed, active subscribers', async () => {
+    const haifa = await insertArea('חיפה');
+    await subscribe('pending@example.com', [haifa]);
+    await subscribe('confirmed@example.com', [haifa]);
+    const confirmed = await subscriberRow('confirmed@example.com');
+    await pool.query('UPDATE subscribers SET email_confirmed_at = now() WHERE id = $1', [confirmed.id]);
+
+    const propertyId = await insertProperty({ address: 'הנשיא 1, חיפה', city: 'חיפה', areaId: haifa, status: 'active' });
+    const alerts = await pool.query<{ subscriber_id: string }>(
+      'SELECT subscriber_id FROM alerts WHERE property_id = $1',
+      [propertyId],
+    );
+    assert.deepEqual(alerts.rows.map((row) => row.subscriber_id), [confirmed.id]);
+  });
+
+  it('unsubscribes with the token, stops alerts, and needs a new confirmation to come back', async () => {
+    const haifa = await insertArea('חיפה');
+    await subscribe('buyer@example.com', [haifa]);
+    const row = await subscriberRow('buyer@example.com');
+    await pool.query('UPDATE subscribers SET email_confirmed_at = now() WHERE id = $1', [row.id]);
+
+    const unsubscribe = (token: string) =>
+      committedAs('anon', async (client) => {
+        const result = await client.query<{ ok: boolean }>('SELECT unsubscribe_alerts($1) AS ok', [token]);
+        return result.rows[0]?.ok;
+      });
+    assert.equal(await unsubscribe('00000000-0000-4000-8000-000000000000'), false);
+    assert.equal(await unsubscribe(row.unsubscribe_token), true);
+    assert.equal(await unsubscribe(row.unsubscribe_token), true);
+    assert.equal((await subscriberRow('buyer@example.com')).subscription_status, 'cancelled');
+
+    await insertProperty({ address: 'הנשיא 2, חיפה', city: 'חיפה', areaId: haifa, status: 'active' });
+    assert.equal((await pool.query('SELECT 1 FROM alerts')).rowCount, 0);
+
+    await subscribe('buyer@example.com', [haifa]);
+    const back = await subscriberRow('buyer@example.com');
+    assert.equal(back.subscription_status, 'active');
+    assert.equal(back.email_confirmed_at, null);
+  });
+
+  it('keeps subscribers unreadable and unwritable for anon', async () => {
+    await expectRoleDenied('anon', 'SELECT unsubscribe_token FROM subscribers');
+    await expectRoleDenied('anon', `INSERT INTO subscribers (email) VALUES ('x@example.com')`);
+    await expectRoleDenied('authenticated', `INSERT INTO subscribers (email) VALUES ('x@example.com')`);
+  });
+});
+
+describe('site events (021)', { concurrency: 1 }, () => {
+  beforeEach(async () => {
+    await pool.query(`
+      TRUNCATE site_events, audit_log, admin_users, alerts, subscriber_preferences, properties,
+        subscribers, receivers, areas
+      RESTART IDENTITY CASCADE
+    `);
+    await pool.query(`INSERT INTO admin_users (user_id, email) VALUES ($1, 'or@example.org')`, [ADMIN_ID]);
+  });
+
+  const TRACK = 'SELECT track_site_event($1, $2::uuid, $3, $4)';
+
+  it('records events about public listings and drops events about hidden ones', async () => {
+    const active = await insertProperty({ address: 'Public 1', status: 'active' });
+    const pending = await insertProperty({ address: 'Pending 2', status: 'pending_approval' });
+
+    await committedAs('anon', async (client) => {
+      await client.query(TRACK, ['property_view', active, `/properties/${active}`, 'Google.com']);
+      await client.query(TRACK, ['contact_email_click', active, null, null]);
+      await client.query(TRACK, ['property_view', pending, null, null]);
+      await client.query(TRACK, ['property_view', '00000000-0000-4000-8000-000000000000', null, null]);
+      await client.query(TRACK, ['alert_signup', null, '/alerts', null]);
+    });
+
+    const rows = await pool.query<{ event: string; property_id: string | null; referrer_host: string | null }>(
+      'SELECT event, property_id, referrer_host FROM site_events ORDER BY id',
+    );
+    assert.deepEqual(rows.rows, [
+      { event: 'property_view', property_id: active, referrer_host: 'google.com' },
+      { event: 'contact_email_click', property_id: active, referrer_host: null },
+      { event: 'alert_signup', property_id: null, referrer_host: null },
+    ]);
+  });
+
+  it('rejects unknown events and malformed values with 22023', async () => {
+    const active = await insertProperty({ address: 'Public 1', status: 'active' });
+    const bad: unknown[][] = [
+      ['made_up', null, null, null],
+      ['property_view', null, null, null],
+      ['alert_signup', active, null, null],
+      ['alert_signup', null, null, 'https://evil.example/path'],
+    ];
+    for (const params of bad) {
+      await withRole('anon', async (client) => {
+        await expectPgCode(() => client.query(TRACK, params), '22023');
+      });
+    }
+  });
+
+  it('lets only admins, service_role, and the owner read events and daily counts', async () => {
+    const active = await insertProperty({ address: 'Public 1', status: 'active' });
+    await one('SELECT track_site_event($1, $2)', ['contact_phone_click', active]);
+
+    await expectRoleDenied('anon', 'SELECT * FROM site_events');
+    await expectRoleDenied('anon', 'SELECT * FROM site_event_daily');
+    await expectRoleDenied('anon', `INSERT INTO site_events (event) VALUES ('alert_signup')`);
+    await expectRoleDenied('service_role', `INSERT INTO site_events (event) VALUES ('alert_signup')`);
+
+    const outsider = await asUser('22222222-2222-4222-8222-222222222222', (client) =>
+      client.query('SELECT * FROM site_event_daily'),
+    );
+    assert.equal(outsider.rowCount, 0);
+
+    const admin = await asUser(ADMIN_ID, (client) =>
+      client.query<{ event: string; law_firm: string; events: number }>(
+        'SELECT event, law_firm, events FROM site_event_daily',
+      ),
+    );
+    assert.deepEqual(admin.rows, [{ event: 'contact_phone_click', law_firm: 'Example Law', events: 1 }]);
+
+    const service = await committedAs('service_role', (client) => client.query('SELECT id FROM site_events'));
+    assert.equal(service.rowCount, 1);
   });
 });

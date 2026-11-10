@@ -117,12 +117,15 @@ export type PropertyWithDaysLeft = Property & {
 
 export type Subscriber = {
   id: string;
-  name: string;
+  /** Optional since migration 020. */
+  name: string | null;
   email: string;
   phone: string | null;
   preferred_channel: ContactChannel;
   signed_up_at: string;
   subscription_status: SubscriptionStatus;
+  /** Null until the person clicks the emailed confirmation link (migration 020). */
+  email_confirmed_at: string | null;
   created_at: string;
   updated_at: string;
 };

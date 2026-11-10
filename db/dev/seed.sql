@@ -39,14 +39,21 @@ FROM (
 ) AS v(id, name, law_firm, email, phone)
 WHERE NOT EXISTS (SELECT 1 FROM receivers existing WHERE existing.id = v.id);
 
-INSERT INTO subscribers (id, name, email, phone, preferred_channel, subscription_status)
+-- Demo subscribers count as confirmed (migration 020) so the seed shows an alert.
+INSERT INTO subscribers (
+  id, name, email, phone, preferred_channel, subscription_status,
+  email_confirmed_at, consent_version, consented_at
+)
 SELECT
   v.id,
   v.name,
   v.email,
   v.phone,
   v.preferred_channel::contact_channel,
-  v.subscription_status::subscription_status
+  v.subscription_status::subscription_status,
+  now(),
+  'dev-seed',
+  now()
 FROM (
   VALUES
     (

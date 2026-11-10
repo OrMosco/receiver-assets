@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { TrackedLink } from "@/components/analytics";
 import { buttonClass } from "@/components/button";
 import { AuctionCountdownBadge } from "@/components/days-left-badge";
 import { BellIcon, CalendarCheckIcon, CalendarIcon, FileIcon, GavelIcon } from "@/components/icons";
@@ -85,18 +86,30 @@ export function PriceCard({ property }: { property: PropertyDetail }) {
         <div className="flex flex-col items-start gap-1 pt-1 text-body">
           {property.lawyer_email ? (
             mailto ? (
-              <a href={mailto} dir="ltr" className="text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <TrackedLink
+                href={mailto}
+                event="contact_email_click"
+                propertyId={property.id}
+                dir="ltr"
+                className="text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
                 {property.lawyer_email}
-              </a>
+              </TrackedLink>
             ) : (
               <span dir="ltr">{property.lawyer_email}</span>
             )
           ) : null}
           {property.lawyer_phone ? (
             tel ? (
-              <a href={tel} dir="ltr" className="text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <TrackedLink
+                href={tel}
+                event="contact_phone_click"
+                propertyId={property.id}
+                dir="ltr"
+                className="text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
                 {property.lawyer_phone}
-              </a>
+              </TrackedLink>
             ) : (
               <span dir="ltr">{property.lawyer_phone}</span>
             )
@@ -191,7 +204,7 @@ export function AuctionCard({ property }: { property: PropertyDetail }) {
 }
 
 /** One chip per document type in a single scrolling row. Hidden when there are no documents. */
-export function DocumentsCard({ chips }: { chips: readonly DocumentChip[] }) {
+export function DocumentsCard({ chips, propertyId }: { chips: readonly DocumentChip[]; propertyId: string }) {
   if (chips.length === 0) return null;
   return (
     <section className={card} aria-labelledby="documents-heading">
@@ -204,14 +217,16 @@ export function DocumentsCard({ chips }: { chips: readonly DocumentChip[] }) {
       <ul className="flex flex-nowrap gap-2 overflow-x-auto pb-1" aria-label="סוגי המסמכים">
           {chips.map((chip) => (
             <li key={chip.key} className="shrink-0">
-              <a
+              <TrackedLink
                 href={chip.href}
+                event="document_open"
+                propertyId={propertyId}
                 {...(chip.external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
                 className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border px-3 text-chip whitespace-nowrap text-foreground hover:bg-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <FileIcon className="h-3.5 w-3.5 shrink-0 text-primary" />
                 {chip.label}
-              </a>
+              </TrackedLink>
             </li>
           ))}
       </ul>

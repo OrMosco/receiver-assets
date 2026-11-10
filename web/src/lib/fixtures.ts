@@ -281,6 +281,7 @@ function subscriber(
     preferred_channel: preferredChannel,
     signed_up_at: SEED_TIMESTAMP,
     subscription_status: subscriptionStatus,
+    email_confirmed_at: SEED_TIMESTAMP,
     created_at: SEED_TIMESTAMP,
     updated_at: SEED_TIMESTAMP,
   };
