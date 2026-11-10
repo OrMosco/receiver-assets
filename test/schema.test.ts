@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import pg from 'pg';
+import { buildOutbox } from '../src/alerts/outbox.ts';
 import { archiveExpired } from '../src/archive.ts';
 import { LIST_PENDING_SQL, UPDATE_LOCATION_SQL } from '../src/geocode/persist.ts';
 import { pgConfig } from '../src/connection.ts';
@@ -184,10 +185,11 @@ before(async () => {
     '019_property_appraisal_facts.sql',
     '020_alert_signups.sql',
     '021_site_events.sql',
+    '022_alert_frequency.sql',
   ]);
   const second = await migrate(url);
   assert.deepEqual(second.applied, []);
-  assert.equal(second.skipped.length, 20);
+  assert.equal(second.skipped.length, 21);
   pool = new pg.Pool({
     ...pgConfig(url),
     options: '-c search_path=public',
@@ -3123,5 +3125,149 @@ describe('site events (021)', { concurrency: 1 }, () => {
 
     const service = await committedAs('service_role', (client) => client.query('SELECT id FROM site_events'));
     assert.equal(service.rowCount, 1);
+  });
+});
+
+describe('alert frequency and outbox (022)', { concurrency: 1 }, () => {
+  beforeEach(async () => {
+    await pool.query(`
+      TRUNCATE alerts, subscriber_preferences, properties, subscribers, receivers, areas
+      RESTART IDENTITY CASCADE
+    `);
+  });
+
+  async function confirmedSubscriber(email: string, areaId: string, frequency: string, lastSent: string | null = null) {
+    await committedAs('anon', (client) =>
+      client.query(
+        `SELECT subscribe_to_alerts(p_email => $1, p_area_ids => ARRAY[$2]::uuid[],
+           p_consent_version => 'alerts-v1', p_frequency => $3::alert_frequency)`,
+        [email, areaId, frequency],
+      ),
+    );
+    const row = await one<{ id: string }>(
+      `UPDATE subscribers SET email_confirmed_at = now(), last_alert_email_at = $2
+       WHERE email = $1 RETURNING id`,
+      [email, lastSent],
+    );
+    return row.id;
+  }
+
+  async function outbox(now: string) {
+    const result = await pool.query<{ email: string; alert_ids: string[]; listings: Array<{ address: string }> }>(
+      'SELECT email, alert_ids, listings FROM alert_outbox($1) ORDER BY email',
+      [now],
+    );
+    return result.rows;
+  }
+
+  it('stores the chosen frequency, immediate by default', async () => {
+    const haifa = await insertArea('חיפה');
+    await committedAs('anon', (client) =>
+      client.query(`SELECT subscribe_to_alerts('a@example.com', ARRAY[$1]::uuid[], 'alerts-v1')`, [haifa]),
+    );
+    await confirmedSubscriber('w@example.com', haifa, 'weekly');
+    const rows = await pool.query<{ email: string; alert_frequency: string }>(
+      'SELECT email, alert_frequency::text AS alert_frequency FROM subscribers ORDER BY email',
+    );
+    assert.deepEqual(rows.rows, [
+      { email: 'a@example.com', alert_frequency: 'immediate' },
+      { email: 'w@example.com', alert_frequency: 'weekly' },
+    ]);
+    await withRole('anon', async (client) => {
+      await expectPgCode(
+        () => client.query(`SELECT subscribe_to_alerts('b@example.com', ARRAY[$1]::uuid[], 'v1', p_frequency => 'hourly')`, [haifa]),
+        '22P02',
+      );
+    });
+  });
+
+  it('puts due subscribers in the outbox, one email each, by frequency', async () => {
+    const haifa = await insertArea('חיפה');
+    await confirmedSubscriber('immediate@example.com', haifa, 'immediate', '2026-11-10T07:00:00Z');
+    await confirmedSubscriber('daily-today@example.com', haifa, 'daily', '2026-11-10T06:00:00Z');
+    await confirmedSubscriber('daily-yesterday@example.com', haifa, 'daily', '2026-11-09T21:00:00Z');
+    await confirmedSubscriber('daily-after-midnight@example.com', haifa, 'daily', '2026-11-09T22:30:00Z');
+    await confirmedSubscriber('weekly-recent@example.com', haifa, 'weekly', '2026-11-06T09:00:00Z');
+    await confirmedSubscriber('weekly-old@example.com', haifa, 'weekly', '2026-11-03T09:00:00Z');
+    await insertProperty({ address: 'הנשיא 1', city: 'חיפה', areaId: haifa, status: 'active' });
+    await insertProperty({ address: 'הנשיא 2', city: 'חיפה', areaId: haifa, status: 'active' });
+
+    // Israel is UTC+2 in November. 10/11 08:00 UTC is 10:00 in Israel; 21:00 UTC on
+    // 9/11 was 23:00 on 9/11 there (yesterday), and 22:30 UTC was 00:30 on 10/11 (today).
+    const due = await outbox('2026-11-10T08:00:00Z');
+    assert.deepEqual(
+      due.map((row) => row.email),
+      ['daily-yesterday@example.com', 'immediate@example.com', 'weekly-old@example.com'],
+    );
+    const immediate = due.find((row) => row.email === 'immediate@example.com');
+    assert.equal(immediate?.alert_ids.length, 2);
+    assert.deepEqual(immediate?.listings.map((listing) => listing.address).sort(), ['הנשיא 1', 'הנשיא 2']);
+  });
+
+  it('leaves out unconfirmed subscribers and listings that are no longer public', async () => {
+    const haifa = await insertArea('חיפה');
+    await confirmedSubscriber('buyer@example.com', haifa, 'immediate');
+    const gone = await insertProperty({ address: 'הנשיא 3', city: 'חיפה', areaId: haifa, status: 'active' });
+    await pool.query(`UPDATE properties SET is_archived = true, archived_at = now() WHERE id = $1`, [gone]);
+    assert.deepEqual(await outbox(new Date().toISOString()), []);
+  });
+
+  it('marks alerts sent, moves the subscriber clock, and retries a failure twice', async () => {
+    const haifa = await insertArea('חיפה');
+    const buyer = await confirmedSubscriber('buyer@example.com', haifa, 'daily');
+    await insertProperty({ address: 'הנשיא 1', city: 'חיפה', areaId: haifa, status: 'active' });
+    await insertProperty({ address: 'הנשיא 2', city: 'חיפה', areaId: haifa, status: 'active' });
+    const [first, second] = (await pool.query<{ id: string }>('SELECT id FROM alerts ORDER BY created_at, id')).rows.map((row) => row.id);
+
+    await expectRoleDenied('anon', 'SELECT mark_alerts_sent($1::uuid[])', [[first]]);
+    await expectRoleDenied('anon', 'SELECT * FROM alert_outbox()');
+    await expectRoleDenied('anon', 'SELECT * FROM confirmation_outbox()');
+
+    const sent = await committedAs('service_role', (client) =>
+      client.query<{ count: number }>(`SELECT mark_alerts_sent($1::uuid[], '2026-11-10T08:00:00Z') AS count`, [[first]]),
+    );
+    assert.equal(sent.rows[0]?.count, 1);
+    const clock = await one<{ last_alert_email_at: Date }>('SELECT last_alert_email_at FROM subscribers WHERE id = $1', [buyer]);
+    assert.equal(clock.last_alert_email_at.toISOString(), '2026-11-10T08:00:00.000Z');
+    assert.equal((await outbox('2026-11-10T09:00:00Z')).length, 0);
+    assert.equal((await outbox('2026-11-11T08:00:00Z')).length, 1);
+
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+      await one(`SELECT mark_alerts_failed($1::uuid[], 'bounced')`, [[second]]);
+    }
+    const failed = await one<{ status: string; attempts: number; last_error: string }>(
+      'SELECT status::text AS status, attempts, last_error FROM alerts WHERE id = $1',
+      [second],
+    );
+    assert.deepEqual(failed, { status: 'failed', attempts: 3, last_error: 'bounced' });
+  });
+
+  it('builds the outbox for the bots: confirmations issue a token, a dry run writes nothing', async () => {
+    const haifa = await insertArea('חיפה');
+    await committedAs('anon', (client) =>
+      client.query(`SELECT subscribe_to_alerts('new@example.com', ARRAY[$1]::uuid[], 'alerts-v1')`, [haifa]),
+    );
+    await confirmedSubscriber('buyer@example.com', haifa, 'immediate');
+    await insertProperty({ address: 'הנשיא 1', city: 'חיפה', areaId: haifa, status: 'active' });
+
+    const dry = await buildOutbox(url, { site: 'https://example.org', dryRun: true, limit: 10 });
+    assert.equal(dry.confirmations.length, 1);
+    assert.ok(dry.confirmations[0]?.email.body.includes('/alerts/confirm?token=<token>'));
+    assert.equal(dry.alerts.length, 1);
+    assert.equal(dry.alerts[0]?.email.to, 'buyer@example.com');
+    assert.equal(
+      (await one<{ sent: Date | null }>(`SELECT confirmation_sent_at AS sent FROM subscribers WHERE email = 'new@example.com'`)).sent,
+      null,
+    );
+
+    const real = await buildOutbox(url, { site: 'https://example.org', dryRun: false, limit: 10 });
+    const link = real.confirmations[0]?.email.body.match(/token=([0-9a-f]{64})/)?.[1];
+    assert.ok(link);
+    const again = await buildOutbox(url, { site: 'https://example.org', dryRun: false, limit: 10 });
+    assert.equal(again.confirmations.length, 0);
+    const confirmed = await committedAs('anon', (client) =>
+      client.query<{ ok: boolean }>('SELECT confirm_subscription($1) AS ok', [link]),
+    );
+    assert.equal(confirmed.rows[0]?.ok, true);
   });
 });

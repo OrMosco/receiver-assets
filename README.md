@@ -43,6 +43,8 @@ ALLOW_DEV_SEED=1 npm run seed
 | `npm run migrate:status` | Read-only: list each migration as applied, pending, modified, or unknown on `DATABASE_URL`. Exit code 1 when one is modified or unknown |
 | `npm run seed` | Load `db/dev/seed.sql` when `ALLOW_DEV_SEED=1`. Refuses `NODE_ENV=production`. |
 | `npm run archive` | Archive expired or closed properties |
+| `npm run alerts:outbox` | Build the confirmation and alert emails that are due, for Shalom to send (migration 022). `--dry-run` writes nothing; `--out <file>` saves them |
+| `npm run alerts:mark` | Record sent (`--sent <alert ids>`) or failed (`--failed <alert ids> --error "…"`) alert emails |
 | `npm run geocode` | Fill `lat`/`lng` from free sources: the block and parcel centroid, or the parcel found from the address. Does not overwrite `geo_source = manual` |
 | `npm run test:unit` | Tests that need no database: geocoder (mocked HTTP), migration status, seed guard, connection |
 | `npm test` | Reset schema `public` on `TEST_DATABASE_URL`, migrate, and run the checks |
@@ -303,6 +305,14 @@ Buyers pick cities and get an email when a listing there goes live. Build plan f
 - `unsubscribe_alerts(unsubscribe_token)` (anon) sets `subscription_status = 'cancelled'`. `/alerts/unsubscribe?token=…` calls it from a button. Signing up again needs a new confirmation.
 - `consent_version` and `consented_at` record what the person agreed to. The text is `CONSENT_TEXT` in `web/src/lib/validate.ts`.
 - Subscribers who signed up before 020 stay unconfirmed and get no alerts until they confirm.
+
+### Alert frequency and outbox (migration 022)
+
+- `subscribers.alert_frequency` is `immediate` (default), `daily`, or `weekly`, chosen in the signup form. `subscribe_to_alerts` takes it as `p_frequency`.
+- `alert_outbox(now, limit)` returns one row per confirmed, active subscriber who is due: every pending alert on a listing that is still public, grouped into one email. Daily means at most one email per Israel calendar day; weekly, at most one in 6 days (`alert_email_due`). Read-only.
+- `confirmation_outbox(now, limit)` returns unconfirmed subscribers from the last 30 days who may get a confirmation email now. Read-only; `issue_subscriber_confirmation` issues the token.
+- `mark_alerts_sent(ids, sent_at)` marks alerts sent and sets `subscribers.last_alert_email_at`. `mark_alerts_failed(ids, error)` counts `attempts`; the third failure marks the alert `failed`.
+- All four are `service_role` and owner only. For now Bobo runs `npm run alerts:outbox` and `npm run alerts:mark` and Shalom sends from the dedicated mailbox. The email text is in `src/alerts/render.ts`. Plan: [docs/alerts-plan.md](docs/alerts-plan.md).
 
 ### Site events (migration 021)
 

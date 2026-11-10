@@ -8,6 +8,8 @@ import { areaOptionLabel, propertyTypeLabel } from "@/lib/labels";
 import { compareAreas } from "@/lib/query";
 import { propertyTypes, type Area } from "@/lib/types";
 import {
+  alertFrequencies,
+  alertFrequencyLabels,
   CONSENT_TEXT,
   HONEYPOT_FIELD,
   initialSubscribeState,
@@ -113,6 +115,31 @@ export function AlertForm({ areas }: { areas: Area[] }) {
           ))}
         </div>
         <FieldError name="areaIds" error={errors.areaIds} />
+      </fieldset>
+
+      <fieldset>
+        <legend className="text-label tracking-wide text-muted uppercase">תדירות</legend>
+        <div className="mt-2 grid grid-cols-3 gap-2">
+          {alertFrequencies.map((frequency) => (
+            <label
+              key={frequency}
+              className="flex cursor-pointer flex-col gap-1 rounded-lg border border-border p-3 text-sm has-checked:border-primary has-checked:bg-tint"
+            >
+              <span className="flex items-center gap-2 font-medium text-foreground">
+                <input
+                  type="radio"
+                  name="frequency"
+                  value={frequency}
+                  defaultChecked={(values?.frequency || "immediate") === frequency}
+                  className="h-4 w-4 shrink-0 accent-primary"
+                />
+                {alertFrequencyLabels[frequency].label}
+              </span>
+              <span className="text-xs leading-5 text-muted">{alertFrequencyLabels[frequency].hint}</span>
+            </label>
+          ))}
+        </div>
+        <FieldError name="frequency" error={errors.frequency} />
       </fieldset>
 
       <Field label="סוג נכס" name="propertyType" error={errors.propertyType} hint="רשות. בלי בחירה, כל הסוגים.">

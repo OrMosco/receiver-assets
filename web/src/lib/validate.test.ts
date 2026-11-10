@@ -20,6 +20,7 @@ function raw(overrides: Partial<RawSubscribeInput> = {}): RawSubscribeInput {
     propertyType: "",
     minPrice: "",
     maxPrice: "",
+    frequency: "",
     consent: "yes",
     honeypot: "",
     ...overrides,
@@ -38,6 +39,7 @@ describe("alert signup input", () => {
       propertyType: null,
       minPrice: null,
       maxPrice: null,
+      frequency: "immediate",
       consentVersion: CONSENT_VERSION,
     });
   });
@@ -52,6 +54,16 @@ describe("alert signup input", () => {
     assert.equal(parsed.value.propertyType, "apartment");
     assert.equal(parsed.value.minPrice, 1_000_000);
     assert.equal(parsed.value.maxPrice, 2_000_000);
+  });
+
+  it("keeps the chosen frequency and refuses an unknown one", () => {
+    const daily = parseSubscribeInput(raw({ frequency: "daily" }));
+    assert.equal(daily.ok && daily.value.frequency, "daily");
+    const weekly = parseSubscribeInput(raw({ frequency: "weekly" }));
+    assert.equal(weekly.ok && weekly.value.frequency, "weekly");
+    const hourly = parseSubscribeInput(raw({ frequency: "hourly" }));
+    assert.equal(hourly.ok, false);
+    if (!hourly.ok) assert.ok(hourly.fieldErrors.frequency);
   });
 
   it("refuses a signup without consent", () => {

@@ -126,6 +126,8 @@ export type Subscriber = {
   subscription_status: SubscriptionStatus;
   /** Null until the person clicks the emailed confirmation link (migration 020). */
   email_confirmed_at: string | null;
+  /** How often alert emails go out (migration 022). */
+  alert_frequency: "immediate" | "daily" | "weekly";
   created_at: string;
   updated_at: string;
 };
