@@ -282,6 +282,7 @@ function subscriber(
     signed_up_at: SEED_TIMESTAMP,
     subscription_status: subscriptionStatus,
     email_confirmed_at: SEED_TIMESTAMP,
+    alert_frequency: "immediate",
     created_at: SEED_TIMESTAMP,
     updated_at: SEED_TIMESTAMP,
   };

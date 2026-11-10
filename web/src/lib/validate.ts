@@ -13,13 +13,35 @@ export const CONSENT_VERSION = "alerts-v1";
 export const CONSENT_TEXT =
   "אני מסכים/ה לקבל מכונס נדל״ן מיילים על נכסים חדשים באזורים שבחרתי. אפשר להסיר את ההרשמה בקישור שבכל מייל.";
 
+/** How often the subscriber hears about new listings (migration 022). */
+export const alertFrequencies = ["immediate", "daily", "weekly"] as const;
+export type AlertFrequency = (typeof alertFrequencies)[number];
+
+export const alertFrequencyLabels: Record<AlertFrequency, { label: string; hint: string }> = {
+  immediate: { label: "מיידי", hint: "מייל כשמתפרסם נכס חדש" },
+  daily: { label: "יומי", hint: "מייל אחד ביום עם כל החדשים" },
+  weekly: { label: "שבועי", hint: "מייל אחד בשבוע עם כל החדשים" },
+};
+
+export function isAlertFrequency(value: unknown): value is AlertFrequency {
+  return typeof value === "string" && (alertFrequencies as readonly string[]).includes(value);
+}
+
 /** Same limit as subscribe_to_alerts. */
 export const MAX_AREAS = 30;
 
 /** Hidden field. People leave it empty; simple bots fill it in. */
 export const HONEYPOT_FIELD = "website";
 
-export type SubscribeField = "name" | "email" | "areaIds" | "propertyType" | "minPrice" | "maxPrice" | "consent";
+export type SubscribeField =
+  | "name"
+  | "email"
+  | "areaIds"
+  | "propertyType"
+  | "minPrice"
+  | "maxPrice"
+  | "frequency"
+  | "consent";
 
 export type SubscribeInput = {
   name: string | null;
@@ -28,6 +50,7 @@ export type SubscribeInput = {
   propertyType: PropertyType | null;
   minPrice: number | null;
   maxPrice: number | null;
+  frequency: AlertFrequency;
   consentVersion: string;
 };
 
@@ -39,6 +62,7 @@ export type SubscribeFormValues = {
   propertyType: string;
   minPrice: string;
   maxPrice: string;
+  frequency: string;
   consent: boolean;
 };
 
@@ -71,6 +95,7 @@ export type RawSubscribeInput = {
   propertyType: unknown;
   minPrice: unknown;
   maxPrice: unknown;
+  frequency: unknown;
   consent: unknown;
   honeypot: unknown;
 };
@@ -83,6 +108,7 @@ export function subscribeInputFromFormData(formData: FormData): RawSubscribeInpu
     propertyType: formData.get("propertyType"),
     minPrice: formData.get("minPrice"),
     maxPrice: formData.get("maxPrice"),
+    frequency: formData.get("frequency"),
     consent: formData.get("consent"),
     honeypot: formData.get(HONEYPOT_FIELD),
   };
@@ -96,6 +122,7 @@ export function formValues(raw: RawSubscribeInput): SubscribeFormValues {
     propertyType: text(raw.propertyType),
     minPrice: text(raw.minPrice).slice(0, 20),
     maxPrice: text(raw.maxPrice).slice(0, 20),
+    frequency: text(raw.frequency).slice(0, 20),
     consent: text(raw.consent) === "yes",
   };
 }
@@ -152,6 +179,15 @@ export function parseSubscribeInput(
     fieldErrors.maxPrice = "המחיר המקסימלי נמוך מהמחיר המינימלי.";
   }
 
+  // No choice means immediate, the default in the form and in the database.
+  const frequencyRaw = text(raw.frequency) || "immediate";
+  let frequency: AlertFrequency = "immediate";
+  if (!isAlertFrequency(frequencyRaw)) {
+    fieldErrors.frequency = "יש לבחור תדירות: מיידי, יומי או שבועי.";
+  } else {
+    frequency = frequencyRaw;
+  }
+
   const consent = text(raw.consent);
   if (consent !== "yes") {
     fieldErrors.consent = "כדי לקבל התראות יש לאשר קבלת מיילים.";
@@ -170,6 +206,7 @@ export function parseSubscribeInput(
       propertyType,
       minPrice: minPrice.value,
       maxPrice: maxPrice.value,
+      frequency,
       consentVersion: CONSENT_VERSION,
     },
   };

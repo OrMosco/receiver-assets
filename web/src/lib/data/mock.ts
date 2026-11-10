@@ -175,11 +175,13 @@ export function createMockRepository(): Repository {
         signed_up_at: now,
         subscription_status: "active",
         email_confirmed_at: null,
+        alert_frequency: input.frequency,
         created_at: now,
         updated_at: now,
       };
       subscriber.subscription_status = "active";
       subscriber.email_confirmed_at = null;
+      subscriber.alert_frequency = input.frequency;
       subscriber.updated_at = now;
       if (!existing) store.subscribers.push(subscriber);
       store.preferences = store.preferences.filter((row) => row.subscriber_id !== subscriber.id);

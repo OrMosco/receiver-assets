@@ -13,10 +13,12 @@
     "migrate:status": "tsx scripts/migrate-status.ts",
     "seed": "tsx scripts/seed.ts",
     "archive": "tsx scripts/archive.ts",
+    "alerts:outbox": "tsx scripts/alerts-outbox.ts",
+    "alerts:mark": "tsx scripts/alerts-mark.ts",
     "geocode": "tsx scripts/geocode.ts",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test test/**/*.test.ts",
-    "test:unit": "tsx --test test/geocode.test.ts test/migrate-status.test.ts test/seed-guard.test.ts test/connection.test.ts"
+    "test:unit": "tsx --test test/geocode.test.ts test/migrate-status.test.ts test/seed-guard.test.ts test/connection.test.ts test/alerts.test.ts"
   },
   "dependencies": {
     "dotenv": "^16.4.7",
