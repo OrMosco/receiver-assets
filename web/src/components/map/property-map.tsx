@@ -37,6 +37,30 @@ import {
 
 const skipLabels = [CLUSTER_COUNT_LAYER_ID];
 
+/**
+ * Mouse clicks resolve against a single pixel, so an 8px dot is a hard target on
+ * desktop even though a finger tap lands on it easily. When the exact point misses,
+ * retry inside a small box around the cursor before treating the click as "empty map".
+ * The padded query must stay clear of the cluster count symbol layer, which sits on
+ * top of a bubble and is not itself clickable.
+ */
+const HIT_BOX_PX = 12;
+const CLICKABLE_LAYER_IDS = [CLUSTER_LAYER_ID, POINT_LAYER_ID];
+
+function featuresAt(map: MapboxMap, point: { x: number; y: number }): unknown[] {
+  if (CLICKABLE_LAYER_IDS.every((layerId) => map.getLayer(layerId))) {
+    const padded = map.queryRenderedFeatures(
+      [
+        [point.x - HIT_BOX_PX, point.y - HIT_BOX_PX],
+        [point.x + HIT_BOX_PX, point.y + HIT_BOX_PX],
+      ],
+      { layers: CLICKABLE_LAYER_IDS },
+    );
+    if (padded.length > 0) return padded;
+  }
+  return map.queryRenderedFeatures([point.x, point.y], { layers: CLICKABLE_LAYER_IDS });
+}
+
 function readClickedFeature(feature: unknown): {
   properties: Record<string, unknown>;
   geometry: { type: string; coordinates: unknown[] };
@@ -125,7 +149,8 @@ export function PropertyMap({ token, listings }: { token: string; listings: MapL
   }, []);
 
   const onClick = useCallback((event: MapMouseEvent) => {
-    const feature = readClickedFeature(event.features?.[0]);
+    const candidates = event.features && event.features.length > 0 ? event.features : featuresAt(event.target, event.point);
+    const feature = readClickedFeature(candidates[0]);
     if (!feature) {
       setSelectedId(null);
       frameRef.current?.focus();
