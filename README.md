@@ -269,7 +269,7 @@ Inserting a log row updates the listing. `in` sets `outreach_status` to `replied
 
 Leave these columns out of a Collec upsert. A full-row update that assigns them will write them, including on a reviewed listing, and a default `not_sent` would wipe the tracking.
 
-`db/verify_014_outreach_tracking.sql` checks the grants, the view, the trigger, and the reviewed-listing exception, then rolls back. It is not part of `npm test`. `test/schema.test.ts` covers the same rules when the suite runs against `TEST_DATABASE_URL`. This migration was not applied to the hosted database from the repository.
+`db/verify_014_outreach_tracking.sql` checks the grants, the view, the trigger, and the reviewed-listing exception, then rolls back. It is not part of `npm test`. `test/schema.test.ts` covers the same rules when the suite runs against `TEST_DATABASE_URL`. Applied to the hosted database ([docs/repo-status.md](docs/repo-status.md)).
 
 ### Property photos (migration 017)
 
@@ -283,7 +283,7 @@ Photos come from law-firm replies: WhatsApp JPEGs attached directly, and photos 
 - After approval the script uploads a cleaned copy (EXIF removed) to the public `property-images` bucket at `public_path`, then calls `mark_property_photo_published(id)` (allowed for `service_role`; it checks the object exists). `set_property_cover_photo(id, url)` makes it the listing's `image_url`.
 - `property_photos_public` is what the site reads: approved and published photos of an `active`, unarchived listing, with `id`, `property_id`, `public_path`, `classification`, `subject`, `width`, `height`, `is_cover`, `sort_order`, and `published_at`. No source document, page, hashes, flags, or decision details.
 
-`db/verify_017_property_photos.sql` checks the grants, the view, the guard, and admin and owner approval, then rolls back. It is not part of `npm test`. This migration was not applied to the hosted database from the repository.
+`db/verify_017_property_photos.sql` checks the grants, the view, the guard, and admin and owner approval, then rolls back. It is not part of `npm test`. Applied to the hosted database ([docs/repo-status.md](docs/repo-status.md)).
 
 ### Appraisal facts (migration 019)
 
@@ -293,7 +293,7 @@ Structured facts from an appraisal or tender document. Design: [docs/appraisal-f
 - Publication is automatic: no person approves and no second model verifies. `web` `npm run extract-appraisals` sends each appraisal or tender document to Claude Opus 5.5, validates the structured output, inserts a `pending` row as `service_role`, and calls `publish_property_appraisal_facts(id)`, which publishes it and supersedes the previous row. `service_role` cannot write the decision columns directly or edit a published row. Writes are audited. `approve_/reject_property_appraisal_facts` remain as an owner override.
 - `property_appraisal_facts_public` is what the site reads: the approved row of an `active`, unarchived listing, without the source document, extractor, or decision columns.
 
-`test/schema.test.ts` covers the grants, shape checks, guard, approval, and the view. This migration was not applied to the hosted database from the repository.
+`test/schema.test.ts` covers the grants, shape checks, guard, approval, and the view. Applied to the hosted database ([docs/repo-status.md](docs/repo-status.md)).
 
 ### Alert signups (migration 020)
 
@@ -312,7 +312,7 @@ Buyers pick cities and get an email when a listing there goes live. Build plan f
 - `alert_outbox(now, limit)` returns one row per confirmed, active subscriber who is due: every pending alert on a listing that is still public, grouped into one email. Daily means at most one email per Israel calendar day; weekly, at most one in 6 days (`alert_email_due`). Read-only.
 - `confirmation_outbox(now, limit)` returns unconfirmed subscribers from the last 30 days who may get a confirmation email now. Read-only; `issue_subscriber_confirmation` issues the token.
 - `mark_alerts_sent(ids, sent_at)` marks alerts sent and sets `subscribers.last_alert_email_at`. `mark_alerts_failed(ids, error)` counts `attempts`; the third failure marks the alert `failed`.
-- All four are `service_role` and owner only. For now Bobo runs `npm run alerts:outbox` and `npm run alerts:mark` and Shalom sends from the dedicated mailbox. The email text is in `src/alerts/render.ts`. Plan: [docs/alerts-plan.md](docs/alerts-plan.md).
+- All four are `service_role` and owner only. Migration 023 revokes them, with `issue_subscriber_confirmation`, from `anon` and `authenticated` explicitly: Supabase grants every new function to those roles directly, and a revoke from `PUBLIC` alone does not remove that. For now Bobo runs `npm run alerts:outbox` and `npm run alerts:mark` and Shalom sends from the dedicated mailbox. The email text is in `src/alerts/render.ts`. Plan: [docs/alerts-plan.md](docs/alerts-plan.md).
 
 ### Site events (migration 021)
 

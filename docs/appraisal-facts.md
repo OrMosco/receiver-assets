@@ -1,6 +1,6 @@
 # Appraisal facts (migration 019)
 
-Status: all 3 steps built (8/11/2026). Migration 019 is written and tested, not applied to the hosted database. The extraction script has not run against a real document yet: it needs `ANTHROPIC_API_KEY`.
+Status: all 3 steps built (8/11/2026). Migration 019 is applied to the hosted database (8/11/2026). The extraction script has not run against a real document yet: it needs `ANTHROPIC_API_KEY`.
 
 Decisions of 8/11/2026: publication is fully automatic. No person approves appraisal facts and no second model verifies them. One model (Claude Opus 5.5) extracts, the output is validated against the schema, and what passes goes live.
 

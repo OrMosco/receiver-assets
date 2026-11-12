@@ -50,6 +50,39 @@ async function ensureStorageStub(connectionString: string): Promise<void> {
   }
 }
 
+/**
+ * Hosted Supabase grants every new table, sequence, and function in public to
+ * anon, authenticated, and service_role (ALTER DEFAULT PRIVILEGES). A migration
+ * that only revokes from PUBLIC leaves those direct grants in place, which is
+ * how 020 and 022 left the sender functions open (fixed in 023). The test
+ * database gets the same defaults, so the grant checks below see what the
+ * hosted database sees.
+ */
+async function ensureSupabaseDefaultPrivileges(connectionString: string): Promise<void> {
+  const client = new pg.Client(pgConfig(connectionString));
+  await client.connect();
+  try {
+    await client.query(`
+      DO $$
+      DECLARE
+        role_name text;
+      BEGIN
+        FOREACH role_name IN ARRAY ARRAY['anon', 'authenticated', 'service_role']
+        LOOP
+          IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = role_name) THEN
+            EXECUTE format('CREATE ROLE %I NOLOGIN NOINHERIT', role_name);
+          END IF;
+        END LOOP;
+      END $$;
+      ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated, service_role;
+      ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO anon, authenticated, service_role;
+      ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO anon, authenticated, service_role;
+    `);
+  } finally {
+    await client.end();
+  }
+}
+
 async function withRole<T>(
   role: 'anon' | 'authenticated' | 'service_role',
   run: (client: pg.PoolClient) => Promise<T>,
@@ -163,6 +196,7 @@ before(async () => {
   url = testDatabaseUrl();
   await resetPublicSchema(url);
   await ensureStorageStub(url);
+  await ensureSupabaseDefaultPrivileges(url);
   const first = await migrate(url);
   assert.deepEqual(first.applied, [
     '001_enums_and_helpers.sql',
@@ -186,10 +220,11 @@ before(async () => {
     '020_alert_signups.sql',
     '021_site_events.sql',
     '022_alert_frequency.sql',
+    '023_revoke_sender_functions.sql',
   ]);
   const second = await migrate(url);
   assert.deepEqual(second.applied, []);
-  assert.equal(second.skipped.length, 21);
+  assert.equal(second.skipped.length, 22);
   pool = new pg.Pool({
     ...pgConfig(url),
     options: '-c search_path=public',
@@ -3219,9 +3254,13 @@ describe('alert frequency and outbox (022)', { concurrency: 1 }, () => {
     await insertProperty({ address: 'הנשיא 2', city: 'חיפה', areaId: haifa, status: 'active' });
     const [first, second] = (await pool.query<{ id: string }>('SELECT id FROM alerts ORDER BY created_at, id')).rows.map((row) => row.id);
 
-    await expectRoleDenied('anon', 'SELECT mark_alerts_sent($1::uuid[])', [[first]]);
-    await expectRoleDenied('anon', 'SELECT * FROM alert_outbox()');
-    await expectRoleDenied('anon', 'SELECT * FROM confirmation_outbox()');
+    for (const role of ['anon', 'authenticated'] as const) {
+      await expectRoleDenied(role, 'SELECT mark_alerts_sent($1::uuid[])', [[first]]);
+      await expectRoleDenied(role, `SELECT mark_alerts_failed($1::uuid[], 'x')`, [[first]]);
+      await expectRoleDenied(role, 'SELECT * FROM alert_outbox()');
+      await expectRoleDenied(role, 'SELECT * FROM confirmation_outbox()');
+      await expectRoleDenied(role, 'SELECT issue_subscriber_confirmation($1)', [buyer]);
+    }
 
     const sent = await committedAs('service_role', (client) =>
       client.query<{ count: number }>(`SELECT mark_alerts_sent($1::uuid[], '2026-11-10T08:00:00Z') AS count`, [[first]]),
