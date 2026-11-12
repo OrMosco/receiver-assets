@@ -44,7 +44,7 @@ ALLOW_DEV_SEED=1 npm run seed
 | `npm run seed` | Load `db/dev/seed.sql` when `ALLOW_DEV_SEED=1`. Refuses `NODE_ENV=production`. |
 | `npm run archive` | Archive expired or closed properties |
 | `npm run alerts:outbox` | Build the confirmation and alert emails that are due, for Shalom to send (migration 022). `--dry-run` writes nothing; `--out <file>` saves them |
-| `npm run alerts:mark` | Record sent (`--sent <alert ids>`) or failed (`--failed <alert ids> --error "…"`) alert emails |
+| `npm run alerts:mark` | Record sent (`--sent <alert ids>`) or failed (`--failed <alert ids> --error "…"`) alert emails, or a sent follow email (`--follow <user_id>:<up_to_update_id>`) |
 | `npm run geocode` | Fill `lat`/`lng` from free sources: the block and parcel centroid, or the parcel found from the address. Does not overwrite `geo_source = manual` |
 | `npm run test:unit` | Tests that need no database: geocoder (mocked HTTP), migration status, seed guard, connection |
 | `npm test` | Reset schema `public` on `TEST_DATABASE_URL`, migrate, and run the checks |
@@ -313,6 +313,10 @@ Buyers pick cities and get an email when a listing there goes live. Build plan f
 - `confirmation_outbox(now, limit)` returns unconfirmed subscribers from the last 30 days who may get a confirmation email now. Read-only; `issue_subscriber_confirmation` issues the token.
 - `mark_alerts_sent(ids, sent_at)` marks alerts sent and sets `subscribers.last_alert_email_at`. `mark_alerts_failed(ids, error)` counts `attempts`; the third failure marks the alert `failed`.
 - All four are `service_role` and owner only. Migration 023 revokes them, with `issue_subscriber_confirmation`, from `anon` and `authenticated` explicitly: Supabase grants every new function to those roles directly, and a revoke from `PUBLIC` alone does not remove that. For now Bobo runs `npm run alerts:outbox` and `npm run alerts:mark` and Shalom sends from the dedicated mailbox. The email text is in `src/alerts/render.ts`. Plan: [docs/alerts-plan.md](docs/alerts-plan.md).
+
+### User accounts (migration 024)
+
+Sign-in on the website with Google or an email code: [docs/user-accounts.md](docs/user-accounts.md), including the one-time Supabase and Google setup. `profiles` (email, optional name and phone), `subscribers.user_id` with `my_alerts` / `save_my_alerts` / `stop_my_alerts` (an account's alerts are confirmed at once, and an anonymous signup with the same email is claimed), `user_favorites`, and `property_follows`. A trigger logs changes to `auction_at`, `min_price`, `status`, and `is_archived` on a public listing in `property_updates`; `follow_outbox` / `mark_follows_sent` are the bots' outbox for those emails. Every table is private to its owner by row policy, and `request_user_id()` is granted to `authenticated` for those policies.
 
 ### Site events (migration 021)
 

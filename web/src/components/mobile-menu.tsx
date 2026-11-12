@@ -16,6 +16,7 @@ import {
 import { createPortal } from "react-dom";
 import { buttonClass } from "@/components/button";
 import { useFavoriteIds } from "@/components/favorite-store";
+import { useSessionUser } from "@/components/use-session-user";
 import {
   BellIcon,
   BuildingIcon,
@@ -153,6 +154,9 @@ function MenuDialog({
   const portalRef = useRef<HTMLDivElement>(null);
   const wide = useWideScreen();
   const favoriteCount = useFavoriteIds().length;
+  const user = useSessionUser();
+  // Signed in: the part of the email before @. Signed out: the guest label.
+  const displayName = user?.email ? user.email.split("@")[0] ?? GUEST_NAME : GUEST_NAME;
   const current = menuCurrent(pathname, search);
 
   useLayoutEffect(() => {
@@ -270,19 +274,25 @@ function MenuDialog({
           </div>
         </div>
         <div className={`flex flex-col ${wide ? "px-3 pb-4" : "px-3 pb-sheet-safe"}`}>
-          <div className="flex items-center gap-3 px-3 py-4">
+          <Link
+            href={user ? "/account" : "/login"}
+            onClick={onClose}
+            className="flex items-center gap-3 rounded-lg px-3 py-4 hover:bg-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
             <span
               className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-tint text-type-title text-title"
               aria-hidden
             >
-              {GUEST_NAME.slice(0, 1)}
+              {displayName.slice(0, 1).toUpperCase()}
             </span>
             <span className="flex min-w-0 flex-col">
-              <span className="text-type-title text-title">{GUEST_NAME}</span>
-              <span className="text-meta text-muted">הפרופיל שלי</span>
+              <span className="truncate text-type-title text-title" dir="auto">
+                {displayName}
+              </span>
+              <span className="text-meta text-muted">{user ? "החשבון שלי" : "התחברות או הרשמה חינם"}</span>
             </span>
             <ChevronIcon className={`${iconClass} ms-auto rotate-180 text-muted`} />
-          </div>
+          </Link>
           <ul className="flex flex-col">
             <MenuLink
               href="/?saved=1"
@@ -311,7 +321,13 @@ function MenuDialog({
               onClose={onClose}
             />
             <SoonRow icon={<ClockIcon className={iconClass} />} label="היסטוריית התראות" />
-            <SoonRow icon={<SettingsIcon className={iconClass} />} label="הגדרות מעקב" />
+            <MenuLink
+              href={user ? "/account" : "/login"}
+              current={false}
+              label="הגדרות מעקב"
+              icon={<SettingsIcon className={iconClass} />}
+              onClose={onClose}
+            />
           </ul>
         </div>
       </div>

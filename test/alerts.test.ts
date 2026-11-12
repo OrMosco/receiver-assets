@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { parseAlertIds } from '../src/alerts/outbox.ts';
-import { DEFAULT_SITE_URL, renderAlertEmail, renderConfirmationEmail, siteUrl, type OutboxListing } from '../src/alerts/render.ts';
+import { parseAlertIds, parseFollowMark } from '../src/alerts/outbox.ts';
+import {
+  DEFAULT_SITE_URL,
+  describeChanges,
+  renderAlertEmail,
+  renderConfirmationEmail,
+  renderFollowEmail,
+  siteUrl,
+  type OutboxListing,
+} from '../src/alerts/render.ts';
 
 const SITE = 'https://example.org';
 const TOKEN = '11111111-1111-4111-8111-111111111111';
@@ -84,5 +92,54 @@ describe('alert emails', () => {
     ]);
     assert.throws(() => parseAlertIds(['nope']));
     assert.throws(() => parseAlertIds([]));
+  });
+});
+
+describe('follow emails', () => {
+  const item = {
+    property_id: '50000000-0000-4000-8000-000000000001',
+    name: null,
+    address: 'הנשיא 40',
+    city: 'חיפה',
+    property_type: 'apartment',
+  };
+
+  it('describes a new deadline, a lower price, and a closed listing in Hebrew', () => {
+    assert.deepEqual(
+      describeChanges({
+        auction_at: { old: '2026-12-01T10:00:00Z', new: '2026-12-15T10:00:00Z' },
+        min_price: { old: 1000000, new: 900000 },
+        status: { old: 'active', new: 'closed' },
+        unknown_field: { old: 1, new: 2 },
+      }),
+      [
+        'מועד אחרון להגשת הצעות: 15.12.2026, 12:00 (במקום 1.12.2026, 12:00)',
+        'מחיר מינימום: ₪900,000 (במקום ₪1,000,000)',
+        'סטטוס: נסגר',
+      ],
+    );
+  });
+
+  it('merges updates to one listing and links to stop following', () => {
+    const email = renderFollowEmail({
+      to: 'dana@example.com',
+      name: 'דנה',
+      items: [
+        { ...item, changes: { min_price: { old: 1000000, new: 950000 } } },
+        { ...item, changes: { min_price: { old: 950000, new: 900000 } } },
+      ],
+      site: SITE,
+    });
+    assert.equal(email.subject, 'עדכון בנכס שאת/ה עוקב/ת אחריו: הנשיא 40, חיפה');
+    assert.equal((email.body.match(/• דירה בחיפה/g) ?? []).length, 1);
+    assert.match(email.body, /₪900,000/);
+    assert.ok(email.body.includes(`${SITE}/account#following-heading`));
+    assert.ok(email.body.includes('utm_source=follow'));
+  });
+
+  it('reads a follow mark and refuses anything else', () => {
+    assert.deepEqual(parseFollowMark(`${TOKEN}:42`), { userId: TOKEN, upTo: '42' });
+    assert.throws(() => parseFollowMark('nope:42'));
+    assert.throws(() => parseFollowMark(`${TOKEN}:-1`));
   });
 });

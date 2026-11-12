@@ -3,7 +3,7 @@
 import { HeartIcon } from "@/components/icons";
 import { toggleFavorite, useFavoriteIds } from "@/components/favorite-store";
 
-/** Round favorite control. The id is stored in localStorage; there is no account. */
+/** Round favorite control. Stored in this browser, and synced to the account when signed in (AccountSync). */
 export function SaveHeart({ id, className }: { id: string; className?: string }) {
   const ids = useFavoriteIds();
   const saved = ids.includes(id);

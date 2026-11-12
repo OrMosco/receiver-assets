@@ -27,7 +27,9 @@ try {
   const json = `${JSON.stringify(outbox, null, 2)}\n`;
   if (out) {
     await writeFile(out, json, { mode: 0o600 });
-    console.log(`${outbox.confirmations.length} confirmation and ${outbox.alerts.length} alert email(s) written to ${out}.`);
+    console.log(
+      `${outbox.confirmations.length} confirmation, ${outbox.alerts.length} alert, and ${outbox.follows.length} follow email(s) written to ${out}.`,
+    );
   } else {
     process.stdout.write(json);
   }

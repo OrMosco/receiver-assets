@@ -3,8 +3,10 @@ import { withClient } from '../connection.ts';
 import {
   renderAlertEmail,
   renderConfirmationEmail,
+  renderFollowEmail,
   type AlertFrequency,
   type Email,
+  type FollowItem,
   type OutboxListing,
 } from './render.ts';
 
@@ -27,11 +29,19 @@ export interface AlertItem {
   email: Email;
 }
 
+/** Changes on followed listings (migration 024). Record with `alerts:mark -- --follow <user_id>:<up_to_update_id>`. */
+export interface FollowEmailItem {
+  user_id: string;
+  up_to_update_id: string;
+  email: Email;
+}
+
 export interface Outbox {
   generated_at: string;
   dry_run: boolean;
   confirmations: ConfirmationItem[];
   alerts: AlertItem[];
+  follows: FollowEmailItem[];
 }
 
 /**
@@ -47,7 +57,8 @@ export async function buildOutbox(
     const now = options.now ?? new Date();
     const confirmations = await confirmationItems(client, options, now);
     const alerts = await alertItems(client, options, now);
-    return { generated_at: now.toISOString(), dry_run: options.dryRun, confirmations, alerts };
+    const follows = await followItems(client, options);
+    return { generated_at: now.toISOString(), dry_run: options.dryRun, confirmations, alerts, follows };
   });
 }
 
@@ -110,6 +121,40 @@ async function alertItems(
       site: options.site,
     }),
   }));
+}
+
+async function followItems(client: pg.Client, options: { site: string; limit: number }): Promise<FollowEmailItem[]> {
+  const { rows } = await client.query<{
+    user_id: string;
+    email: string;
+    name: string | null;
+    up_to_update_id: string;
+    items: FollowItem[];
+  }>('SELECT user_id, email, name, up_to_update_id::text AS up_to_update_id, items FROM follow_outbox($1)', [
+    options.limit,
+  ]);
+  return rows.map((row) => ({
+    user_id: row.user_id,
+    up_to_update_id: row.up_to_update_id,
+    email: renderFollowEmail({ to: row.email, name: row.name, items: row.items, site: options.site }),
+  }));
+}
+
+/** "<user id>:<up_to_update_id>" from the outbox file. */
+export function parseFollowMark(value: string): { userId: string; upTo: string } {
+  const match = /^([0-9a-f-]{36}):(\d{1,18})$/i.exec(value.trim());
+  if (!match || !UUID.test(match[1])) throw new Error(`not a follow mark: ${value} (expected <user_id>:<up_to_update_id>)`);
+  return { userId: match[1].toLowerCase(), upTo: match[2] };
+}
+
+export async function markFollows(connectionString: string, mark: { userId: string; upTo: string }): Promise<number> {
+  return withClient(connectionString, async (client) => {
+    const result = await client.query<{ count: number }>('SELECT mark_follows_sent($1, $2::bigint) AS count', [
+      mark.userId,
+      mark.upTo,
+    ]);
+    return Number(result.rows[0]?.count ?? 0);
+  });
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

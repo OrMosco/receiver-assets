@@ -221,10 +221,11 @@ before(async () => {
     '021_site_events.sql',
     '022_alert_frequency.sql',
     '023_revoke_sender_functions.sql',
+    '024_user_accounts.sql',
   ]);
   const second = await migrate(url);
   assert.deepEqual(second.applied, []);
-  assert.equal(second.skipped.length, 22);
+  assert.equal(second.skipped.length, 23);
   pool = new pg.Pool({
     ...pgConfig(url),
     options: '-c search_path=public',
@@ -3308,5 +3309,169 @@ describe('alert frequency and outbox (022)', { concurrency: 1 }, () => {
       client.query<{ ok: boolean }>('SELECT confirm_subscription($1) AS ok', [link]),
     );
     assert.equal(confirmed.rows[0]?.ok, true);
+  });
+});
+
+describe('user accounts (024)', { concurrency: 1 }, () => {
+  const DANA = 'aaaaaaaa-0000-4000-8000-000000000001';
+  const YOSSI = 'bbbbbbbb-0000-4000-8000-000000000002';
+
+  beforeEach(async () => {
+    await pool.query(`
+      TRUNCATE property_follows, property_updates, user_favorites, profiles, alerts,
+        subscriber_preferences, properties, subscribers, receivers, areas
+      RESTART IDENTITY CASCADE
+    `);
+  });
+
+  /** A signed-in website user: role authenticated, the uid as sub, and the email claim. Commits. */
+  async function asAccount<T>(userId: string, email: string, run: (client: pg.PoolClient) => Promise<T>): Promise<T> {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(`SELECT set_config('request.jwt.claims', $1, true)`, [
+        JSON.stringify({ role: 'authenticated', sub: userId, email }),
+      ]);
+      await client.query(`SELECT set_config('request.jwt.claim.sub', $1, true)`, [userId]);
+      await client.query('SET LOCAL ROLE authenticated');
+      const result = await run(client);
+      await client.query('COMMIT');
+      return result;
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  const SAVE_ALERTS = `SELECT save_my_alerts($1::uuid[], $2::alert_frequency, 'alerts-v1')`;
+
+  it('keeps a profile per user, written only through the functions', async () => {
+    await asAccount(DANA, 'Dana@Example.com', (c) => c.query(`SELECT save_my_profile('דנה', '052-1234567')`));
+    await asAccount(YOSSI, 'yossi@example.com', (c) => c.query('SELECT ensure_my_profile()'));
+
+    const own = await asAccount(DANA, 'dana@example.com', (c) => c.query('SELECT user_id, email, full_name, phone FROM profiles'));
+    assert.deepEqual(own.rows, [{ user_id: DANA, email: 'dana@example.com', full_name: 'דנה', phone: '052-1234567' }]);
+
+    await asAccount(DANA, 'dana@example.com', (c) =>
+      expectPgCode(() => c.query(`SELECT save_my_profile('דנה', 'not a phone')`), '22023'),
+    );
+    await asAccount(DANA, 'dana@example.com', (c) =>
+      expectPgCode(() => c.query(`UPDATE profiles SET full_name = 'x'`), '42501'),
+    );
+    await expectRoleDenied('anon', 'SELECT * FROM profiles');
+    await expectRoleDenied('anon', 'SELECT ensure_my_profile()');
+  });
+
+  it('saves account alerts confirmed at once and claims an anonymous signup with the same email', async () => {
+    const haifa = await insertArea('חיפה');
+    const acre = await insertArea('עכו');
+    await committedAs('anon', (c) =>
+      c.query(`SELECT subscribe_to_alerts('dana@example.com', ARRAY[$1]::uuid[], 'alerts-v1')`, [haifa]),
+    );
+
+    const before = await asAccount(DANA, 'dana@example.com', (c) => c.query('SELECT * FROM my_alerts()'));
+    assert.equal(before.rows[0]?.confirmed, false);
+    assert.deepEqual(before.rows[0]?.area_ids, [haifa]);
+
+    await asAccount(DANA, 'dana@example.com', (c) => c.query(SAVE_ALERTS, [[acre], 'daily']));
+    const row = await one<{ user_id: string; confirmed: boolean; alert_frequency: string; n: string }>(
+      `SELECT user_id, email_confirmed_at IS NOT NULL AS confirmed, alert_frequency::text AS alert_frequency,
+              (SELECT count(*) FROM subscribers) AS n
+       FROM subscribers`,
+    );
+    assert.deepEqual(row, { user_id: DANA, confirmed: true, alert_frequency: 'daily', n: '1' });
+    const after = await asAccount(DANA, 'dana@example.com', (c) => c.query('SELECT * FROM my_alerts()'));
+    assert.deepEqual(after.rows[0]?.area_ids, [acre]);
+
+    // A listing in Acre now alerts Dana without any confirmation email.
+    await insertProperty({ address: 'העצמאות 1', city: 'עכו', areaId: acre, status: 'active' });
+    assert.equal((await pool.query('SELECT 1 FROM alerts')).rowCount, 1);
+
+    await asAccount(DANA, 'dana@example.com', (c) => c.query('SELECT stop_my_alerts()'));
+    assert.equal((await one<{ s: string }>('SELECT subscription_status::text AS s FROM subscribers')).s, 'cancelled');
+
+    // Another account cannot take over Dana's subscription by email.
+    await asAccount(YOSSI, 'yossi@example.com', async (c) => {
+      assert.equal((await c.query('SELECT * FROM my_alerts()')).rowCount, 0);
+    });
+    await expectRoleDenied('anon', 'SELECT * FROM my_alerts()');
+  });
+
+  it('refuses account alerts without a city, consent, or sign-in', async () => {
+    await asAccount(DANA, 'dana@example.com', (c) =>
+      expectPgCode(() => c.query(SAVE_ALERTS, [[], 'immediate']), '22023'),
+    );
+    await asAccount(DANA, 'dana@example.com', (c) =>
+      expectPgCode(() => c.query(`SELECT save_my_alerts(ARRAY[gen_random_uuid()], 'weekly', 'alerts-v1')`), '22023'),
+    );
+    await withRole('authenticated', async (c) => {
+      await expectPgCode(() => c.query(`SELECT stop_my_alerts()`), '42501');
+    });
+  });
+
+  it('keeps favorites private to their owner', async () => {
+    const listing = await insertProperty({ address: 'Fav 1', status: 'active' });
+    await asAccount(DANA, 'dana@example.com', (c) =>
+      c.query('INSERT INTO user_favorites (user_id, property_id) VALUES ($1, $2)', [DANA, listing]),
+    );
+    await asAccount(YOSSI, 'yossi@example.com', async (c) => {
+      assert.equal((await c.query('SELECT 1 FROM user_favorites')).rowCount, 0);
+    });
+    await asAccount(YOSSI, 'yossi@example.com', (c) =>
+      expectPgCode(
+        () => c.query('INSERT INTO user_favorites (user_id, property_id) VALUES ($1, $2)', [DANA, listing]),
+        '42501',
+      ),
+    );
+    const mine = await asAccount(DANA, 'dana@example.com', (c) => c.query('SELECT property_id FROM user_favorites'));
+    assert.deepEqual(mine.rows, [{ property_id: listing }]);
+    await asAccount(DANA, 'dana@example.com', (c) => c.query('DELETE FROM user_favorites WHERE property_id = $1', [listing]));
+    assert.equal((await pool.query('SELECT 1 FROM user_favorites')).rowCount, 0);
+    await expectRoleDenied('anon', 'SELECT * FROM user_favorites');
+  });
+
+  it('logs changes on followed public listings and sends each one once', async () => {
+    const listing = await insertProperty({ address: 'Follow 1', status: 'active', minPrice: 1_000_000, auctionAt: '2026-12-01T10:00:00Z' });
+    const hidden = await insertProperty({ address: 'Hidden 2', status: 'pending_approval' });
+
+    // A change before anyone follows is logged but is not sent to a later follower.
+    await pool.query('UPDATE properties SET min_price = 990000 WHERE id = $1', [listing]);
+    await asAccount(DANA, 'dana@example.com', async (c) => {
+      await c.query('SELECT ensure_my_profile()');
+      await c.query('INSERT INTO property_follows (user_id, property_id) VALUES ($1, $2)', [DANA, listing]);
+    });
+    await asAccount(DANA, 'dana@example.com', (c) =>
+      expectPgCode(() => c.query('UPDATE property_follows SET last_sent_update_id = 0'), '42501'),
+    );
+    assert.equal((await pool.query('SELECT * FROM follow_outbox()')).rowCount, 0);
+
+    await pool.query(`UPDATE properties SET auction_at = '2026-12-15T10:00:00Z', min_price = 900000 WHERE id = $1`, [listing]);
+    await pool.query(`UPDATE properties SET min_price = 1 WHERE id = $1`, [hidden]);
+    const due = await one<{ email: string; up_to_update_id: string; items: Array<{ changes: Record<string, { old: unknown; new: unknown }> }> }>(
+      'SELECT email, up_to_update_id, items FROM follow_outbox()',
+    );
+    assert.equal(due.email, 'dana@example.com');
+    assert.equal(due.items.length, 1);
+    assert.deepEqual(Object.keys(due.items[0]?.changes ?? {}).sort(), ['auction_at', 'min_price']);
+    assert.equal(Number(due.items[0]?.changes.min_price?.new), 900000);
+
+    for (const role of ['anon', 'authenticated'] as const) {
+      await expectRoleDenied(role, 'SELECT * FROM follow_outbox()');
+      await expectRoleDenied(role, 'SELECT mark_follows_sent($1, 1)', [DANA]);
+      await expectRoleDenied(role, 'SELECT * FROM property_updates');
+    }
+    await committedAs('service_role', (c) => c.query('SELECT mark_follows_sent($1, $2)', [DANA, due.up_to_update_id]));
+    assert.equal((await pool.query('SELECT * FROM follow_outbox()')).rowCount, 0);
+
+    // Closing the listing is one more update, and the bots' outbox turns it into an email.
+    await pool.query(`UPDATE properties SET status = 'closed' WHERE id = $1`, [listing]);
+    const closed = await one<{ items: Array<{ changes: Record<string, unknown> }> }>('SELECT items FROM follow_outbox()');
+    assert.deepEqual(Object.keys(closed.items[0]?.changes ?? {}), ['status']);
+    const outbox = await buildOutbox(url, { site: 'https://example.org', dryRun: true, limit: 10 });
+    assert.equal(outbox.follows.length, 1);
+    assert.equal(outbox.follows[0]?.user_id, DANA);
+    assert.match(outbox.follows[0]?.email.body ?? '', /סטטוס: נסגר/);
   });
 });
