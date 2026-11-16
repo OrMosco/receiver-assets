@@ -275,7 +275,7 @@ function PropertyArticle({
         <SimilarListingsSection city={property.city} listings={similar} />
 
         <p className="border-t border-border pt-4 text-caption leading-5 text-muted">
-          נסרק ב-{formatDate(property.scanned_at)}. בתוקף עד {formatDate(property.expires_at)}. לפני הגשת הצעה יש לעיין
+          נסרק ב-{formatDate(property.scanned_at)}. לפני הגשת הצעה יש לעיין
           במסמכי המכרז המלאים.
         </p>
       </article>

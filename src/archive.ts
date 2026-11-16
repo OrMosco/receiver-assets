@@ -1,6 +1,6 @@
 import { withClient } from './connection.ts';
 
-/** Archives expired or closed properties. Returns how many rows were archived. */
+/** Archives closed properties (not by expiry, since 024). Returns how many rows were archived. */
 export async function archiveExpired(connectionString: string, at: Date = new Date()): Promise<number> {
   return withClient(connectionString, async (client) => {
     const result = await client.query<{ archived: number }>(
