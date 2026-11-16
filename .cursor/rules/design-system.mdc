@@ -1,16 +1,21 @@
 ---
-description: Follow the interim design system for any UI work under web/.
-globs: web/**
-alwaysApply: true
+description: Design-system rules for UI work in web/ and admin/. Read web/DESIGN.md and the UI section of AGENTS.md first.
+globs: web/src/**, admin/src/**
+alwaysApply: false
 ---
 
-You are an expert frontend and UI engineer. UI under `web/` follows the interim design system.
+You are an expert frontend and UI engineer. UI follows the interim design system. The full rules are in `AGENTS.md` (section "UI and design system"); the checklist is the `design-system` skill.
 
 Before writing or editing UI code, read `web/DESIGN.md` and the tokens in `web/src/app/globals.css`.
 
-- Reuse existing components (property card, filter chip, view toggle, days badge, property image, button) before adding a new one.
+- `admin/` has its own older tokens in `admin/src/app/globals.css` (teal primary `#0d7377`, not web's `#3530d2`; Heebo only). Do not copy tokens or components between the apps until Or decides on the admin palette.
+- Reuse existing components (property card, filter chip, view toggle, feed search, days badge, `PropertyMedia`, `Button` / `buttonClass`) before adding a new one. There are already six dialog/sheet implementations in `web/src/components/`; extend one, do not add a seventh.
 - Use token utilities (`bg-primary`, `text-title`, `bg-tint`, `text-muted`, `bg-surface`, `border-border`, `rounded-2xl`, `rounded-lg`) and the type roles in `web/DESIGN.md` (`text-h1`, `text-body`, `text-button`, `text-meta`, …). `text-title` is the title color; the title type role is `text-type-title`. No hardcoded colors and no arbitrary values (`bg-[#...]`, `p-[13px]`, `text-[...]`, `h-[420px]`).
-- Map a needed value onto a type role, the Tailwind spacing scale, or the two radii. Do not invent a one-off color or pixel size. Sizes live in the role variables in `web/src/app/globals.css`.
-- Layout is RTL, mobile-first, and has no sidebar. Navigation stays in the header. The cards/list switch sits on the left end of the feed filter row; search sits on the right end.
+- Map a needed value onto a type role, the Tailwind spacing scale, or the two radii. Do not invent a one-off color, pixel size, or third radius.
+- Layout is RTL (`dir="rtl"` on `<html>` in the root layout) and mobile-first. Use logical utilities (`ms-*`, `ps-*`, `border-s`, `inset-s-*` / `inset-e-*`) instead of `ltr:` / `rtl:` pairs.
+- Navigation: on a phone, the header menu button (`mobile-menu.tsx`, hidden from `md`). From `md`, the desktop sidebar (`desktop-sidebar.tsx`, items in `src/lib/sidebar.ts`): on the right, in the page flow (no overlay), collapsed by default to a `w-16` icon rail, expanded to `w-48`, state in `localStorage` key `receiver-sidebar`. The header holds the sidebar toggle on the right and the הרשמה חינם / התחברות pills on the left. Do not add another nav location.
+- Feed filter row: the cards/list switch sits on the left end; search sits on the right end.
+- Missing data shows nothing: no placeholder pills, no "לא צוין". User-facing copy is Hebrew.
 - Respect the anti-patterns and accessibility rules in `web/DESIGN.md` (AA contrast, visible focus, alt on every image, reduced motion).
+- `docs/design-system.md` is historical. Do not build from it.
 - If something the screen needs is missing from the docs, do not stall. Propose a solution that uses only existing tokens, implement that, and list it in the PR description under "Open design decisions".

@@ -54,7 +54,7 @@ The site collects every property put up for sale by a court-appointed receiver (
 | [lawyer-outreach-agent.md](lawyer-outreach-agent.md) | Priority 2 spec (draft): outreach agent to receivers' lawyers |
 | [property-cards-spec.md](property-cards-spec.md) | Spec for the listings feed and the property card (13/10) |
 | [market-research.md](market-research.md) | Market and competitor research, UX conclusions, design guidelines, WizBid as a model, transaction data sources |
-| [design-system.md](design-system.md) | UX and Design hub, font options, Heebo decision, typography scale |
+| [design-system.md](design-system.md) | Historical (Notion export, 26/10/2026): font options and the Heebo decision. Superseded by [`web/DESIGN.md`](../web/DESIGN.md) |
 | [sources/israel-hayom-2026-10-16.md](sources/israel-hayom-2026-10-16.md) | First batch: 14 receivership listings from Israel Hayom, 16/10/2026 |
 | [sources/manual-tracking-database.md](sources/manual-tracking-database.md) | The older manual Notion tracking database (12 records) |
 
