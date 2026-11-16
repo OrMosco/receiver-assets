@@ -11,26 +11,13 @@ const initial: AccountFormState = { status: "idle", fieldErrors: {} };
 const fieldClass =
   "h-9 w-full rounded-lg border border-border bg-surface px-3 text-sm text-foreground outline-none focus:border-primary focus:ring-1 focus:ring-primary/20";
 
-export function ProfileForm({ fullName, phone }: { fullName: string | null; phone: string | null }) {
+export function ProfileForm({ fullName }: { fullName: string | null }) {
   const [state, action, pending] = useActionState(saveProfileAction, initial);
   return (
     <form action={action} className="space-y-4" aria-busy={pending}>
       <Status state={state} />
       <Labeled id="fullName" label="שם" error={state.fieldErrors.fullName}>
         <input id="fullName" name="fullName" autoComplete="name" defaultValue={fullName ?? ""} className={fieldClass} />
-      </Labeled>
-      <Labeled id="phone" label="טלפון" hint="רשות." error={state.fieldErrors.phone}>
-        <input
-          id="phone"
-          name="phone"
-          type="tel"
-          dir="ltr"
-          autoComplete="tel"
-          inputMode="tel"
-          placeholder="052-0000000"
-          defaultValue={phone ?? ""}
-          className={`${fieldClass} text-start`}
-        />
       </Labeled>
       <Button type="submit" disabled={pending} className="px-5">
         {pending ? "שומרים…" : "שמירה"}

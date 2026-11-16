@@ -8,7 +8,7 @@ import { browserSupabase } from "@/lib/supabase/browser";
 
 /**
  * Keeps the hearts in this browser and the account's favorites the same
- * (migration 024). On sign-in the two lists are merged, so nothing is lost
+ * (migration 025). On sign-in the two lists are merged, so nothing is lost
  * from either side. After that, each heart click is mirrored to the account.
  * Signed out, favorites stay in this browser only, as before.
  */

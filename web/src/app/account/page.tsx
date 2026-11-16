@@ -44,7 +44,7 @@ async function Account() {
 
   // The user's own rows run as the user; listings and areas come from the anon repository.
   const [profile, alerts, favorites, follows, catalog] = await Promise.all([
-    supabase.from("profiles").select("full_name, phone").maybeSingle(),
+    supabase.from("profiles").select("full_name").maybeSingle(),
     supabase.rpc("my_alerts").maybeSingle(),
     supabase.from("user_favorites").select("property_id").order("created_at", { ascending: false }),
     supabase.from("property_follows").select("property_id").order("created_at", { ascending: false }),
@@ -67,7 +67,7 @@ async function Account() {
   const saved = pick(favorites.data);
   const followed = pick(follows.data);
   const current = toCurrentAlerts(alerts.data);
-  const profileRow = profile.data as { full_name: string | null; phone: string | null } | null;
+  const profileRow = profile.data as { full_name: string | null } | null;
 
   return (
     <>
@@ -80,7 +80,7 @@ async function Account() {
             {auth.user.email}
           </span>
         </div>
-        <ProfileForm fullName={profileRow?.full_name ?? null} phone={profileRow?.phone ?? null} />
+        <ProfileForm fullName={profileRow?.full_name ?? null} />
       </section>
 
       <section className={card} aria-labelledby="alerts-heading">

@@ -29,7 +29,7 @@ export interface AlertItem {
   email: Email;
 }
 
-/** Changes on followed listings (migration 024). Record with `alerts:mark -- --follow <user_id>:<up_to_update_id>`. */
+/** Changes on followed listings (migration 025). Record with `alerts:mark -- --follow <user_id>:<up_to_update_id>`. */
 export interface FollowEmailItem {
   user_id: string;
   up_to_update_id: string;

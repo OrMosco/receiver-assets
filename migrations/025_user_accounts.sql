@@ -1,9 +1,13 @@
 -- User accounts on the website (docs/user-accounts.md).
 --
--- Sign-in is Supabase Auth: Google, or a one-time code by email. Either way the
--- email address is proven, so an account's alerts need no separate confirmation.
+-- Sign-in is Supabase Auth: Google, or a one-time code by email. The functions
+-- below trust an account's email only once Supabase has confirmed it
+-- (auth.users.email_confirmed_at), so an account's alerts need no separate
+-- confirmation, and an unconfirmed signup cannot read, claim, or cancel a
+-- subscription by email. "Confirm email" must stay ON in Supabase Auth: with it
+-- off, Supabase marks every new email as confirmed (docs/user-accounts.md).
 --
---   1. profiles: name and optional phone, one row per auth user.
+--   1. profiles: name only, one row per auth user. No phone number is stored.
 --   2. Alerts in the account: subscribers.user_id, and my_alerts /
 --      save_my_alerts / stop_my_alerts. A signup from the anonymous form with the
 --      same email is claimed by the account.
@@ -17,27 +21,31 @@
 -- below is revoked from them explicitly first (see 023).
 
 -- ---------------------------------------------------------------------------
--- 0. The signed-in user's email, from the JWT
+-- 0. The signed-in user's confirmed email
 -- ---------------------------------------------------------------------------
 
+-- Reads auth.users, not the JWT: the email claim is set even before the address
+-- is confirmed, so it does not prove the caller owns it. SECURITY DEFINER because
+-- authenticated cannot read auth.users; it returns only the caller's own row.
+-- Without an auth schema (a bare local database) it returns null, so the account
+-- functions refuse every caller.
 CREATE OR REPLACE FUNCTION request_user_email()
 RETURNS text
 LANGUAGE plpgsql
 STABLE
+SECURITY DEFINER
 SET search_path = public
 AS $$
 DECLARE
-  raw text := NULLIF(current_setting('request.jwt.claims', true), '');
+  v_uid uuid := request_user_id();
   value text;
 BEGIN
-  IF raw IS NULL THEN
+  IF v_uid IS NULL OR to_regclass('auth.users') IS NULL THEN
     RETURN NULL;
   END IF;
-  BEGIN
-    value := lower(btrim(raw::jsonb ->> 'email'));
-  EXCEPTION WHEN invalid_text_representation THEN
-    RETURN NULL;
-  END;
+  EXECUTE 'SELECT lower(btrim(email)) FROM auth.users WHERE id = $1 AND email_confirmed_at IS NOT NULL'
+    INTO value
+    USING v_uid;
   IF value IS NULL OR value !~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$' THEN
     RETURN NULL;
   END IF;
@@ -46,7 +54,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION request_user_email() IS
-  'Lowercased email claim of the current JWT, or null. Supabase sets it for Google and email-code sign-ins.';
+  'Lowercased email of the signed-in user from auth.users, only when Supabase has confirmed it (email_confirmed_at). Null otherwise, and null without an auth schema.';
 
 -- ---------------------------------------------------------------------------
 -- 1. profiles
@@ -56,22 +64,14 @@ CREATE TABLE profiles (
   user_id uuid PRIMARY KEY,
   email text NOT NULL,
   full_name text,
-  phone text,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT profiles_email_format CHECK (email ~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$'),
-  CONSTRAINT profiles_full_name_length CHECK (full_name IS NULL OR length(btrim(full_name)) BETWEEN 1 AND 200),
-  CONSTRAINT profiles_phone_format CHECK (
-    phone IS NULL OR (
-      length(phone) <= 24
-      AND phone ~ '^\+?[0-9() -]+$'
-      AND length(regexp_replace(phone, '[^0-9]', '', 'g')) BETWEEN 7 AND 15
-    )
-  )
+  CONSTRAINT profiles_full_name_length CHECK (full_name IS NULL OR length(btrim(full_name)) BETWEEN 1 AND 200)
 );
 
 COMMENT ON TABLE profiles IS
-  'One row per signed-in user: the sign-in email and an optional name and phone. Written only through ensure_my_profile and save_my_profile.';
+  'One row per signed-in user: the confirmed sign-in email and an optional name. No phone number, by policy. Written only through ensure_my_profile and save_my_profile.';
 
 CREATE TRIGGER profiles_set_updated_at
   BEFORE UPDATE ON profiles
@@ -227,6 +227,12 @@ BEGIN
     END LOOP;
   END LOOP;
   REVOKE ALL ON SEQUENCE property_updates_id_seq FROM PUBLIC;
+  FOREACH role_name IN ARRAY ARRAY['anon', 'authenticated']
+  LOOP
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = role_name) THEN
+      EXECUTE format('REVOKE ALL ON SEQUENCE property_updates_id_seq FROM %I', role_name);
+    END IF;
+  END LOOP;
 
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
     GRANT SELECT ON profiles TO authenticated;
@@ -285,7 +291,7 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION save_my_profile(p_full_name text, p_phone text)
+CREATE OR REPLACE FUNCTION save_my_profile(p_full_name text)
 RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -293,13 +299,12 @@ SET search_path = public
 AS $$
 DECLARE
   v_name text := NULLIF(btrim(COALESCE(p_full_name, '')), '');
-  v_phone text := NULLIF(btrim(COALESCE(p_phone, '')), '');
 BEGIN
   PERFORM ensure_my_profile();
   BEGIN
-    UPDATE profiles SET full_name = v_name, phone = v_phone WHERE user_id = request_user_id();
+    UPDATE profiles SET full_name = v_name WHERE user_id = request_user_id();
   EXCEPTION WHEN check_violation THEN
-    RAISE EXCEPTION 'invalid name or phone' USING ERRCODE = '22023';
+    RAISE EXCEPTION 'invalid name' USING ERRCODE = '22023';
   END;
 END;
 $$;
@@ -341,8 +346,8 @@ AS $$
   LIMIT 1;
 $$;
 
--- Saves the caller's alerts. The sign-in proved the email, so the subscription
--- is confirmed at once. Claims an anonymous signup with the same email.
+-- Saves the caller's alerts. Supabase confirmed the email (request_user_email),
+-- so the subscription is confirmed at once. Claims an anonymous signup with the same email.
 CREATE OR REPLACE FUNCTION save_my_alerts(
   p_area_ids uuid[],
   p_frequency alert_frequency,
@@ -437,6 +442,8 @@ BEGIN
   IF request_user_id() IS NULL THEN
     RAISE EXCEPTION 'sign in first' USING ERRCODE = '42501';
   END IF;
+  -- request_user_email() is null for an unconfirmed email, so such a caller
+  -- reaches only a subscription already linked to the account.
   UPDATE subscribers
   SET subscription_status = 'cancelled', unsubscribed_at = COALESCE(unsubscribed_at, now())
   WHERE user_id = request_user_id()
@@ -523,7 +530,7 @@ BEGIN
     'property_follows_start_at_now()',
     'properties_log_follow_update()',
     'ensure_my_profile()',
-    'save_my_profile(text, text)',
+    'save_my_profile(text)',
     'my_alerts()',
     'save_my_alerts(uuid[], alert_frequency, text, property_type, numeric, numeric)',
     'stop_my_alerts()',
@@ -545,7 +552,7 @@ BEGIN
     GRANT EXECUTE ON FUNCTION request_user_id() TO authenticated;
     GRANT EXECUTE ON FUNCTION request_user_email() TO authenticated;
     GRANT EXECUTE ON FUNCTION ensure_my_profile() TO authenticated;
-    GRANT EXECUTE ON FUNCTION save_my_profile(text, text) TO authenticated;
+    GRANT EXECUTE ON FUNCTION save_my_profile(text) TO authenticated;
     GRANT EXECUTE ON FUNCTION my_alerts() TO authenticated;
     GRANT EXECUTE ON FUNCTION save_my_alerts(uuid[], alert_frequency, text, property_type, numeric, numeric) TO authenticated;
     GRANT EXECUTE ON FUNCTION stop_my_alerts() TO authenticated;

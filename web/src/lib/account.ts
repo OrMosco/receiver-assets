@@ -7,31 +7,23 @@ import {
 } from "@/lib/validate";
 
 /**
- * Website accounts (migration 024, docs/user-accounts.md). Pure helpers shared
+ * Website accounts (migration 025, docs/user-accounts.md). Pure helpers shared
  * by the login, account page, and favorites sync. No server or browser imports.
  */
 
-export type ProfileInput = { fullName: string | null; phone: string | null };
+/** The profile is a name only. No phone number is stored (policy). */
+export type ProfileInput = { fullName: string | null };
 
-export type ProfileField = "fullName" | "phone";
-
-/** Same phone rule as profiles_phone_format: digits, spaces, hyphens, parentheses, optional +. */
-const PHONE = /^\+?[0-9() -]+$/;
+export type ProfileField = "fullName";
 
 export function parseProfileInput(raw: {
   fullName: unknown;
-  phone: unknown;
 }): { ok: true; value: ProfileInput } | { ok: false; fieldErrors: Partial<Record<ProfileField, string>> } {
   const fieldErrors: Partial<Record<ProfileField, string>> = {};
   const fullName = text(raw.fullName);
   if (fullName.length > 200) fieldErrors.fullName = "השם ארוך מדי.";
-  const phone = text(raw.phone);
-  const digits = phone.replace(/\D/g, "");
-  if (phone && (!PHONE.test(phone) || phone.length > 24 || digits.length < 7 || digits.length > 15)) {
-    fieldErrors.phone = "יש להזין מספר טלפון תקין, למשל 052-0000000.";
-  }
   if (Object.keys(fieldErrors).length > 0) return { ok: false, fieldErrors };
-  return { ok: true, value: { fullName: fullName || null, phone: phone || null } };
+  return { ok: true, value: { fullName: fullName || null } };
 }
 
 export type AccountAlertsInput = {

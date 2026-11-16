@@ -13,19 +13,16 @@ const B = "22222222-2222-4222-8222-222222222222";
 const C = "33333333-3333-4333-8333-333333333333";
 
 describe("account helpers", () => {
-  it("accepts an empty profile and a valid name and phone", () => {
-    assert.deepEqual(parseProfileInput({ fullName: " ", phone: "" }), { ok: true, value: { fullName: null, phone: null } });
-    assert.deepEqual(parseProfileInput({ fullName: " דנה ", phone: "052-123 4567" }), {
-      ok: true,
-      value: { fullName: "דנה", phone: "052-123 4567" },
-    });
+  it("accepts an empty profile and a valid name, and keeps no phone", () => {
+    assert.deepEqual(parseProfileInput({ fullName: " " }), { ok: true, value: { fullName: null } });
+    const named = parseProfileInput({ fullName: " דנה ", phone: "052-123 4567" } as { fullName: unknown });
+    assert.deepEqual(named, { ok: true, value: { fullName: "דנה" } });
   });
 
-  it("refuses a bad phone and a long name", () => {
-    const parsed = parseProfileInput({ fullName: "x".repeat(201), phone: "call me" });
+  it("refuses a long name", () => {
+    const parsed = parseProfileInput({ fullName: "x".repeat(201) });
     assert.equal(parsed.ok, false);
-    if (!parsed.ok) assert.deepEqual(Object.keys(parsed.fieldErrors).sort(), ["fullName", "phone"]);
-    assert.equal(parseProfileInput({ fullName: "", phone: "123" }).ok, false);
+    if (!parsed.ok) assert.deepEqual(Object.keys(parsed.fieldErrors), ["fullName"]);
   });
 
   it("reads account alerts with cities, frequency, and consent", () => {

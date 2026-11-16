@@ -7,7 +7,7 @@ import { createSessionClient, type SessionClient } from "@/lib/supabase/server";
 import { isUuid } from "@/lib/validate";
 
 /**
- * Account actions (migration 024). Each one runs as the signed-in user, so the
+ * Account actions (migration 025). Each one runs as the signed-in user, so the
  * database's row policies and functions decide what may change; these only
  * shape the input and the answer.
  */
@@ -35,16 +35,15 @@ const failed: AccountFormState = {
 };
 
 export async function saveProfileAction(_previous: AccountFormState, formData: FormData): Promise<AccountFormState> {
-  const parsed = parseProfileInput({ fullName: formData.get("fullName"), phone: formData.get("phone") });
+  const parsed = parseProfileInput({ fullName: formData.get("fullName") });
   if (!parsed.ok) return { status: "error", fieldErrors: parsed.fieldErrors };
   const supabase = await signedIn();
   const { error } = await supabase.rpc("save_my_profile", {
     p_full_name: parsed.value.fullName,
-    p_phone: parsed.value.phone,
   });
   if (error) {
     console.error("[receiver-properties] save_my_profile", error.message);
-    return error.code === "22023" ? { status: "error", fieldErrors: { phone: "הטלפון אינו תקין." } } : failed;
+    return error.code === "22023" ? { status: "error", fieldErrors: { fullName: "השם אינו תקין." } } : failed;
   }
   revalidatePath("/account");
   return { status: "saved", fieldErrors: {} };

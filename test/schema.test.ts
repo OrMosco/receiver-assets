@@ -192,9 +192,37 @@ async function insertProperty(options: {
   return row.id;
 }
 
+/**
+ * Hosted Supabase has auth.users; the bare test database does not. The account
+ * tests need it, because request_user_email() trusts only a confirmed email in
+ * auth.users. The stub is created after the migrations ran (so 010 and 025 add
+ * no foreign keys to it) and dropped afterwards. Only a schema carrying this
+ * marker is ever dropped.
+ */
+const AUTH_STUB_MARKER = 'receiver-assets test stub';
+
+async function dropAuthStub(connectionString: string): Promise<void> {
+  const client = new pg.Client(pgConfig(connectionString));
+  await client.connect();
+  try {
+    await client.query(`
+      DO $$
+      BEGIN
+        IF obj_description(to_regnamespace('auth'), 'pg_namespace') = '${AUTH_STUB_MARKER}' THEN
+          DROP SCHEMA auth CASCADE;
+        END IF;
+      END $$;
+    `);
+  } finally {
+    await client.end();
+  }
+}
+
 before(async () => {
   url = testDatabaseUrl();
   await resetPublicSchema(url);
+  // A stub left by an interrupted run would give 010 and 025 foreign keys to it.
+  await dropAuthStub(url);
   await ensureStorageStub(url);
   await ensureSupabaseDefaultPrivileges(url);
   const first = await migrate(url);
@@ -221,7 +249,7 @@ before(async () => {
     '021_site_events.sql',
     '022_alert_frequency.sql',
     '023_revoke_sender_functions.sql',
-    '024_user_accounts.sql',
+    '025_user_accounts.sql',
   ]);
   const second = await migrate(url);
   assert.deepEqual(second.applied, []);
@@ -3312,9 +3340,34 @@ describe('alert frequency and outbox (022)', { concurrency: 1 }, () => {
   });
 });
 
-describe('user accounts (024)', { concurrency: 1 }, () => {
+describe('user accounts (025)', { concurrency: 1 }, () => {
   const DANA = 'aaaaaaaa-0000-4000-8000-000000000001';
   const YOSSI = 'bbbbbbbb-0000-4000-8000-000000000002';
+  const MALLORY = 'cccccccc-0000-4000-8000-000000000003';
+
+  before(async () => {
+    await pool.query(`
+      DO $$
+      BEGIN
+        IF to_regclass('auth.users') IS NOT NULL THEN
+          RETURN;
+        END IF;
+        CREATE SCHEMA auth;
+        COMMENT ON SCHEMA auth IS '${AUTH_STUB_MARKER}';
+        CREATE TABLE auth.users (
+          id uuid PRIMARY KEY,
+          email text,
+          email_confirmed_at timestamptz
+        );
+        -- As on Supabase: the API roles may use the schema, but cannot read auth.users.
+        GRANT USAGE ON SCHEMA auth TO anon, authenticated, service_role;
+      END $$;
+    `);
+  });
+
+  after(async () => {
+    await dropAuthStub(url);
+  });
 
   beforeEach(async () => {
     await pool.query(`
@@ -3322,15 +3375,32 @@ describe('user accounts (024)', { concurrency: 1 }, () => {
         subscriber_preferences, properties, subscribers, receivers, areas
       RESTART IDENTITY CASCADE
     `);
+    await pool.query('DELETE FROM auth.users WHERE id = ANY ($1::uuid[])', [[DANA, YOSSI, MALLORY]]);
   });
 
-  /** A signed-in website user: role authenticated, the uid as sub, and the email claim. Commits. */
-  async function asAccount<T>(userId: string, email: string, run: (client: pg.PoolClient) => Promise<T>): Promise<T> {
+  /**
+   * A signed-in website user: the auth.users row (email confirmed unless
+   * `confirmed: false`), then role authenticated with the uid as sub and the
+   * email claim. `claimEmail` overrides the JWT email claim. Commits.
+   */
+  async function asAccount<T>(
+    userId: string,
+    email: string,
+    run: (client: pg.PoolClient) => Promise<T>,
+    options: { confirmed?: boolean; claimEmail?: string } = {},
+  ): Promise<T> {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
+      await client.query(
+        `INSERT INTO auth.users (id, email, email_confirmed_at)
+         VALUES ($1, $2, CASE WHEN $3 THEN now() END)
+         ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email, email_confirmed_at = EXCLUDED.email_confirmed_at`,
+        [userId, email, options.confirmed ?? true],
+      );
+      const claimEmail = options.claimEmail ?? email;
       await client.query(`SELECT set_config('request.jwt.claims', $1, true)`, [
-        JSON.stringify({ role: 'authenticated', sub: userId, email }),
+        JSON.stringify({ role: 'authenticated', sub: userId, email: claimEmail }),
       ]);
       await client.query(`SELECT set_config('request.jwt.claim.sub', $1, true)`, [userId]);
       await client.query('SET LOCAL ROLE authenticated');
@@ -3347,15 +3417,22 @@ describe('user accounts (024)', { concurrency: 1 }, () => {
 
   const SAVE_ALERTS = `SELECT save_my_alerts($1::uuid[], $2::alert_frequency, 'alerts-v1')`;
 
-  it('keeps a profile per user, written only through the functions', async () => {
-    await asAccount(DANA, 'Dana@Example.com', (c) => c.query(`SELECT save_my_profile('דנה', '052-1234567')`));
+  it('keeps a profile per user, written only through the functions, with no phone', async () => {
+    await asAccount(DANA, 'Dana@Example.com', (c) => c.query(`SELECT save_my_profile('דנה')`));
     await asAccount(YOSSI, 'yossi@example.com', (c) => c.query('SELECT ensure_my_profile()'));
 
-    const own = await asAccount(DANA, 'dana@example.com', (c) => c.query('SELECT user_id, email, full_name, phone FROM profiles'));
-    assert.deepEqual(own.rows, [{ user_id: DANA, email: 'dana@example.com', full_name: 'דנה', phone: '052-1234567' }]);
+    const own = await asAccount(DANA, 'dana@example.com', (c) => c.query('SELECT user_id, email, full_name FROM profiles'));
+    assert.deepEqual(own.rows, [{ user_id: DANA, email: 'dana@example.com', full_name: 'דנה' }]);
+
+    // Policy: no phone numbers. Neither the table nor the function takes one.
+    const phoneColumns = await pool.query(
+      `SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'profiles' AND column_name ILIKE '%phone%'`,
+    );
+    assert.equal(phoneColumns.rowCount, 0);
+    assert.equal((await one<{ p: string | null }>(`SELECT to_regprocedure('save_my_profile(text, text)')::text AS p`)).p, null);
 
     await asAccount(DANA, 'dana@example.com', (c) =>
-      expectPgCode(() => c.query(`SELECT save_my_profile('דנה', 'not a phone')`), '22023'),
+      expectPgCode(() => c.query(`SELECT save_my_profile(repeat('x', 201))`), '22023'),
     );
     await asAccount(DANA, 'dana@example.com', (c) =>
       expectPgCode(() => c.query(`UPDATE profiles SET full_name = 'x'`), '42501'),
@@ -3409,6 +3486,60 @@ describe('user accounts (024)', { concurrency: 1 }, () => {
     await withRole('authenticated', async (c) => {
       await expectPgCode(() => c.query(`SELECT stop_my_alerts()`), '42501');
     });
+  });
+
+  it('trusts only a confirmed email: an unconfirmed signup cannot read, claim, or cancel a subscription by email', async () => {
+    const haifa = await insertArea('חיפה');
+    const acre = await insertArea('עכו');
+    await committedAs('anon', (c) =>
+      c.query(`SELECT subscribe_to_alerts('dana@example.com', ARRAY[$1]::uuid[], 'alerts-v1')`, [haifa]),
+    );
+    const unconfirmed = { confirmed: false };
+
+    // Mallory signs up with Dana's address and never confirms it.
+    await asAccount(MALLORY, 'dana@example.com', async (c) => {
+      assert.equal((await c.query('SELECT request_user_email() AS e')).rows[0]?.e, null);
+      assert.equal((await c.query('SELECT * FROM my_alerts()')).rowCount, 0);
+    }, unconfirmed);
+    await asAccount(MALLORY, 'dana@example.com', (c) => expectPgCode(() => c.query(SAVE_ALERTS, [[acre], 'daily']), '42501'), unconfirmed);
+    await asAccount(MALLORY, 'dana@example.com', (c) => expectPgCode(() => c.query('SELECT ensure_my_profile()'), '42501'), unconfirmed);
+    await asAccount(MALLORY, 'dana@example.com', (c) => c.query('SELECT stop_my_alerts()'), unconfirmed);
+
+    // A confirmed account cannot borrow Dana's address through the JWT claim either.
+    await asAccount(MALLORY, 'mallory@example.com', async (c) => {
+      assert.equal((await c.query('SELECT request_user_email() AS e')).rows[0]?.e, 'mallory@example.com');
+      assert.equal((await c.query('SELECT * FROM my_alerts()')).rowCount, 0);
+      await c.query('SELECT stop_my_alerts()');
+    }, { claimEmail: 'dana@example.com' });
+
+    const row = await one<{ user_id: string | null; status: string; confirmed: boolean; areas: string[] }>(
+      `SELECT s.user_id, s.subscription_status::text AS status, s.email_confirmed_at IS NOT NULL AS confirmed,
+              array(SELECT area_id::text FROM subscriber_preferences WHERE subscriber_id = s.id) AS areas
+       FROM subscribers s`,
+    );
+    assert.deepEqual(row, { user_id: null, status: 'active', confirmed: false, areas: [haifa] });
+    assert.equal((await pool.query('SELECT 1 FROM profiles')).rowCount, 0);
+
+    // Dana, with her address confirmed, sees and claims her own signup.
+    const mine = await asAccount(DANA, 'dana@example.com', (c) => c.query('SELECT * FROM my_alerts()'));
+    assert.deepEqual(mine.rows[0]?.area_ids, [haifa]);
+    await asAccount(DANA, 'dana@example.com', (c) => c.query(SAVE_ALERTS, [[acre], 'daily']));
+    assert.equal((await one<{ user_id: string }>('SELECT user_id FROM subscribers')).user_id, DANA);
+  });
+
+  it('returns no email without a sign-in and keeps the property_updates sequence closed', async () => {
+    await withRole('authenticated', async (c) => {
+      assert.equal((await c.query('SELECT request_user_email() AS e')).rows[0]?.e, null);
+    });
+    for (const role of ['anon', 'authenticated']) {
+      const privileges = await one<{ usage: boolean; sel: boolean; upd: boolean }>(
+        `SELECT has_sequence_privilege($1, 'property_updates_id_seq', 'USAGE') AS usage,
+                has_sequence_privilege($1, 'property_updates_id_seq', 'SELECT') AS sel,
+                has_sequence_privilege($1, 'property_updates_id_seq', 'UPDATE') AS upd`,
+        [role],
+      );
+      assert.deepEqual(privileges, { usage: false, sel: false, upd: false }, role);
+    }
   });
 
   it('keeps favorites private to their owner', async () => {

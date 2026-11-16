@@ -10,7 +10,7 @@ const style =
   "inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg border border-input bg-surface px-3 text-button transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60";
 
 /**
- * Follow a listing (migration 024): an email when its deadline, minimum price,
+ * Follow a listing (migration 025): an email when its deadline, minimum price,
  * or status changes. Signed out, the button leads to sign-in and back here.
  */
 export function FollowButton({ propertyId }: { propertyId: string }) {
