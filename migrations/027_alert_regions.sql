@@ -182,14 +182,16 @@ BEGIN
     RAISE EXCEPTION 'unknown municipality' USING ERRCODE = '22023';
   END IF;
 
-  SELECT COALESCE(array_agg(region_id), '{}')
+  -- Alias the unnest so `region_id` is not taken as municipalities.region_id
+  -- (which would make NOT EXISTS true for every selected municipality).
+  SELECT COALESCE(array_agg(selected.region_id), '{}')
   INTO v_whole_regions
-  FROM unnest(v_regions) AS region_id
+  FROM unnest(v_regions) AS selected(region_id)
   WHERE NOT EXISTS (
     SELECT 1
     FROM municipalities m
     WHERE m.id = ANY (v_munis)
-      AND m.region_id = region_id
+      AND m.region_id = selected.region_id
   );
 
   v_targets := cardinality(v_areas) + cardinality(v_munis) + cardinality(v_whole_regions);

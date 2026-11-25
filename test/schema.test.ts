@@ -3614,26 +3614,33 @@ describe('alert regions (027)', { concurrency: 1 }, () => {
 
   it('rejects unknown ids, an empty signup, and more than 30 targets', async () => {
     await seedTestRegions();
+    await expectPgCode(
+      () =>
+        pool.query(
+          `SELECT subscribe_to_alerts(p_email => 'a@b.co', p_consent_version => 'v1', p_region_ids => ARRAY['no_such']::text[])`,
+        ),
+      '22023',
+    );
+    await expectPgCode(
+      () =>
+        pool.query(
+          `SELECT subscribe_to_alerts(
+             p_email => 'a@b.co', p_consent_version => 'v1',
+             p_municipality_ids => ARRAY['00000000-0000-4000-8000-000000000099']::uuid[]
+           )`,
+        ),
+      '22023',
+    );
+    await expectPgCode(
+      () => pool.query(`SELECT subscribe_to_alerts(p_email => 'a@b.co', p_consent_version => 'v1')`),
+      '22023',
+    );
     await withRole('anon', async (client) => {
       await expectPgCode(
         () =>
           client.query(
             `SELECT subscribe_to_alerts(p_email => 'a@b.co', p_consent_version => 'v1', p_region_ids => ARRAY['no_such']::text[])`,
           ),
-        '22023',
-      );
-      await expectPgCode(
-        () =>
-          client.query(
-            `SELECT subscribe_to_alerts(
-               p_email => 'a@b.co', p_consent_version => 'v1',
-               p_municipality_ids => ARRAY['00000000-0000-4000-8000-000000000099']::uuid[]
-             )`,
-          ),
-        '22023',
-      );
-      await expectPgCode(
-        () => client.query(`SELECT subscribe_to_alerts(p_email => 'a@b.co', p_consent_version => 'v1')`),
         '22023',
       );
     });
