@@ -223,10 +223,11 @@ before(async () => {
     '023_revoke_sender_functions.sql',
     '024_stop_expiry_archive.sql',
     '026_regions.sql',
+    '027_alert_regions.sql',
   ]);
   const second = await migrate(url);
   assert.deepEqual(second.applied, []);
-  assert.equal(second.skipped.length, 24);
+  assert.equal(second.skipped.length, 25);
   pool = new pg.Pool({
     ...pgConfig(url),
     options: '-c search_path=public',
@@ -3468,6 +3469,257 @@ describe('regions and municipalities (026)', { concurrency: 1 }, () => {
     );
     assert.deepEqual(pref, { area_id: null, address: null, region_id: 'tel_aviv' });
 
+    await expectPgCode(
+      () => pool.query(`INSERT INTO subscriber_preferences (subscriber_id) VALUES ($1)`, [subId]),
+      '23514',
+    );
+  });
+});
+
+
+describe('alert regions (027)', { concurrency: 1 }, () => {
+  const TEL_AVIV_MUNI_ID = '11111111-1111-4111-8111-111111111111';
+  const HERZLIYA_MUNI_ID = '22222222-2222-4222-8222-222222222222';
+
+  beforeEach(async () => {
+    await pool.query(`
+      TRUNCATE alerts, subscriber_preferences, properties, subscribers, receivers, areas,
+               municipalities, regions
+      RESTART IDENTITY CASCADE
+    `);
+  });
+
+  async function seedTestRegions(): Promise<void> {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('SET LOCAL search_path = public, extensions');
+      await client.query(`
+        INSERT INTO regions (id, name_he, sort_order, label_lat, label_lng, bbox)
+        VALUES
+          ('tel_aviv', 'תל אביב - יפו', 5, 32.08, 34.78, ARRAY[34.74, 32.03, 34.85, 32.14]::double precision[]),
+          ('herzliya_ramat_hasharon', 'הרצליה + רמת השרון', 4, 32.16, 34.84, ARRAY[34.79, 32.11, 34.87, 32.20]::double precision[])
+      `);
+      await client.query(
+        `INSERT INTO municipalities (id, name_he, region_id, region_basis, geom, label_lat, label_lng)
+         VALUES
+           ($1, 'תל אביב - יפו', 'tel_aviv', 'split_below_municipal_level',
+            ST_Multi(ST_GeomFromText('POLYGON((34.75 32.04, 34.82 32.04, 34.82 32.12, 34.75 32.12, 34.75 32.04))', 4326)),
+            32.08, 34.78),
+           ($2, 'הרצליה', 'herzliya_ramat_hasharon', 'region_mapping',
+            ST_Multi(ST_GeomFromText('POLYGON((34.79 32.13, 34.86 32.13, 34.86 32.19, 34.79 32.19, 34.79 32.13))', 4326)),
+            32.16, 34.82)`,
+        [TEL_AVIV_MUNI_ID, HERZLIYA_MUNI_ID],
+      );
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async function placedProperty(options: {
+    address: string;
+    city: string;
+    lat: number;
+    lng: number;
+    minPrice?: number | null;
+    propertyType?: string;
+  }): Promise<string> {
+    // Coordinates must be set before status becomes active, otherwise
+    // properties_alert_on_active runs with a still-null region_id.
+    const id = await insertProperty({
+      address: options.address,
+      city: options.city,
+      status: 'new',
+      minPrice: options.minPrice,
+      propertyType: options.propertyType,
+    });
+    await pool.query(`UPDATE properties SET lat = $2, lng = $3 WHERE id = $1`, [id, options.lat, options.lng]);
+    await pool.query(`UPDATE properties SET status = 'active' WHERE id = $1`, [id]);
+    return id;
+  }
+
+  it('accepts a region-only signup and keeps the previous area-only call working', async () => {
+    await seedTestRegions();
+    const haifa = await insertArea('חיפה');
+
+    await committedAs('anon', (client) =>
+      client.query(`SELECT subscribe_to_alerts('city@example.com', ARRAY[$1]::uuid[], 'alerts-v1')`, [haifa]),
+    );
+    const cityPref = await one<{ area_id: string; region_id: string | null; municipality_id: string | null }>(
+      `SELECT area_id, region_id, municipality_id FROM subscriber_preferences
+       WHERE subscriber_id = (SELECT id FROM subscribers WHERE email = 'city@example.com')`,
+    );
+    assert.deepEqual(cityPref, { area_id: haifa, region_id: null, municipality_id: null });
+
+    await committedAs('anon', (client) =>
+      client.query(
+        `SELECT subscribe_to_alerts(
+           p_email => 'region@example.com',
+           p_consent_version => 'alerts-v1',
+           p_region_ids => ARRAY['tel_aviv']::text[]
+         )`,
+      ),
+    );
+    const regionPref = await one<{ area_id: string | null; region_id: string; municipality_id: string | null }>(
+      `SELECT area_id, region_id, municipality_id FROM subscriber_preferences
+       WHERE subscriber_id = (SELECT id FROM subscribers WHERE email = 'region@example.com')`,
+    );
+    assert.deepEqual(regionPref, { area_id: null, region_id: 'tel_aviv', municipality_id: null });
+  });
+
+  it('narrows a selected region to its municipalities and implies the region when omitted', async () => {
+    await seedTestRegions();
+
+    await committedAs('anon', (client) =>
+      client.query(
+        `SELECT subscribe_to_alerts(
+           p_email => 'narrow@example.com',
+           p_consent_version => 'alerts-v1',
+           p_region_ids => ARRAY['tel_aviv', 'herzliya_ramat_hasharon']::text[],
+           p_municipality_ids => ARRAY[$1]::uuid[]
+         )`,
+        [TEL_AVIV_MUNI_ID],
+      ),
+    );
+    const narrowed = await pool.query<{ region_id: string; municipality_id: string | null }>(
+      `SELECT region_id, municipality_id FROM subscriber_preferences
+       WHERE subscriber_id = (SELECT id FROM subscribers WHERE email = 'narrow@example.com')
+       ORDER BY region_id`,
+    );
+    assert.deepEqual(narrowed.rows, [
+      { region_id: 'herzliya_ramat_hasharon', municipality_id: null },
+      { region_id: 'tel_aviv', municipality_id: TEL_AVIV_MUNI_ID },
+    ]);
+
+    await committedAs('anon', (client) =>
+      client.query(
+        `SELECT subscribe_to_alerts(
+           p_email => 'implied@example.com',
+           p_consent_version => 'alerts-v1',
+           p_municipality_ids => ARRAY[$1]::uuid[]
+         )`,
+        [HERZLIYA_MUNI_ID],
+      ),
+    );
+    const implied = await one<{ region_id: string; municipality_id: string }>(
+      `SELECT region_id, municipality_id FROM subscriber_preferences
+       WHERE subscriber_id = (SELECT id FROM subscribers WHERE email = 'implied@example.com')`,
+    );
+    assert.deepEqual(implied, { region_id: 'herzliya_ramat_hasharon', municipality_id: HERZLIYA_MUNI_ID });
+  });
+
+  it('rejects unknown ids, an empty signup, and more than 30 targets', async () => {
+    await seedTestRegions();
+    await expectPgCode(
+      () =>
+        pool.query(
+          `SELECT subscribe_to_alerts(p_email => 'a@b.co', p_consent_version => 'v1', p_region_ids => ARRAY['no_such']::text[])`,
+        ),
+      '22023',
+    );
+    await expectPgCode(
+      () =>
+        pool.query(
+          `SELECT subscribe_to_alerts(
+             p_email => 'a@b.co', p_consent_version => 'v1',
+             p_municipality_ids => ARRAY['00000000-0000-4000-8000-000000000099']::uuid[]
+           )`,
+        ),
+      '22023',
+    );
+    await expectPgCode(
+      () => pool.query(`SELECT subscribe_to_alerts(p_email => 'a@b.co', p_consent_version => 'v1')`),
+      '22023',
+    );
+    await withRole('anon', async (client) => {
+      await expectPgCode(
+        () =>
+          client.query(
+            `SELECT subscribe_to_alerts(p_email => 'a@b.co', p_consent_version => 'v1', p_region_ids => ARRAY['no_such']::text[])`,
+          ),
+        '22023',
+      );
+    });
+
+    const areaIds: string[] = [];
+    for (let i = 0; i < 30; i += 1) {
+      areaIds.push(await insertArea(`עיר ${i}`));
+    }
+    await expectPgCode(
+      () =>
+        pool.query(
+          `SELECT subscribe_to_alerts(
+             p_email => 'cap@example.com',
+             p_consent_version => 'alerts-v1',
+             p_area_ids => $1::uuid[],
+             p_region_ids => ARRAY['tel_aviv']::text[]
+           )`,
+          [areaIds],
+        ),
+      '22023',
+    );
+  });
+
+  it('matches region and municipality preferences when a listing becomes active', async () => {
+    await seedTestRegions();
+    await committedAs('anon', (client) =>
+      client.query(
+        `SELECT subscribe_to_alerts(
+           p_email => 'tlv@example.com', p_consent_version => 'alerts-v1',
+           p_region_ids => ARRAY['tel_aviv']::text[]
+         )`,
+      ),
+    );
+    await committedAs('anon', (client) =>
+      client.query(
+        `SELECT subscribe_to_alerts(
+           p_email => 'herz@example.com', p_consent_version => 'alerts-v1',
+           p_municipality_ids => ARRAY[$1]::uuid[]
+         )`,
+        [HERZLIYA_MUNI_ID],
+      ),
+    );
+    await pool.query(`UPDATE subscribers SET email_confirmed_at = now() WHERE email IN ('tlv@example.com', 'herz@example.com')`);
+
+    const telAvivProperty = await placedProperty({
+      address: 'Rothschild 1',
+      city: 'תל אביב-יפו',
+      lat: 32.08,
+      lng: 34.78,
+    });
+    const herzliyaProperty = await placedProperty({
+      address: 'Sokolov 1',
+      city: 'הרצליה',
+      lat: 32.16,
+      lng: 34.82,
+    });
+
+    const tlvAlerts = await pool.query<{ email: string }>(
+      `SELECT s.email FROM alerts a JOIN subscribers s ON s.id = a.subscriber_id
+       WHERE a.property_id = $1 ORDER BY s.email`,
+      [telAvivProperty],
+    );
+    assert.deepEqual(tlvAlerts.rows.map((row) => row.email), ['tlv@example.com']);
+
+    const herzAlerts = await pool.query<{ email: string }>(
+      `SELECT s.email FROM alerts a JOIN subscribers s ON s.id = a.subscriber_id
+       WHERE a.property_id = $1 ORDER BY s.email`,
+      [herzliyaProperty],
+    );
+    assert.deepEqual(herzAlerts.rows.map((row) => row.email), ['herz@example.com']);
+  });
+
+  it('allows a municipality-only preference row and still rejects an empty target', async () => {
+    await seedTestRegions();
+    const subId = await insertSubscriber({ name: 'Muni', email: 'muni-only@example.com' });
+    await pool.query(
+      `INSERT INTO subscriber_preferences (subscriber_id, region_id, municipality_id) VALUES ($1, 'tel_aviv', $2)`,
+      [subId, TEL_AVIV_MUNI_ID],
+    );
     await expectPgCode(
       () => pool.query(`INSERT INTO subscriber_preferences (subscriber_id) VALUES ($1)`, [subId]),
       '23514',
