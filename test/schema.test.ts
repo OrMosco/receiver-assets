@@ -222,10 +222,11 @@ before(async () => {
     '022_alert_frequency.sql',
     '023_revoke_sender_functions.sql',
     '024_stop_expiry_archive.sql',
+    '026_regions.sql',
   ]);
   const second = await migrate(url);
   assert.deepEqual(second.applied, []);
-  assert.equal(second.skipped.length, 23);
+  assert.equal(second.skipped.length, 24);
   pool = new pg.Pool({
     ...pgConfig(url),
     options: '-c search_path=public',
@@ -3309,5 +3310,167 @@ describe('alert frequency and outbox (022)', { concurrency: 1 }, () => {
       client.query<{ ok: boolean }>('SELECT confirm_subscription($1) AS ok', [link]),
     );
     assert.equal(confirmed.rows[0]?.ok, true);
+  });
+});
+
+describe('regions and municipalities (026)', { concurrency: 1 }, () => {
+  const TEL_AVIV_MUNI_ID = '11111111-1111-4111-8111-111111111111';
+  const HERZLIYA_MUNI_ID = '22222222-2222-4222-8222-222222222222';
+
+  beforeEach(async () => {
+    await pool.query(`
+      TRUNCATE alerts, subscriber_preferences, properties, subscribers, receivers, areas,
+               municipalities, regions
+      RESTART IDENTITY CASCADE
+    `);
+  });
+
+  async function seedTestRegions(): Promise<void> {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('SET LOCAL search_path = public, extensions');
+      await client.query(`
+        INSERT INTO regions (id, name_he, sort_order, label_lat, label_lng, bbox)
+        VALUES
+          ('tel_aviv', 'תל אביב - יפו', 5, 32.08, 34.78, ARRAY[34.74, 32.03, 34.85, 32.14]::double precision[]),
+          ('herzliya_ramat_hasharon', 'הרצליה + רמת השרון', 4, 32.16, 34.84, ARRAY[34.79, 32.11, 34.87, 32.20]::double precision[])
+      `);
+      // Two adjacent squares in WGS84:
+      // Tel Aviv box: lng [34.75, 34.82], lat [32.04, 32.12]
+      // Herzliya box: lng [34.79, 34.86], lat [32.13, 32.19]
+      await client.query(
+        `INSERT INTO municipalities (id, name_he, region_id, region_basis, geom, label_lat, label_lng)
+         VALUES
+           ($1, 'תל אביב - יפו', 'tel_aviv', 'split_below_municipal_level',
+            ST_Multi(ST_GeomFromText('POLYGON((34.75 32.04, 34.82 32.04, 34.82 32.12, 34.75 32.12, 34.75 32.04))', 4326)),
+            32.08, 34.78),
+           ($2, 'הרצליה', 'herzliya_ramat_hasharon', 'region_mapping',
+            ST_Multi(ST_GeomFromText('POLYGON((34.79 32.13, 34.86 32.13, 34.86 32.19, 34.79 32.19, 34.79 32.13))', 4326)),
+            32.16, 34.82)`,
+        [TEL_AVIV_MUNI_ID, HERZLIYA_MUNI_ID],
+      );
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  it('creates PostGIS GiST index, public read RLS, and denies public writes', async () => {
+    await seedTestRegions();
+
+    const index = await one<{ indexdef: string }>(
+      `SELECT indexdef FROM pg_indexes WHERE schemaname = 'public' AND indexname = 'municipalities_geom_gist_idx'`,
+    );
+    assert.match(index.indexdef, /gist/i);
+
+    for (const role of ['anon', 'authenticated'] as const) {
+      await withRole(role, async (client) => {
+        const reg = await client.query<{ id: string }>('SELECT id FROM regions ORDER BY sort_order');
+        assert.deepEqual(
+          reg.rows.map((r) => r.id),
+          ['herzliya_ramat_hasharon', 'tel_aviv'],
+        );
+        const munis = await client.query<{ id: string }>('SELECT id FROM municipalities ORDER BY name_he');
+        assert.equal(munis.rowCount, 2);
+      });
+      await expectRoleDenied(role, `INSERT INTO regions (id, name_he) VALUES ('x', 'x')`);
+      await expectRoleDenied(role, `DELETE FROM regions WHERE id = 'tel_aviv'`);
+      await expectRoleDenied(role, `DELETE FROM municipalities WHERE id = $1`, [TEL_AVIV_MUNI_ID]);
+    }
+  });
+
+  it('assigns region_id and municipality_id via ST_Covers and 2 km coastal fallback, and clears when null', async () => {
+    await seedTestRegions();
+
+    const propId = await insertProperty({ address: 'Rothschild 1', city: 'תל אביב-יפו', status: 'active' });
+
+    // Inside Tel Aviv polygon
+    await pool.query(`UPDATE properties SET lat = 32.08, lng = 34.78 WHERE id = $1`, [propId]);
+    let assigned = await one<{ region_id: string | null; municipality_id: string | null }>(
+      `SELECT region_id, municipality_id FROM properties_with_days_left WHERE id = $1`,
+      [propId],
+    );
+    assert.deepEqual(assigned, { region_id: 'tel_aviv', municipality_id: TEL_AVIV_MUNI_ID });
+
+    // Coastal/offshore point ~940m west of Tel Aviv boundary (34.75 -> 34.74 at lat 32.08)
+    await pool.query(`UPDATE properties SET lat = 32.08, lng = 34.74 WHERE id = $1`, [propId]);
+    assigned = await one<{ region_id: string | null; municipality_id: string | null }>(
+      `SELECT region_id, municipality_id FROM properties WHERE id = $1`,
+      [propId],
+    );
+    assert.deepEqual(assigned, { region_id: 'tel_aviv', municipality_id: TEL_AVIV_MUNI_ID });
+
+    // Far point (>2km away) stays unassigned
+    await pool.query(`UPDATE properties SET lat = 32.08, lng = 34.50 WHERE id = $1`, [propId]);
+    assigned = await one<{ region_id: string | null; municipality_id: string | null }>(
+      `SELECT region_id, municipality_id FROM properties WHERE id = $1`,
+      [propId],
+    );
+    assert.deepEqual(assigned, { region_id: null, municipality_id: null });
+
+    // Move to Herzliya, verify anon can read region_id/municipality_id on view and table
+    await pool.query(`UPDATE properties SET lat = 32.16, lng = 34.82 WHERE id = $1`, [propId]);
+    await withRole('anon', async (client) => {
+      const fromView = await client.query<{ region_id: string; municipality_id: string }>(
+        `SELECT region_id, municipality_id FROM properties_with_days_left WHERE id = $1`,
+        [propId],
+      );
+      assert.deepEqual(fromView.rows[0], { region_id: 'herzliya_ramat_hasharon', municipality_id: HERZLIYA_MUNI_ID });
+      const fromTable = await client.query<{ region_id: string; municipality_id: string }>(
+        `SELECT region_id, municipality_id FROM properties WHERE id = $1`,
+        [propId],
+      );
+      assert.deepEqual(fromTable.rows[0], { region_id: 'herzliya_ramat_hasharon', municipality_id: HERZLIYA_MUNI_ID });
+    });
+
+    // Clearing coordinates clears region_id and municipality_id
+    await pool.query(`UPDATE properties SET lat = NULL, lng = NULL WHERE id = $1`, [propId]);
+    assigned = await one<{ region_id: string | null; municipality_id: string | null }>(
+      `SELECT region_id, municipality_id FROM properties WHERE id = $1`,
+      [propId],
+    );
+    assert.deepEqual(assigned, { region_id: null, municipality_id: null });
+  });
+
+  it('pins region_id and municipality_id on reviewed listings against service_role updates', async () => {
+    await seedTestRegions();
+    const reviewedId = await insertProperty({ address: 'Reviewed 1', city: 'תל אביב-יפו', status: 'active' });
+    await pool.query(
+      `UPDATE properties SET lat = 32.08, lng = 34.78, reviewed_at = now(), reviewed_by = gen_random_uuid() WHERE id = $1`,
+      [reviewedId],
+    );
+
+    await committedAs('service_role', (client) =>
+      client.query(`UPDATE properties SET lat = 32.16, lng = 34.82 WHERE id = $1`, [reviewedId]),
+    );
+    const after = await one<{ lat: number; region_id: string; municipality_id: string }>(
+      `SELECT lat, region_id, municipality_id FROM properties WHERE id = $1`,
+      [reviewedId],
+    );
+    assert.deepEqual(after, { lat: 32.08, region_id: 'tel_aviv', municipality_id: TEL_AVIV_MUNI_ID });
+  });
+
+  it('allows subscriber_preferences with region_id only while still rejecting all-null target', async () => {
+    await seedTestRegions();
+    const subId = await insertSubscriber({ name: 'Dana', email: 'dana-region@example.com' });
+
+    await pool.query(
+      `INSERT INTO subscriber_preferences (subscriber_id, region_id) VALUES ($1, 'tel_aviv')`,
+      [subId],
+    );
+    const pref = await one<{ area_id: string | null; address: string | null; region_id: string | null }>(
+      `SELECT area_id, address, region_id FROM subscriber_preferences WHERE subscriber_id = $1`,
+      [subId],
+    );
+    assert.deepEqual(pref, { area_id: null, address: null, region_id: 'tel_aviv' });
+
+    await expectPgCode(
+      () => pool.query(`INSERT INTO subscriber_preferences (subscriber_id) VALUES ($1)`, [subId]),
+      '23514',
+    );
   });
 });
