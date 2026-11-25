@@ -2,7 +2,7 @@
 
 # אזורים ורשויות: תשתית למפה ולהתראות
 
-נכתב ב-25/11/2026 עבור ענף `feat/regions` (מיגרציה `026_regions.sql`).
+נכתב ב-25/11/2026 עבור ענף `feat/regions`, עודכן באותו יום אחרי הרצת `026` והוספת `027`.
 
 ## מטרת השינוי
 
@@ -29,14 +29,26 @@
   - אם הנקודה מחוץ לכל פוליגון (למשל קו חוף או סטייה קלה בגיאוקוד), מתבצע חיפוש של הרשות הקרובה ביותר במרחק של עד 2 ק"מ (`ST_DWithin` על `geography`).
   - אם `lat` או `lng` מתרוקנים (`NULL`), גם `region_id` ו-`municipality_id` מתאפסים.
   - שני השדות חשופים בתצוגה הציבורית `properties_with_days_left` (וב-`GRANT SELECT` ל-`anon`), ונעולים ב-`properties_guard_publication()` עבור נכסים שכבר אושרו (`reviewed_at IS NOT NULL`).
-- **הכנה להתראות (`subscriber_preferences.region_id`):** עמודה אופציונלית עם הפניה ל-`regions(id)` ועדכון אילוץ `subscriber_preferences_has_target` כך שיספיק לפחות אחד מבין `area_id`, `address`, או `region_id`. התנהגות ההרשמה והתאמת ההתראות (`subscribe_to_alerts`, `preference_matches_property`) לא שונתה בשלב זה.
+- **התראות (`subscriber_preferences.region_id` / `municipality_id`):** 026 הוסיפה את `region_id`. 027 מוסיפה `municipality_id`, מרחיבה את אילוץ היעד, מעדכנת את `preference_matches_property`, ומרחיבה את `subscribe_to_alerts` (ראו למטה). 027 טרם הורצה על המסד החי.
 - **RLS והרשאות:** קריאה פתוחה ל-`anon` ול-`authenticated` על `regions` ו-`municipalities`; כתיבה ל-`service_role` (והבעלים) בלבד.
 
 ## זריעה והרצה (`db/seed_regions.sql`)
 
 קובץ `db/seed_regions.sql` (מיוצר אוטומטית על ידי `scripts/build-regions.py`) מבצע upsert אידמפוטנטי ל-13 האזורים ול-233 הרשויות, ולאחר מכן `UPDATE` להשלמת `region_id` ו-`municipality_id` לכל הנכסים הקיימים שיש להם `lat` ו-`lng` (תוך השבתה זמנית של `properties_before_write` כדי לא לשנות `updated_at`).
 
-מכיוון שמיגרציה `025` שמורה לענף חשבונות המשתמשים (PR 47), מיגרציה זו ממוספרת `026`.
+מכיוון שמיגרציה `025` שמורה לענף חשבונות המשתמשים (PR 47), מיגרציית האזורים ממוספרת `026`. היא הורצה על המסד החי ב-25/11 (13 אזורים, 233 רשויות; 29 מתוך 30 נכסים עם נקודה שויכו).
+
+## הרשמה להתראות לפי אזור ורשות (`migrations/027_alert_regions.sql`)
+
+טרם הורצה על המסד החי. מוסיפה `subscriber_preferences.municipality_id` ומרחיבה את `subscribe_to_alerts` בפרמטרים אופציונליים `p_region_ids text[]` ו-`p_municipality_ids uuid[]` (ברירת מחדל `'{}'`), בלי ליצור עומס יתר של חתימות — החתימה מ-022 נמחקה, כך ש-PostgREST רואה פונקציה אחת. קריאות קיימות (ערים בלבד, כולל פרמטרים עמדתיים) ממשיכות לעבוד. `p_area_ids` קיבל גם הוא ברירת מחדל `'{}'`, כדי שאפשר להירשם רק לפי אזור.
+
+כללי היעד (שורה אחת לכל יעד, לכל היותר 30 יעדים משולבים עם ערים):
+
+- אזור בלי רשויות שנבחרו → שורה עם `region_id` בלבד, ומתאימה לכל נכס באזור.
+- רשות מצמצמת את האזור שלה: שורה עם `municipality_id` וגם `region_id` של אותה רשות. לא נוצרת בנוסף שורת אזור שלם לאותו אזור. אפשר לשלוח רשות בלי שהאזור יופיע ב-`p_region_ids`; האזור נגזר מ-`municipalities.region_id`.
+- שורות `area_id` נשארות כמו שהיו, ואפשר לשלב אותן עם אזורים ורשויות באותה הרשמה.
+
+`preference_matches_property` דורש התאמה לכל אחד מהשדות `area_id`, `address`, `region_id`, `municipality_id` שכן מוגדרים בשורה; שדה ריק מודר.
 
 ## קבצי מפה סטטיים (`web/public/geo/`)
 
