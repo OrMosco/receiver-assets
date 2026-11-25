@@ -1,60 +1,83 @@
 /**
- * Region choices on the alerts form.
- * subscribe_to_alerts accepts only area ids, so this selection is not stored.
+ * Region and municipality choices for subscribe_to_alerts (migration 027).
+ * A region with no municipalities is the whole region. A municipality narrows
+ * its own region, and the RPC can derive that region when it is not sent.
+ * `municipalityRegions` remembers which region each municipality belongs to,
+ * so clearing a region drops its municipalities even when the geojson is not loaded.
  */
 
 export type RegionAlertSelection = {
   regionIds: readonly string[];
   municipalityIds: readonly string[];
+  municipalityRegions: Readonly<Record<string, string>>;
+};
+
+export type StagedRegionAlertSelection = {
+  regionIds: string[];
+  municipalityIds: string[];
+  municipalityRegions: Record<string, string>;
 };
 
 export const emptyRegionAlertSelection: RegionAlertSelection = {
   regionIds: [],
   municipalityIds: [],
+  municipalityRegions: {},
 };
 
-/**
- * TODO(regions-rpc): subscribe_to_alerts accepts only area_ids.
- * Pass the returned regionIds and municipalityIds into that RPC when it grows
- * those arguments. A selected region with no municipality ids means the whole
- * region. Municipality ids narrow a region the person also selected.
- * Until then the signup keeps storing cities only, and this value stays on the client.
- */
-export function stageRegionAlertSelection(selection: RegionAlertSelection): RegionAlertSelection {
+/** Deduped ids for `p_region_ids` and `p_municipality_ids`. */
+export function stageRegionAlertSelection(selection: RegionAlertSelection): StagedRegionAlertSelection {
+  const municipalityIds = uniqueIds(selection.municipalityIds);
+  const kept = new Set(municipalityIds);
   return {
     regionIds: uniqueIds(selection.regionIds),
-    municipalityIds: uniqueIds(selection.municipalityIds),
+    municipalityIds,
+    municipalityRegions: Object.fromEntries(
+      Object.entries(selection.municipalityRegions).filter(([id]) => kept.has(id)),
+    ),
   };
 }
 
-export function toggleRegionSelection(
-  selection: RegionAlertSelection,
-  regionId: string,
-  municipalityIdsInRegion: readonly string[],
-): RegionAlertSelection {
-  if (selection.regionIds.includes(regionId)) {
-    const drop = new Set(municipalityIdsInRegion);
+export function toggleRegionSelection(selection: RegionAlertSelection, regionId: string): RegionAlertSelection {
+  if (!selection.regionIds.includes(regionId)) {
     return {
-      regionIds: selection.regionIds.filter((id) => id !== regionId),
-      municipalityIds: selection.municipalityIds.filter((id) => !drop.has(id)),
+      regionIds: [...selection.regionIds, regionId],
+      municipalityIds: selection.municipalityIds,
+      municipalityRegions: selection.municipalityRegions,
     };
   }
+  const municipalityRegions = { ...selection.municipalityRegions };
+  const municipalityIds = selection.municipalityIds.filter((id) => {
+    if (municipalityRegions[id] !== regionId) return true;
+    delete municipalityRegions[id];
+    return false;
+  });
   return {
-    regionIds: [...selection.regionIds, regionId],
-    municipalityIds: [...selection.municipalityIds],
+    regionIds: selection.regionIds.filter((id) => id !== regionId),
+    municipalityIds,
+    municipalityRegions,
   };
 }
 
 export function toggleMunicipalitySelection(
   selection: RegionAlertSelection,
   municipalityId: string,
+  regionId: string,
 ): RegionAlertSelection {
   const selected = selection.municipalityIds.includes(municipalityId);
+  const municipalityRegions = { ...selection.municipalityRegions };
+  if (selected) {
+    delete municipalityRegions[municipalityId];
+    return {
+      regionIds: selection.regionIds,
+      municipalityIds: selection.municipalityIds.filter((id) => id !== municipalityId),
+      municipalityRegions,
+    };
+  }
+  municipalityRegions[municipalityId] = regionId;
   return {
     regionIds: selection.regionIds,
-    municipalityIds: selected
-      ? selection.municipalityIds.filter((id) => id !== municipalityId)
-      : [...selection.municipalityIds, municipalityId],
+    municipalityIds: [...selection.municipalityIds, municipalityId],
+    municipalityRegions,
   };
 }
 

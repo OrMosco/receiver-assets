@@ -27,7 +27,12 @@ export function AlertForm({ areas }: { areas: Area[] }) {
   const sortedAreas = [...areas].sort(compareAreas);
 
   function submitForm(formData: FormData) {
-    stageRegionAlertSelection(regionSelection);
+    const staged = stageRegionAlertSelection(regionSelection);
+    for (const id of staged.regionIds) formData.append("regionIds", id);
+    for (const id of staged.municipalityIds) formData.append("municipalityIds", id);
+    for (const [municipalityId, regionId] of Object.entries(staged.municipalityRegions)) {
+      formData.append("municipalityRegions", `${municipalityId}:${regionId}`);
+    }
     return formAction(formData);
   }
 
@@ -125,7 +130,11 @@ export function AlertForm({ areas }: { areas: Area[] }) {
         <FieldError name="areaIds" error={errors.areaIds} />
       </fieldset>
 
-      <AlertRegionPicker selection={regionSelection} onChange={setRegionSelection} />
+      <AlertRegionPicker
+        selection={regionSelection}
+        onChange={setRegionSelection}
+        error={errors.regionIds ?? errors.municipalityIds}
+      />
 
       <fieldset>
         <legend className="text-label tracking-wide text-muted uppercase">תדירות</legend>

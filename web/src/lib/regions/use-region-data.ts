@@ -31,23 +31,39 @@ export function useRegions(): { regions: RegionCollection | null; failed: boolea
 }
 
 /** Fetches municipality polygons the first time a caller asks for them. */
-export function useMunicipalities(enabled: boolean): MunicipalityCollection | null {
+export function useMunicipalities(enabled: boolean): {
+  municipalities: MunicipalityCollection | null;
+  failed: boolean;
+  retry: () => void;
+} {
   const [collection, setCollection] = useState<MunicipalityCollection | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!enabled) return;
     let active = true;
     loadMunicipalitiesGeoJson()
       .then((data) => {
-        if (active) setCollection(data);
+        if (!active) return;
+        setCollection(data);
+        setFailed(false);
       })
       .catch((error: unknown) => {
         console.error("[receiver-properties] municipalities", error);
+        if (active) setFailed(true);
       });
     return () => {
       active = false;
     };
-  }, [enabled]);
+  }, [enabled, attempt]);
 
-  return collection;
+  return {
+    municipalities: collection,
+    failed,
+    retry: () => {
+      setFailed(false);
+      setAttempt((current) => current + 1);
+    },
+  };
 }

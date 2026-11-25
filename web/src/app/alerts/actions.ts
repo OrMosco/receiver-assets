@@ -3,8 +3,10 @@
 import type { SiteEvent } from "@/lib/analytics";
 import { getRepository } from "@/lib/data";
 import {
+  countAlertTargets,
   formValues,
   initialSubscribeState,
+  municipalityRegionMap,
   isConfirmToken,
   isLikelyBot,
   isUuid,
@@ -37,14 +39,17 @@ export async function subscribeAction(
     status: "success",
     fieldErrors: {},
     email: parsed.value.email,
-    areaCount: parsed.value.areaIds.length,
+    areaCount: countAlertTargets(
+      parsed.value.areaIds,
+      parsed.value.regionIds,
+      parsed.value.municipalityIds,
+      municipalityRegionMap(raw.municipalityRegions),
+    ),
   };
   // The hidden field was filled in: look the same as a real signup, store nothing.
   if (isLikelyBot(raw)) return success;
 
   try {
-    // Region and municipality choices stay on the client (stageRegionAlertSelection)
-    // until subscribe_to_alerts accepts them. This call still sends area ids only.
     const result = await getRepository().subscribeToAlerts(parsed.value);
     if (!result.ok) {
       return {

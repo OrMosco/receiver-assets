@@ -21,16 +21,20 @@ const RegionPickerMap = dynamic(
 export function AlertRegionPicker({
   selection,
   onChange,
+  error,
 }: {
   selection: RegionAlertSelection;
   onChange: (selection: RegionAlertSelection) => void;
+  error?: string;
 }) {
   const { regions, failed } = useRegions();
   const [mapOpen, setMapOpen] = useState(false);
   const [drillRegionId, setDrillRegionId] = useState<string | null>(null);
-  const municipalities = useMunicipalities(drillRegionId !== null);
+  const municipalityLoad = useMunicipalities(drillRegionId !== null);
   const token = mapboxPublicToken();
-  const drilled = drillRegionId ? municipalitiesForRegionOrEmpty(municipalities, drillRegionId) : null;
+  const drilled = drillRegionId
+    ? municipalitiesForRegionOrEmpty(municipalityLoad.municipalities, drillRegionId)
+    : null;
 
   if (failed) return null;
   if (!regions) {
@@ -42,30 +46,28 @@ export function AlertRegionPicker({
     );
   }
 
-  function municipalityIdsIn(regionId: string): string[] {
-    if (!municipalities) return [];
-    return municipalities.features
-      .filter((feature) => feature.properties.region_id === regionId)
-      .map((feature) => feature.properties.id);
-  }
-
   function toggleRegion(regionId: string) {
-    const next = toggleRegionSelection(selection, regionId, municipalityIdsIn(regionId));
+    const next = toggleRegionSelection(selection, regionId);
     if (!next.regionIds.includes(regionId) && drillRegionId === regionId) setDrillRegionId(null);
     onChange(next);
   }
 
-  function toggleMunicipality(municipalityId: string) {
-    onChange(toggleMunicipalitySelection(selection, municipalityId));
+  function toggleMunicipality(municipalityId: string, regionId: string) {
+    onChange(toggleMunicipalitySelection(selection, municipalityId, regionId));
   }
 
   return (
     <fieldset>
       <legend className="text-label tracking-wide text-muted uppercase">אזורים</legend>
       <p className="mt-1 text-xs leading-5 text-muted">
-        אפשר לסמן אזורים על המפה, ואז לרדת לרשויות. הסימון מופיע גם ברשימה. שמירת האזורים
-        בהרשמה תחובר בהמשך, וההרשמה נשמרת לפי הערים למעלה.
+        אפשר לסמן אזורים על המפה, ואז לרדת לרשויות. הסימון מופיע גם ברשימה, וההרשמה נשמרת
+        לפי הערים, האזורים והרשויות שבחרתם.
       </p>
+      {error ? (
+        <p role="alert" className="mt-2 text-sm text-destructive">
+          {error}
+        </p>
+      ) : null}
       <div className="mt-2">
         <Button
           variant={mapOpen ? "primary" : "secondary"}
@@ -87,7 +89,9 @@ export function AlertRegionPicker({
               selectedMunicipalityIds={selection.municipalityIds}
               drillRegionId={drillRegionId}
               onToggleRegion={toggleRegion}
-              onToggleMunicipality={toggleMunicipality}
+              onToggleMunicipality={(municipalityId) => {
+                if (drillRegionId) toggleMunicipality(municipalityId, drillRegionId);
+              }}
             />
           ) : (
             <MapPlaceholder layout="mini" reason="missing-token" />
@@ -101,6 +105,7 @@ export function AlertRegionPicker({
           if (!name) return null;
           const checked = selection.regionIds.includes(id);
           const open = drillRegionId === id;
+          const panelId = `municipalities-${id}`;
           return (
             <div key={id} className="border-b border-border py-1 last:border-b-0">
               <div className="flex items-center gap-2">
@@ -119,6 +124,7 @@ export function AlertRegionPicker({
                     className="px-3"
                     aria-pressed={open}
                     aria-expanded={open}
+                    aria-controls={panelId}
                     onClick={() => setDrillRegionId(open ? null : id)}
                   >
                     רשויות
@@ -126,11 +132,16 @@ export function AlertRegionPicker({
                 ) : null}
               </div>
               {open ? (
-                <MunicipalityList
-                  municipalities={drilled}
-                  selectedIds={selection.municipalityIds}
-                  onToggle={toggleMunicipality}
-                />
+                <fieldset id={panelId} className="mt-1 rounded-lg border border-border px-3 py-2">
+                  <legend className="px-1 text-label text-muted">רשויות</legend>
+                  <MunicipalityList
+                    municipalities={drilled}
+                    failed={municipalityLoad.failed}
+                    onRetry={municipalityLoad.retry}
+                    selectedIds={selection.municipalityIds}
+                    onToggle={(municipalityId) => toggleMunicipality(municipalityId, id)}
+                  />
+                </fieldset>
               ) : null}
             </div>
           );
@@ -141,7 +152,7 @@ export function AlertRegionPicker({
 }
 
 function municipalitiesForRegionOrEmpty(
-  collection: ReturnType<typeof useMunicipalities>,
+  collection: ReturnType<typeof useMunicipalities>["municipalities"],
   regionId: string,
 ) {
   if (!collection) return null;
@@ -150,16 +161,30 @@ function municipalitiesForRegionOrEmpty(
 
 function MunicipalityList({
   municipalities,
+  failed,
+  onRetry,
   selectedIds,
   onToggle,
 }: {
   municipalities: ReturnType<typeof municipalitiesForRegionOrEmpty>;
+  failed: boolean;
+  onRetry: () => void;
   selectedIds: readonly string[];
   onToggle: (municipalityId: string) => void;
 }) {
+  if (failed) {
+    return (
+      <div role="alert" className="py-1">
+        <p className="text-sm text-muted">לא הצלחנו לטעון את הרשויות.</p>
+        <Button variant="secondary" className="mt-2 px-3" onClick={onRetry}>
+          נסו שוב
+        </Button>
+      </div>
+    );
+  }
   if (!municipalities) {
     return (
-      <div aria-busy="true" className="mt-1 rounded-lg border border-border px-3 py-2">
+      <div aria-busy="true" className="py-1">
         <p className="sr-only">טוען רשויות</p>
         <div className="h-8 animate-pulse rounded-lg bg-secondary" />
       </div>
@@ -167,7 +192,7 @@ function MunicipalityList({
   }
   if (municipalities.features.length === 0) return null;
   return (
-    <div className="mt-1 max-h-48 overflow-y-auto overscroll-contain rounded-lg border border-border px-3 py-1">
+    <div className="max-h-48 overflow-y-auto overscroll-contain">
       {municipalities.features.map((feature) => {
         const name = feature.properties.name_he;
         if (!name) return null;

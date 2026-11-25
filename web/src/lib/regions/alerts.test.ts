@@ -3,43 +3,62 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { subscribeInputFromFormData } from "../validate.ts";
 import {
+  emptyRegionAlertSelection,
   stageRegionAlertSelection,
   toggleMunicipalitySelection,
   toggleRegionSelection,
 } from "./alerts.ts";
 
+const MUNI = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+
 describe("region alert selection", () => {
-  it("dedupes the staged selection and leaves it out of the current signup payload", () => {
+  it("stages deduped ids for the signup RPC", () => {
     const staged = stageRegionAlertSelection({
       regionIds: ["tel_aviv", "tel_aviv", "haifa"],
-      municipalityIds: ["m1", "m1"],
+      municipalityIds: [MUNI, MUNI],
+      municipalityRegions: { [MUNI]: "haifa", leftover: "sharon" },
     });
-    assert.deepEqual(staged, { regionIds: ["tel_aviv", "haifa"], municipalityIds: ["m1"] });
-    const form = new FormData();
-    form.append("areaIds", "10000000-0000-4000-8000-000000000001");
-    const raw = subscribeInputFromFormData(form);
-    assert.deepEqual(raw.areaIds, ["10000000-0000-4000-8000-000000000001"]);
-    assert.equal("regionIds" in raw, false);
+    assert.deepEqual(staged.regionIds, ["tel_aviv", "haifa"]);
+    assert.deepEqual(staged.municipalityIds, [MUNI]);
+    assert.deepEqual(staged.municipalityRegions, { [MUNI]: "haifa" });
     const source = readFileSync(new URL("./alerts.ts", import.meta.url), "utf8");
-    assert.match(source, /TODO\(regions-rpc\)/);
+    assert.doesNotMatch(source, /TODO\(regions-rpc\)/);
+    const rpc = readFileSync(new URL("../data/supabase.ts", import.meta.url), "utf8");
+    assert.match(rpc, /p_region_ids: input\.regionIds/);
+    assert.match(rpc, /p_municipality_ids: input\.municipalityIds/);
   });
 
-  it("toggles a region and drops its municipalities, and toggles a municipality on its own", () => {
-    const selected = toggleRegionSelection({ regionIds: [], municipalityIds: [] }, "haifa", ["h1"]);
-    assert.deepEqual(selected, { regionIds: ["haifa"], municipalityIds: [] });
-    const withTown = toggleMunicipalitySelection(selected, "h1");
-    assert.deepEqual(withTown.municipalityIds, ["h1"]);
-    const cleared = toggleRegionSelection(withTown, "haifa", ["h1", "h2"]);
-    assert.deepEqual(cleared, { regionIds: [], municipalityIds: [] });
-    const again = toggleMunicipalitySelection(withTown, "h1");
-    assert.deepEqual(again.municipalityIds, []);
+  it("clears a region's municipalities when the region is deselected", () => {
+    const selected = toggleMunicipalitySelection(
+      toggleRegionSelection(emptyRegionAlertSelection, "haifa"),
+      MUNI,
+      "haifa",
+    );
+    const other = toggleMunicipalitySelection(
+      toggleRegionSelection(selected, "tel_aviv"),
+      "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "tel_aviv",
+    );
+    const cleared = toggleRegionSelection(other, "haifa");
+    assert.deepEqual(cleared.regionIds, ["tel_aviv"]);
+    assert.deepEqual(cleared.municipalityIds, ["bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"]);
+    assert.equal(cleared.municipalityRegions[MUNI], undefined);
+    assert.equal(cleared.municipalityRegions["bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"], "tel_aviv");
   });
 
-  it("is called from the form and is not posted as a city", () => {
-    const form = readFileSync(new URL("../../components/alert-form.tsx", import.meta.url), "utf8");
+  it("posts region and municipality ids without naming them as city checkboxes", () => {
+    const form = new FormData();
+    form.append("regionIds", "haifa");
+    form.append("municipalityIds", MUNI);
+    form.append("municipalityRegions", `${MUNI}:haifa`);
+    const raw = subscribeInputFromFormData(form);
+    assert.deepEqual(raw.regionIds, ["haifa"]);
+    assert.deepEqual(raw.municipalityIds, [MUNI]);
+    const formSource = readFileSync(new URL("../../components/alert-form.tsx", import.meta.url), "utf8");
     const picker = readFileSync(new URL("../../components/alert-region-picker.tsx", import.meta.url), "utf8");
-    assert.match(form, /stageRegionAlertSelection/);
-    assert.doesNotMatch(form, /name="regionIds"/);
+    assert.match(formSource, /formData\.append\("regionIds"/);
+    assert.match(formSource, /formData\.append\("municipalityIds"/);
+    assert.match(picker, /aria-controls=\{panelId\}/);
     assert.doesNotMatch(picker, /name="regionIds"/);
     assert.doesNotMatch(picker, /name="municipalityIds"/);
   });

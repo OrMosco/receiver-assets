@@ -206,6 +206,8 @@ async function subscribeToAlerts(supabase: SupabaseClient, input: SubscribeInput
     p_min_price: input.minPrice,
     p_max_price: input.maxPrice,
     p_frequency: input.frequency,
+    p_region_ids: input.regionIds,
+    p_municipality_ids: input.municipalityIds,
   });
   if (error) {
     // 22023: the database rejected the input (an unknown area, for example).

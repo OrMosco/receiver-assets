@@ -158,7 +158,8 @@ export function createMockRepository(): Repository {
     async subscribeToAlerts(input: SubscribeInput): Promise<SubscribeResult> {
       const store = state();
       const knownAreas = new Set(areas().map((area) => area.id));
-      if (input.areaIds.length === 0 || input.areaIds.some((id) => !knownAreas.has(id))) {
+      const targets = input.areaIds.length + input.regionIds.length + input.municipalityIds.length;
+      if (targets === 0 || targets > 30 || input.areaIds.some((id) => !knownAreas.has(id))) {
         return { ok: false, reason: "invalid_input" };
       }
       const now = new Date().toISOString();
