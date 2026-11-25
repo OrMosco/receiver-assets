@@ -81,6 +81,12 @@ export type Property = {
    */
   lat?: number | null;
   lng?: number | null;
+  /**
+   * Region and municipality from migration 026. Optional until that migration
+   * is applied: a missing column stays null and the map uses point-in-polygon.
+   */
+  region_id?: string | null;
+  municipality_id?: string | null;
   min_price: number | null;
   auction_at: string | null;
   market_comparison: string | null;

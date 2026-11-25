@@ -43,6 +43,8 @@ export async function subscribeAction(
   if (isLikelyBot(raw)) return success;
 
   try {
+    // Region and municipality choices stay on the client (stageRegionAlertSelection)
+    // until subscribe_to_alerts accepts them. This call still sends area ids only.
     const result = await getRepository().subscribeToAlerts(parsed.value);
     if (!result.ok) {
       return {

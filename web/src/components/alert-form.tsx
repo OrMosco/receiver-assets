@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, type ReactNode } from "react";
+import { useActionState, useState, type ReactNode } from "react";
 import { subscribeAction } from "@/app/alerts/actions";
+import { AlertRegionPicker } from "@/components/alert-region-picker";
 import { Button, buttonClass } from "@/components/button";
+import { emptyRegionAlertSelection, stageRegionAlertSelection, type RegionAlertSelection } from "@/lib/regions/alerts";
 import { areaOptionLabel, propertyTypeLabel } from "@/lib/labels";
 import { compareAreas } from "@/lib/query";
 import { propertyTypes, type Area } from "@/lib/types";
@@ -21,7 +23,13 @@ const fieldClass =
 
 export function AlertForm({ areas }: { areas: Area[] }) {
   const [state, formAction, pending] = useActionState(subscribeAction, initialSubscribeState);
+  const [regionSelection, setRegionSelection] = useState<RegionAlertSelection>(emptyRegionAlertSelection);
   const sortedAreas = [...areas].sort(compareAreas);
+
+  function submitForm(formData: FormData) {
+    stageRegionAlertSelection(regionSelection);
+    return formAction(formData);
+  }
 
   if (state.status === "success") {
     const areasLabel = state.areaCount === 1 ? "אזור אחד" : `${state.areaCount ?? 0} אזורים`;
@@ -49,7 +57,7 @@ export function AlertForm({ areas }: { areas: Area[] }) {
 
   return (
     <form
-      action={formAction}
+      action={submitForm}
       className="space-y-5 rounded-2xl border border-border bg-card p-5 shadow-sm"
       aria-busy={pending}
       noValidate
@@ -116,6 +124,8 @@ export function AlertForm({ areas }: { areas: Area[] }) {
         </div>
         <FieldError name="areaIds" error={errors.areaIds} />
       </fieldset>
+
+      <AlertRegionPicker selection={regionSelection} onChange={setRegionSelection} />
 
       <fieldset>
         <legend className="text-label tracking-wide text-muted uppercase">תדירות</legend>
