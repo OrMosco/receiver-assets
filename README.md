@@ -42,7 +42,7 @@ ALLOW_DEV_SEED=1 npm run seed
 | `npm run migrate` | Apply SQL files in `migrations/` |
 | `npm run migrate:status` | Read-only: list each migration as applied, pending, modified, or unknown on `DATABASE_URL`. Exit code 1 when one is modified or unknown |
 | `npm run seed` | Load `db/dev/seed.sql` when `ALLOW_DEV_SEED=1`. Refuses `NODE_ENV=production`. |
-| `npm run archive` | Archive expired or closed properties |
+| `npm run archive` | Archive closed properties |
 | `npm run alerts:outbox` | Build the confirmation and alert emails that are due, for Shalom to send (migration 022). `--dry-run` writes nothing; `--out <file>` saves them |
 | `npm run alerts:mark` | Record sent (`--sent <alert ids>`) or failed (`--failed <alert ids> --error "…"`) alert emails |
 | `npm run geocode` | Fill `lat`/`lng` from free sources: the block and parcel centroid, or the parcel found from the address. Does not overwrite `geo_source = manual` |
@@ -178,7 +178,7 @@ Rows that were already `active` when migration `010_admin_review` ran stay `acti
 
 `properties_with_days_left` adds two clocks, both whole days from `now()` and negative after that instant:
 
-- `days_left` counts down to `expires_at` (when the record expires, 30 days after it was scanned).
+- `days_left` counts down to `expires_at` (30 days after the scan). Since 024 nothing hides a listing when it reaches zero.
 - `days_to_auction` counts down to `auction_at`. It is null when the listing has no auction time.
 
 Neither is stored, because both depend on the clock. The view uses `security_invoker`, so row security on `properties` applies.
@@ -249,7 +249,7 @@ VALUES ('<auth.users.id>', 'you@example.com');
 
 `audit_log` stores property inserts, field edits, and status changes: `table_name`, `row_id`, `action` (`insert`, `update`, `status_change`), `old`, `new`, `actor` (JWT user id, null for the owner and for `service_role`), and `at`. The legacy backfill is not audited. API roles cannot write this table. The audit trigger skips a write that changed nothing.
 
-Once `reviewed_at` is set, a `service_role` update — the Collec upsert — does not change the published row and does not reset `status` to `new` or clear the review columns. Changed published fields are inserted into `property_change_proposals` with reason `reviewed_locked`, and the previous pending proposal for that property is marked `superseded`. The upsert still succeeds. Proposals are not applied by themselves. Lawyer-outreach columns from migration 014 are not published and are not pinned: `service_role` may update them on a reviewed listing, and a change that touches only those columns does not create a proposal. On a `legacy_unreviewed` row that has not been reviewed, `service_role` may still change listing content, but a change to `status`, `is_archived`, or `archived_at` is pinned and recorded with reason `legacy_status`. The daily archive job runs as the database owner, so it can still archive an expired or closed legacy row.
+Once `reviewed_at` is set, a `service_role` update — the Collec upsert — does not change the published row and does not reset `status` to `new` or clear the review columns. Changed published fields are inserted into `property_change_proposals` with reason `reviewed_locked`, and the previous pending proposal for that property is marked `superseded`. The upsert still succeeds. Proposals are not applied by themselves. Lawyer-outreach columns from migration 014 are not published and are not pinned: `service_role` may update them on a reviewed listing, and a change that touches only those columns does not create a proposal. On a `legacy_unreviewed` row that has not been reviewed, `service_role` may still change listing content, but a change to `status`, `is_archived`, or `archived_at` is pinned and recorded with reason `legacy_status`. The daily archive job runs as the database owner, so it can still archive a closed legacy row.
 
 Collec has to use `service_role`. A session whose `current_user` is the table owner does not take this path. `properties_with_days_left` lists columns explicitly and omits `reviewed_at`, `reviewed_by`, `legacy_unreviewed`, and the lawyer-outreach columns. Those columns are also revoked from `anon` and `authenticated` on `properties`, so the anon key cannot select them from the base table either. `property_change_proposals` is not granted to `anon`. `service_role` can still read the review columns.
 
@@ -323,7 +323,7 @@ First-party analytics without personal data: [docs/analytics.md](docs/analytics.
 - `properties (auction_at)`
 - `properties (status)`
 - `properties (area_id)`
-- `properties (expires_at) WHERE NOT is_archived` — used by the archive job
+- `properties (expires_at) WHERE NOT is_archived` — used by the archive job until 024; the job now filters by `status`
 - `properties (lawyer_email)`, `properties (lawyer_phone) WHERE lawyer_phone IS NOT NULL`, `properties (receiver_id)`
 - `properties (gush, helka) WHERE gush IS NOT NULL AND helka IS NOT NULL`
 - `properties` GiST on `point(lng, lat)` WHERE `lat` and `lng` are set — bounding box, one point, not a polygon
@@ -338,12 +338,9 @@ First-party analytics without personal data: [docs/analytics.md](docs/analytics.
 
 ## Daily archive
 
-`archive_expired_properties(timestamptz default now())` sets `is_archived` and `archived_at` on rows that are not yet archived and either:
+`archive_expired_properties(timestamptz default now())` sets `is_archived` and `archived_at` on rows that are not yet archived and have `status = 'closed'`. It returns how many rows it archived. Rows already archived are left as they are, including their original `archived_at`.
 
-- `expires_at <= p_now`, or
-- `status = 'closed'`
-
-`not_relevant` listings are archived only once they expire. Rows already archived are left as they are, including their original `archived_at`. The function returns how many rows it archived.
+Since migration `024_stop_expiry_archive.sql`, the job does not archive by `expires_at`. An active listing stays on the site until it is closed, even 30 days after it was scanned. A listing whose auction date has passed still shows, with the "date passed" badge. `not_relevant` listings are not archived by the job; anon cannot read them anyway. Migration 024 also restored the active listings that the old rule had archived. The function keeps its name so the pg_cron job does not change.
 
 Schedule it once a day. Supabase includes **pg_cron**.
 
@@ -365,7 +362,7 @@ That registers `archive-expired-properties` at 03:15 UTC every day. The job runs
 | Jerusalem shop | `pending_approval` | No alert |
 | Beer Sheva plot | `closed` | Still visible until `npm run archive` |
 
-Auction timestamps on the sample rows are fixed in 2026 so running the seed twice does not create new listings. `scanned_at` is `now()` on the first insert, so expiry is 30 days from the first seed.
+Auction timestamps on the sample rows are fixed in 2026 so running the seed twice does not create new listings. `scanned_at` is `now()` on the first insert, so `expires_at` is 30 days from the first seed. Expiry no longer archives a listing (024).
 
 ### Removing demo data
 
@@ -382,7 +379,7 @@ Create a **second** Supabase project for tests and paste its direct (or session-
 - photographs use the closed `image_source` list, and AI-generated images are rejected
 - the `property-images` bucket is public-read, with writes only for `service_role`, when Storage exists
 - `property_documents` is private: anon can read only `property_documents_public`, and the `property-documents` bucket is not public, when Storage exists
-- the archive job archives expired and closed rows only
+- the archive job archives closed rows only, and does not archive by expiry
 - `DELETE` on `properties` fails and the row remains
 - dedup uses the normalized address and the Jerusalem auction date
 - becoming `active` creates one alert per matching subscriber, and a second activation does not duplicate it. The test session is the table owner, which may still set `status` directly; `db/verify_010_admin_review.sql` covers the application-role rejection and `approve_property`

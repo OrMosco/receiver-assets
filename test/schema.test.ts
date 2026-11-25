@@ -221,10 +221,11 @@ before(async () => {
     '021_site_events.sql',
     '022_alert_frequency.sql',
     '023_revoke_sender_functions.sql',
+    '024_stop_expiry_archive.sql',
   ]);
   const second = await migrate(url);
   assert.deepEqual(second.applied, []);
-  assert.equal(second.skipped.length, 22);
+  assert.equal(second.skipped.length, 23);
   pool = new pg.Pool({
     ...pgConfig(url),
     options: '-c search_path=public',
@@ -546,7 +547,7 @@ describe('receiver-sale schema', { concurrency: 1 }, () => {
     assert.ok(expired.days_left <= -10);
   });
 
-  it('archives expired or closed properties and leaves the others', async () => {
+  it('archives closed properties only, not by expiry', async () => {
     const expired = await insertProperty({ address: 'Expired street 1', status: 'active' });
     const closed = await insertProperty({ address: 'Closed street 2', status: 'closed' });
     const active = await insertProperty({ address: 'Active street 3', status: 'active' });
@@ -554,7 +555,7 @@ describe('receiver-sale schema', { concurrency: 1 }, () => {
     const expiredIrrelevant = await insertProperty({ address: 'Old skip 5', status: 'not_relevant' });
     const already = await insertProperty({
       address: 'Already archived 6',
-      status: 'active',
+      status: 'closed',
       isArchived: true,
       archivedAt: '2020-01-01T00:00:00Z',
     });
@@ -566,19 +567,19 @@ describe('receiver-sale schema', { concurrency: 1 }, () => {
     );
 
     const archived = await archiveExpired(url);
-    assert.equal(archived, 3);
+    assert.equal(archived, 1);
 
     const rows = await pool.query<{ id: string; is_archived: boolean; archived_at: Date | null }>(
       `SELECT id, is_archived, archived_at FROM properties`,
     );
     const byId = new Map(rows.rows.map((row) => [row.id, row]));
 
-    for (const id of [expired, closed, expiredIrrelevant]) {
-      assert.equal(byId.get(id)?.is_archived, true, id);
-      assert.ok(byId.get(id)?.archived_at);
+    assert.equal(byId.get(closed)?.is_archived, true);
+    assert.ok(byId.get(closed)?.archived_at);
+    for (const id of [expired, active, notRelevant, expiredIrrelevant]) {
+      assert.equal(byId.get(id)?.is_archived, false, id);
+      assert.equal(byId.get(id)?.archived_at, null, id);
     }
-    assert.equal(byId.get(active)?.is_archived, false);
-    assert.equal(byId.get(notRelevant)?.is_archived, false);
     assert.equal(byId.get(already)?.archived_at?.toISOString(), '2020-01-01T00:00:00.000Z');
   });
 
