@@ -43,10 +43,14 @@ npm run dev                  # http://localhost:3001
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Dev server on port 3001 |
-| `npm run lint` | ESLint, including the design-token rule shared with `/web` |
+| `npm run lint` | ESLint, including the `design-system/no-arbitrary-values` rule (a copy of the one in `/web`) |
 | `npm run typecheck` | Route types and `tsc` |
 | `npm test` | Unit tests for file rules (type, size, object name) |
 | `npm run build` | Production build |
+
+## Design tokens
+
+The admin app does **not** share tokens with `/web`. `src/app/globals.css` has its own older copy: teal primary `#0d7377` (web uses violet `#3530d2`) and Heebo only. The only shared piece is the lint rule above, copied into `eslint.config.mjs`. Whether admin moves to the web palette is an open decision; until then, do not copy tokens or components between the apps. See the UI section of `/AGENTS.md`.
 
 ## Vercel
 

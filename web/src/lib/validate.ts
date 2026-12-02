@@ -1,9 +1,10 @@
+import { isRegionId } from "@/lib/regions/geo";
 import { isPropertyType, type PropertyType } from "@/lib/types";
 
 /**
- * Alert signup (migration 020). The form asks for an email, the cities to
- * follow, and consent. Name, property type, and price range are optional.
- * There is no phone field: alerts go by email only, so the number is not collected.
+ * Alert signup (migrations 020 and 027). The form asks for an email, at least
+ * one city, region, or municipality, and consent. Name, property type, and
+ * price range are optional. There is no phone field: alerts go by email only.
  */
 
 /** Version of the consent text in the form. Stored with the signup; bump it when the text changes. */
@@ -37,6 +38,8 @@ export type SubscribeField =
   | "name"
   | "email"
   | "areaIds"
+  | "regionIds"
+  | "municipalityIds"
   | "propertyType"
   | "minPrice"
   | "maxPrice"
@@ -47,6 +50,8 @@ export type SubscribeInput = {
   name: string | null;
   email: string;
   areaIds: string[];
+  regionIds: string[];
+  municipalityIds: string[];
   propertyType: PropertyType | null;
   minPrice: number | null;
   maxPrice: number | null;
@@ -92,6 +97,10 @@ export type RawSubscribeInput = {
   name: unknown;
   email: unknown;
   areaIds: unknown;
+  regionIds: unknown;
+  municipalityIds: unknown;
+  /** `municipalityId:regionId` pairs, used to count a narrowed region once. */
+  municipalityRegions: unknown;
   propertyType: unknown;
   minPrice: unknown;
   maxPrice: unknown;
@@ -105,6 +114,9 @@ export function subscribeInputFromFormData(formData: FormData): RawSubscribeInpu
     name: formData.get("name"),
     email: formData.get("email"),
     areaIds: formData.getAll("areaIds"),
+    regionIds: formData.getAll("regionIds"),
+    municipalityIds: formData.getAll("municipalityIds"),
+    municipalityRegions: formData.getAll("municipalityRegions"),
     propertyType: formData.get("propertyType"),
     minPrice: formData.get("minPrice"),
     maxPrice: formData.get("maxPrice"),
@@ -112,6 +124,41 @@ export function subscribeInputFromFormData(formData: FormData): RawSubscribeInpu
     consent: formData.get("consent"),
     honeypot: formData.get(HONEYPOT_FIELD),
   };
+}
+
+/**
+ * Same cap as subscribe_to_alerts: each city, each municipality, and each
+ * region that has no selected municipality. A municipality narrows its region
+ * instead of adding a second target.
+ */
+export function countAlertTargets(
+  areaIds: readonly string[],
+  regionIds: readonly string[],
+  municipalityIds: readonly string[],
+  municipalityRegions: Readonly<Record<string, string>> = {},
+): number {
+  const narrowed = new Set<string>();
+  for (const id of municipalityIds) {
+    const regionId = municipalityRegions[id];
+    if (regionId && regionIds.includes(regionId)) narrowed.add(regionId);
+  }
+  const wholeRegions = regionIds.filter((id) => !narrowed.has(id));
+  return areaIds.length + municipalityIds.length + wholeRegions.length;
+}
+
+export function municipalityRegionMap(value: unknown): Record<string, string> {
+  const map: Record<string, string> = {};
+  const source = Array.isArray(value) ? value : [];
+  for (const item of source) {
+    if (typeof item !== "string") continue;
+    const separator = item.indexOf(":");
+    if (separator <= 0) continue;
+    const municipalityId = item.slice(0, separator);
+    const regionId = item.slice(separator + 1);
+    if (!isUuid(municipalityId) || !isRegionId(regionId)) continue;
+    map[municipalityId] = regionId;
+  }
+  return map;
 }
 
 export function formValues(raw: RawSubscribeInput): SubscribeFormValues {
@@ -147,12 +194,26 @@ export function parseSubscribeInput(
 
   const submittedAreas = uniqueStrings(raw.areaIds);
   const areaIds = submittedAreas.filter((id) => isUuid(id));
-  if (submittedAreas.length === 0) {
-    fieldErrors.areaIds = "יש לבחור לפחות עיר אחת.";
-  } else if (areaIds.length !== submittedAreas.length) {
+  const submittedRegions = uniqueStrings(raw.regionIds);
+  const regionIds = submittedRegions.filter((id) => isRegionId(id));
+  const submittedMunicipalities = uniqueStrings(raw.municipalityIds);
+  const municipalityIds = submittedMunicipalities.filter((id) => isUuid(id));
+  if (areaIds.length !== submittedAreas.length) {
     fieldErrors.areaIds = "אחד האזורים שנבחרו אינו מוכר.";
-  } else if (areaIds.length > MAX_AREAS) {
-    fieldErrors.areaIds = `אפשר לבחור עד ${MAX_AREAS} אזורים.`;
+  }
+  if (regionIds.length !== submittedRegions.length) {
+    fieldErrors.regionIds = "אחד האזורים שנבחרו אינו מוכר.";
+  }
+  if (municipalityIds.length !== submittedMunicipalities.length) {
+    fieldErrors.municipalityIds = "אחת הרשויות שנבחרו אינה מוכרת.";
+  }
+  const targets = countAlertTargets(areaIds, regionIds, municipalityIds, municipalityRegionMap(raw.municipalityRegions));
+  if (!fieldErrors.areaIds && !fieldErrors.regionIds && !fieldErrors.municipalityIds) {
+    if (targets === 0) {
+      fieldErrors.areaIds = "יש לבחור לפחות עיר, אזור או רשות.";
+    } else if (targets > MAX_AREAS) {
+      fieldErrors.areaIds = `אפשר לבחור עד ${MAX_AREAS} יעדים.`;
+    }
   }
 
   const propertyTypeRaw = text(raw.propertyType);
@@ -203,6 +264,8 @@ export function parseSubscribeInput(
       name: name || null,
       email,
       areaIds,
+      regionIds,
+      municipalityIds,
       propertyType,
       minPrice: minPrice.value,
       maxPrice: maxPrice.value,

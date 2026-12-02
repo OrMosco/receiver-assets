@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Assistant, Heebo, Rubik } from "next/font/google";
 import { Suspense } from "react";
+import { AccountSync } from "@/components/account-sync";
 import { SiteAnalytics } from "@/components/analytics";
 import { SiteSidebar, SiteSidebarFallback } from "@/components/desktop-sidebar";
 import { SiteFooter } from "@/components/site-footer";
@@ -68,6 +69,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <Suspense fallback={null}>
           <SiteAnalytics />
         </Suspense>
+        <AccountSync />
       </body>
     </html>
   );

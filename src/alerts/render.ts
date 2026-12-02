@@ -142,3 +142,84 @@ export function renderConfirmationEmail(input: { to: string; name: string | null
   ].join('\n');
   return { to: input.to, subject: `אישור הרשמה להתראות · ${BRAND}`, body };
 }
+
+export interface FollowItem {
+  property_id: string;
+  name: string | null;
+  address: string;
+  city: string;
+  property_type: string;
+  changes: Record<string, { old: unknown; new: unknown }>;
+}
+
+const STATUS_LABELS: Record<string, string> = {
+  active: 'פעיל',
+  closed: 'נסגר',
+  not_relevant: 'לא רלוונטי',
+  new: 'חדש',
+  pending_approval: 'ממתין לאישור',
+};
+
+/** One line per change, in Hebrew. Unknown fields are skipped. */
+export function describeChanges(changes: FollowItem['changes']): string[] {
+  const lines: string[] = [];
+  const auction = changes.auction_at;
+  if (auction) {
+    const before = israelDateTime(typeof auction.old === 'string' ? auction.old : null);
+    const after = israelDateTime(typeof auction.new === 'string' ? auction.new : null);
+    lines.push(
+      after
+        ? `מועד אחרון להגשת הצעות: ${after}${before ? ` (במקום ${before})` : ''}`
+        : 'המועד האחרון להגשת הצעות בוטל או טרם נקבע מחדש',
+    );
+  }
+  const price = changes.min_price;
+  if (price) {
+    const after = shekel(price.new as number | string | null);
+    const before = shekel(price.old as number | string | null);
+    lines.push(after ? `מחיר מינימום: ${after}${before ? ` (במקום ${before})` : ''}` : 'מחיר המינימום הוסר');
+  }
+  const status = changes.status;
+  if (status && typeof status.new === 'string') {
+    lines.push(`סטטוס: ${STATUS_LABELS[status.new] ?? status.new}`);
+  }
+  if (changes.is_archived?.new === true) lines.push('הנכס הוסר מהאתר');
+  return lines;
+}
+
+export function renderFollowEmail(input: { to: string; name: string | null; items: readonly FollowItem[]; site: string }): Email {
+  const { items, site } = input;
+  if (items.length === 0) throw new Error('a follow email needs at least one change');
+  // Several updates to one listing are merged into one block, in order.
+  const byProperty = new Map<string, { item: FollowItem; lines: string[] }>();
+  for (const item of items) {
+    const entry = byProperty.get(item.property_id) ?? { item, lines: [] };
+    entry.lines.push(...describeChanges(item.changes));
+    byProperty.set(item.property_id, entry);
+  }
+  const blocks = [...byProperty.values()].filter((entry) => entry.lines.length > 0);
+  const first = blocks[0]?.item ?? items[0];
+  const subject =
+    blocks.length <= 1
+      ? `עדכון בנכס שאת/ה עוקב/ת אחריו: ${first.name ?? first.address}, ${first.city}`
+      : `עדכונים ב-${blocks.length} נכסים שאת/ה עוקב/ת אחריהם`;
+  const body = [
+    greeting(input.name),
+    '',
+    blocks.length <= 1 ? 'יש עדכון בנכס שאת/ה עוקב/ת אחריו:' : 'יש עדכונים בנכסים שאת/ה עוקב/ת אחריהם:',
+    '',
+    ...blocks.flatMap(({ item, lines }) => [
+      `• ${PROPERTY_TYPES[item.property_type] ?? 'נכס'} ב${item.city}: ${item.name ?? item.address}`,
+      ...lines.map((line) => `  ${line}`),
+      `  לפרטים: ${site}/properties/${item.property_id}?utm_source=follow&utm_medium=email`,
+      '',
+    ]),
+    'המידע נלקח ממודעות הכונס. תנאי המכירה המחייבים מופיעים במסמכים של עורך הדין.',
+    '',
+    '—',
+    `קיבלת את המייל הזה כי בחשבון שלך באתר ${BRAND} יש מעקב אחרי הנכס.`,
+    `להפסקת המעקב: ${site}/account#following-heading`,
+    `${BRAND} · ${site}`,
+  ].join('\n');
+  return { to: input.to, subject, body };
+}

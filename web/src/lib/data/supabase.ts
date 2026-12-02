@@ -18,6 +18,7 @@ import {
   type ReceiverPublic,
 } from "@/lib/types";
 import type { SiteEventInput } from "@/lib/analytics";
+import { regionColumns } from "@/lib/regions/geo";
 import type { SubscribeInput } from "@/lib/validate";
 import {
   DataAccessError,
@@ -205,6 +206,8 @@ async function subscribeToAlerts(supabase: SupabaseClient, input: SubscribeInput
     p_min_price: input.minPrice,
     p_max_price: input.maxPrice,
     p_frequency: input.frequency,
+    p_region_ids: input.regionIds,
+    p_municipality_ids: input.municipalityIds,
   });
   if (error) {
     // 22023: the database rejected the input (an unknown area, for example).
@@ -296,6 +299,9 @@ function mapProperty(row: Record<string, unknown>): PropertyWithDaysLeft {
     rooms: optionalNumber(row, "rooms"),
     lat: optionalNumber(row, "lat"),
     lng: optionalNumber(row, "lng"),
+    // select("*") above. Naming region_id here would fail the query until
+    // migration 026 is applied, so a missing key stays null.
+    ...regionColumns(row),
     min_price: asNumber(row.min_price),
     auction_at: nullableString(row.auction_at),
     market_comparison: nullableString(row.market_comparison),

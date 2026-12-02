@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { TrackedLink } from "@/components/analytics";
+import { FollowButton } from "@/components/follow-button";
 import { buttonClass } from "@/components/button";
 import { AuctionCountdownBadge } from "@/components/days-left-badge";
 import { BellIcon, CalendarCheckIcon, CalendarIcon, FileIcon, GavelIcon } from "@/components/icons";
@@ -77,6 +78,7 @@ export function PriceCard({ property }: { property: PropertyDetail }) {
         <div className="hidden md:block">
           <ActionButtons />
         </div>
+        <FollowButton propertyId={property.id} />
         <p className="text-caption text-muted">עורך דין מטעמנו יכין ויגיש עבורך את מסמכי ההצעה לכונס הנכסים.</p>
       </div>
       <div className="space-y-1 border-t border-border pt-4">

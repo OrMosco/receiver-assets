@@ -8,6 +8,7 @@ Hebrew, mobile-first frontend for receiver-sale listings (כונס נכסים). 
 
 Cards and the property page show `image_url` when migration 007 provides one. A missing or broken URL falls back to a per-type illustration. When `image_is_illustrative` is true, the photo is labeled תמונה להמחשה של האזור. The countdown badge uses `days_to_auction` (or a count from `auction_at` before that column exists). `days_left` remains the record-expiry date.
 - `/alerts` — alert sign-up by city through `subscribe_to_alerts` (migration 020). `/alerts/confirm` and `/alerts/unsubscribe` are the email links
+- `/login`, `/auth/callback`, `/account` — website accounts: Google or an email code, then profile, alerts, saved and followed listings ([docs/user-accounts.md](../docs/user-accounts.md)). Only these read the session cookie on the server (`src/proxy.ts` refreshes it there)
 - `/api/events` — analytics beacon (migration 021, [docs/analytics.md](../docs/analytics.md))
 
 The UI is RTL. Prices use ₪. Dates use `Asia/Jerusalem` and Hebrew formatting. Visual rules live in `DESIGN.md` and `src/app/globals.css`.
