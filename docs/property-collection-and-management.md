@@ -64,9 +64,9 @@ The statuses (`property_status`): new (`new`), pending review (`pending_approval
 | New / pending review | Active | Or only | After review and editing in the admin screen |
 | New / pending review | Not relevant | Or only | Rejection, or a duplicate merged into another record |
 | Active | Closed | Or (in the first version) | After the auction (`days_to_auction` reaches zero) |
-| Any status | Archived (`is_archived`) | Daily `pg_cron` job | 30 days after `scanned_at` (`expires_at`, with `days_left`) |
+| Closed | Archived (`is_archived`) | Daily `pg_cron` job | The night after the listing is closed |
 
-- **Note:** archiving counts from the scan date, not from the auction. A property whose auction is more than 30 days away will be archived before the auction (also an open question in [property-cards-spec.md](property-cards-spec.md)).
+- **Note:** until migration 024 (16/11/2026) the job also archived every listing 30 days after `scanned_at`, so listings whose auction was still open disappeared from the site. Since 024 the job archives closed listings only. An active listing stays on the site until it is closed, and a listing whose auction date has passed shows the "date passed" badge. `expires_at` and `days_left` are still in the schema but hide nothing.
 - **Auto-publishing later (optional):** a record that passed all checks moves straight to active. Only after Or decides.
 
 ## Admin screen
