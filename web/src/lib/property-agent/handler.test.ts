@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { propertyChat } from "@/lib/property-agent/handler";
+import { renderEvidenceReply } from "@/lib/property-agent/reply";
 import type { EvidenceFact } from "@/lib/property-agent/evidence";
 
 const id = "85eb6ea1-5fac-4354-9412-35990809c876";
@@ -21,7 +22,18 @@ const unknown = {question: "אפשר לפרט קצת?"};
 test("quick follow-up resolves on the requested property without paid calls", async () => {
   const response = await propertyChat(request({question: "מה המקור?", previousQuestions: ["האם הנכס מאוכלס?"]}), id, services);
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), {propertyId: id, facts: [fact]});
+  const body = await response.json();
+  assert.deepEqual(body, {propertyId: id, facts: [fact], ...renderEvidenceReply([fact])});
+});
+
+test("greetings get a short friendly reply and suggestions without a model call", async () => {
+  const paid = {...services, modelEnabled: true, authorizeModel: async () => { throw new Error("no auth"); }, ask: async () => { throw new Error("no model"); }};
+  const response = await propertyChat(request({question: "היי"}), id, paid);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.match(body.text, /שלום/);
+  assert.equal(body.facts.length, 0);
+  assert.ok(body.suggestions?.includes("מה השטח הרשום?"));
 });
 
 test("flags prevent reads and paid calls independently", async () => {
@@ -29,7 +41,9 @@ test("flags prevent reads and paid calls independently", async () => {
   assert.equal(hidden.status, 404);
   const limited = await propertyChat(request(unknown), id, services);
   assert.equal(limited.status, 200);
-  assert.ok((await limited.json()).message);
+  const unclear = await limited.json();
+  assert.ok(unclear.text);
+  assert.ok(unclear.suggestions?.length);
 });
 
 test("unknown listing and failed read have distinct statuses", async () => {

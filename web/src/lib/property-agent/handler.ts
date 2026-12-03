@@ -2,6 +2,7 @@ import { z } from "zod";
 import { isUuid } from "@/lib/validate";
 import type { EvidenceFact } from "@/lib/property-agent/evidence";
 import { answerKnownQuestion } from "@/lib/property-agent/quick-answer";
+import { isSmalltalk, renderEvidenceReply, smalltalkReply, unclearReply } from "@/lib/property-agent/reply";
 
 const questionSchema = z.string().trim().min(1).max(1000);
 const requestSchema = z.object({
@@ -10,7 +11,6 @@ const requestSchema = z.object({
 }).strict();
 const maxBytes = 20000;
 const unavailable = "הצ׳אט אינו זמין כרגע. אפשר לנסות שוב בהמשך.";
-const supportedTopics = "אפשר לשאול על שטח, שווי לפי השמאות, תפוסה, חריגות בנייה או מועד הגשת ההצעות.";
 
 type Services = {
   enabled: boolean;
@@ -69,6 +69,10 @@ export async function propertyChat(request: Request, propertyId: string, service
       status = 404;
       return reply(status, {error: "הנכס אינו זמין לצפייה."});
     }
+    if (isSmalltalk(question)) {
+      status = 200;
+      return reply(status, {propertyId, facts: [], ...smalltalkReply(question)});
+    }
     let selected = answerKnownQuestion(question, previousQuestions, facts);
     if (selected === undefined && services.modelEnabled) {
       // Avoid forwarding identifier/contact patterns from any user turn.
@@ -86,7 +90,8 @@ export async function propertyChat(request: Request, propertyId: string, service
       selected = await services.ask(question, previousQuestions, facts, request.signal);
     }
     status = 200;
-    return reply(status, {propertyId, facts: selected ?? [], ...(!selected?.length && {message: supportedTopics})});
+    if (!selected?.length) return reply(status, {propertyId, facts: [], ...unclearReply});
+    return reply(status, {propertyId, facts: selected, ...renderEvidenceReply(selected)});
   } catch {
     status = 503;
     return reply(status, {error: unavailable});

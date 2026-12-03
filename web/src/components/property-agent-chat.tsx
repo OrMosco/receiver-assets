@@ -4,19 +4,27 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Button, buttonClass } from "@/components/button";
 import { ChatIcon } from "@/components/icons";
-import type { EvidenceFact } from "@/lib/property-agent/evidence";
+import { suggestedQuestions } from "@/lib/property-agent/reply";
 
-const starters = ["מה השטח הרשום?", "האם הנכס מאוכלס?", "מה כדאי לבדוק לפני הגשת הצעה?"];
-const kindLabels: Record<EvidenceFact["kind"], string> = {
-  fact: "עובדה",
-  estimate: "אומדן",
-  interpretation: "פרשנות",
-  missing: "מידע חסר",
+type Answer = {
+  propertyId: string;
+  text?: string;
+  sources?: string;
+  suggestions?: string[];
+  facts?: unknown[];
+  message?: string;
 };
-
-type Answer = { propertyId: string; facts: EvidenceFact[]; message?: string };
 type Turn = { question: string; answer: Answer };
 type Failure = { message: string; needsLogin?: boolean };
+
+function hasAnswer(body: Answer) {
+  return Boolean(
+    (typeof body.text === "string" && body.text.trim())
+    || (typeof body.message === "string" && body.message.trim())
+    || body.suggestions?.length
+    || body.facts?.length,
+  );
+}
 
 export function PropertyAgentChat({ propertyId }: { propertyId: string }) {
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -46,8 +54,7 @@ export function PropertyAgentChat({ propertyId }: { propertyId: string }) {
         setFailure({ message: body.error, needsLogin: response.status === 401 });
         return;
       }
-      if (!response.ok || body?.propertyId !== propertyId || !Array.isArray(body.facts) ||
-          (!body.facts.length && !body.message)) {
+      if (!response.ok || body?.propertyId !== propertyId || !hasAnswer(body)) {
         throw new Error("Invalid chat response");
       }
       setTurns((previous) => [...previous, { question, answer: body }]);
@@ -63,13 +70,13 @@ export function PropertyAgentChat({ propertyId }: { propertyId: string }) {
   }
 
   return (
-    <details className="rounded-2xl border border-border bg-card p-5 sm:p-6" id="property-chat">
+    <details className="rounded-2xl border border-border bg-card p-5 sm:p-6" id="property-chat" dir="rtl">
       <summary className="cursor-pointer rounded-lg text-h2 text-title focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
         <ChatIcon className="mx-1 inline size-5 text-primary" /> שאלו על הנכס
       </summary>
       {turns.length === 0 && (
         <div className="mt-4 flex flex-wrap gap-2">
-          {starters.map((question) => (
+          {suggestedQuestions.map((question) => (
             <Button key={question} variant="secondary" disabled={pending} onClick={() => ask(question)} className="min-h-11 px-3">
               {question}
             </Button>
@@ -80,18 +87,19 @@ export function PropertyAgentChat({ propertyId }: { propertyId: string }) {
         {turns.map(({ question, answer }, index) => (
           <div key={index} className="mt-4 space-y-3 border-t border-border pt-4">
             <h3 className="wrap-anywhere text-h3 text-title">{question}</h3>
-            {answer.message && <p className="text-body">{answer.message}</p>}
-            {answer.facts.length > 0 && (
-              <ul className="space-y-3">
-                {answer.facts.map((fact) => (
-                  <li key={fact.id} className="border-s-2 border-border ps-3">
-                    <p className="text-body leading-6">{fact.text}</p>
-                    <p className="text-meta text-muted">{kindLabels[fact.kind]} · {fact.source}</p>
-                  </li>
+            {answer.text && <p className="text-body leading-7 whitespace-pre-line">{answer.text}</p>}
+            {!answer.text && answer.message && <p className="text-body leading-7">{answer.message}</p>}
+            {answer.sources && <p className="text-meta text-muted">{answer.sources}</p>}
+            {answer.suggestions?.length ? (
+              <div className="flex flex-wrap gap-2">
+                {answer.suggestions.map((suggestion) => (
+                  <Button key={suggestion} variant="secondary" disabled={pending} onClick={() => ask(suggestion)} className="min-h-11 px-3">
+                    {suggestion}
+                  </Button>
                 ))}
-              </ul>
-            )}
-            {answer.facts.length > 0 && (
+              </div>
+            ) : null}
+            {answer.sources && (
               <p className="text-meta text-muted">המידע מיועד לבדיקה ראשונית בלבד ואינו ייעוץ משפטי או שמאי. לפני הגשת הצעה יש לאמת את הפרטים במסמכי המכר ועם איש מקצוע.</p>
             )}
           </div>

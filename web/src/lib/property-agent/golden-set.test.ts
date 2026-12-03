@@ -178,6 +178,9 @@ for (const [index, [subject, question, id, value, citation, kind, previous]] of 
     assert.equal(selected.kind, kind);
     assert.match(selected.text, value);
     assert.match(selected.source, citation);
+    assert.match(answer.text, value);
+    const compact = new RegExp(citation.source.replace("שמאות, עמ׳", "שמאות עמ׳").replace(/\$$/, ""));
+    assert.match(answer.sources, compact);
     for (const fact of answer.facts) {
       assert.deepEqual(fact, facts.find(item => item.id === fact.id), "unexpected text or source for this property");
     }

@@ -26,14 +26,14 @@ const topics: Topic[] = [
   { match: /^מה (?:כדאי|צריך|חשוב) לבדוק לפני הגשת הצעה$/, ids: ["checklist"] },
 ];
 
-function normalize(text: string) {
+export function normalizeQuestion(text: string) {
   return text.normalize("NFKC").replace(/[\u0591-\u05c7]/gu, "").trim().replace(/[?!.؟]+$/u, "").replace(/\s+/gu, " ");
 }
 
 export function answerKnownQuestion(question: string, previousQuestions: readonly string[], facts: readonly EvidenceFact[]): EvidenceFact[] | undefined {
-  let normalized = normalize(question);
+  let normalized = normalizeQuestion(question);
   if (/^(?:מה המקור|ומה המקור|מאיזה עמוד|מה המקור לכך|מאיפה המידע)$/u.test(normalized)) {
-    normalized = normalize(previousQuestions.at(-1) ?? "");
+    normalized = normalizeQuestion(previousQuestions.at(-1) ?? "");
   }
   if (/^(?:אילו פרטים עדיין חסרים|איזה מידע חסר|מה חסר)(?: על הנכס)?$/u.test(normalized)) {
     return selectEvidence(facts, facts.filter(fact => fact.kind === "missing").map(fact => fact.id));
