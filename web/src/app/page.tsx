@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { DesktopFilterBar } from "@/components/desktop-filters";
-import { DesktopHomeBanner } from "@/components/desktop-home-banner";
+import { ChatBannerButton, DesktopHomeBanner } from "@/components/desktop-home-banner";
 import { FeedActionPill } from "@/components/feed-action-pill";
 import { FeedResults } from "@/components/feed-results";
 import { FeedViewMemory } from "@/components/feed-view";
@@ -10,12 +10,19 @@ import { getRepository, readRequestData } from "@/lib/data";
 import { filtersFromSearchParams, hasFeedFilters, viewFromSearchParams } from "@/lib/filters";
 import { nearestDeadlineListings } from "@/lib/hero";
 import { applyActiveFilters, feedFacets } from "@/lib/query";
+import { siteChatEnabled } from "@/lib/site-chat/config";
 
 export default function HomePage(props: PageProps<"/">) {
+  const chatHref = siteChatEnabled() ? "/chat" : undefined;
   return (
     <>
-      <DesktopHomeBanner />
+      <DesktopHomeBanner chatHref={chatHref} />
       <div className="mx-auto w-full max-w-350 px-4 pt-2 sm:px-6 md:pt-0">
+        {chatHref && (
+          <div className="flex justify-center pb-2 pt-1 md:hidden">
+            <ChatBannerButton href={chatHref} />
+          </div>
+        )}
         <Suspense fallback={null}>
           <FeedViewMemory />
         </Suspense>

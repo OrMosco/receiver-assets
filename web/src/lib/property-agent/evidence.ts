@@ -3,11 +3,14 @@ import type { Repository } from "@/lib/data/repository";
 import { formatDate, formatShekel, formatShortDateTime, formatSqm } from "@/lib/format";
 import { propertyTypeLabel } from "@/lib/labels";
 
+/** Property-chat tools plus the site-wide chat tools (lib/site-chat). */
+export type EvidenceTool = "get_property" | "get_appraisal_facts" | "get_domain_knowledge" | "search_properties" | "price_check";
+
 export type EvidenceFact = {
   id: string;
   text: string;
   source: string;
-  tool: "get_property" | "get_appraisal_facts" | "get_domain_knowledge";
+  tool: EvidenceTool;
   kind: "fact" | "estimate" | "interpretation" | "missing";
 };
 

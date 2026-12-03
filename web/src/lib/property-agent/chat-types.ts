@@ -1,3 +1,4 @@
+import type { EvidenceTool } from "@/lib/property-agent/evidence";
 import type { UIMessage } from "ai";
 
 /** One numbered evidence item sent to the client so [E#] markers can render as tags. */
@@ -8,7 +9,7 @@ export type EvidenceRef = {
   text: string;
   source: string;
   kind: "fact" | "estimate" | "interpretation" | "missing";
-  tool: "get_property" | "get_appraisal_facts" | "get_domain_knowledge";
+  tool: EvidenceTool;
 };
 
 export type PropertyChatData = {

@@ -1,0 +1,125 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readChat, chunkStream, textChunks } from "@/lib/property-agent/test-stream";
+import { siteChat, type SiteChatServices } from "@/lib/site-chat/handler";
+import { appraisal, listing, now, workspaceOf } from "@/lib/site-chat/test-fixtures";
+
+const tlv = "תל אביב-יפו";
+const open1 = listing({ city: tlv, min_price: 900_000, name: "דירת 3 חדרים בהרצל" });
+const open2 = listing({ city: tlv, min_price: 1_500_000 });
+const passed = listing({ city: tlv, auction_at: new Date(now - 86_400_000).toISOString(), days_to_auction: -1 });
+const haifaPlot = listing({ city: "חיפה", property_type: "plot", min_price: 400_000, rooms: null });
+const all = [open1, open2, passed, haifaPlot];
+const appraisals = { [open1.id]: appraisal(open1.id, 1_200_000) };
+
+function services(over: Partial<SiteChatServices> = {}): SiteChatServices {
+  return {
+    enabled: true, modelEnabled: false,
+    workspace: () => workspaceOf(all, appraisals),
+    authorizeModel: async () => { throw new Error("no paid turn expected"); },
+    plan: async () => { throw new Error("no planner call expected"); },
+    write: () => { throw new Error("no writer call expected"); },
+    ...over,
+  };
+}
+
+function post(text: string, extra: object = {}, history: Array<["user" | "assistant", string]> = [], origin = "https://example.test") {
+  return new Request("https://example.test/api/chat", {
+    method: "POST", headers: { "content-type": "application/json", origin },
+    body: JSON.stringify({ messages: [...history.map(([role, t]) => ({ role, text: t })), { role: "user", text }], ...extra }),
+  });
+}
+
+test("disabled chat is a 404 and foreign origins are refused", async () => {
+  assert.equal((await siteChat(post("היי"), services({ enabled: false }))).status, 404);
+  assert.equal((await siteChat(post("היי", {}, [], "https://evil.test"), services())).status, 403);
+});
+
+test("greeting gets a warm reply without any model call", async () => {
+  const body = await readChat(await siteChat(post("היי"), services()));
+  assert.match(body.text, /הסוכן של האתר/);
+});
+
+test("identity question explains what the agent can do", async () => {
+  const body = await readChat(await siteChat(post("מה אתה יודע לעשות?"), services()));
+  assert.match(body.text, /מחיר המינימום/);
+  assert.ok(body.data.suggestions.items.length > 0);
+});
+
+test("available apartments in Tel Aviv: open deadlines only, and past ones are mentioned", async () => {
+  const body = await readChat(await siteChat(post("אילו דירות פנויות יש בת״א?"), services()));
+  const ids = body.data.cards.items.map((card: { id: string }) => card.id);
+  assert.deepEqual(ids, [open1.id, open2.id]);
+  assert.match(body.text, /מצאתי באתר 2 נכסים/);
+  assert.match(body.text, /עוד 1 נכסים מתאימים שמועד הגשת ההצעות שלהם כבר עבר/);
+  assert.deepEqual(body.data.context.propertyIds, ids);
+  // Rich records carry the public contact, never legacy market columns or the receiver id.
+  const records = body.data.evidence.refs.map((ref: { text: string }) => ref.text).join(" ");
+  assert.match(records, /03-5551234/);
+  assert.doesNotMatch(records, /legacy|dk|r1\b/);
+});
+
+test("past-deadline question lists only passed listings", async () => {
+  const body = await readChat(await siteChat(post("אילו נכסים כבר עבר המועד שלהם?"), services()));
+  assert.deepEqual(body.data.cards.items.map((card: { id: string }) => card.id), [passed.id]);
+});
+
+test("empty search says what is missing and offers alternatives", async () => {
+  const body = await readChat(await siteChat(post("מגרשים בתל אביב"), services()));
+  assert.match(body.text, /לא מצאתי/);
+  assert.match(body.text, /אפשר להרחיב/);
+});
+
+test("price follow-up uses the previous listings: min price vs appraisal, no per-sqm with few peers", async () => {
+  const body = await readChat(await siteChat(post("האם המחיר שלהם טוב?", { context: { propertyIds: [open1.id, open2.id] } }), services()));
+  assert.match(body.text, /נמוך ב-25% מהשווי \(75% מהשווי\)/);
+  assert.match(body.text, /אין באתר מספיק נכסים דומים/);
+  assert.match(body.text, /עסקאות באזור/);
+  assert.match(body.text, /אין שווי שמאות ציבורי/);
+});
+
+test("details follow-up returns the full record of the chosen listing", async () => {
+  const body = await readChat(await siteChat(post("מה הטלפון של הראשון?", { context: { propertyIds: [open1.id, open2.id] } }), services()));
+  assert.match(body.text, /03-5551234/);
+  assert.match(body.text, /משרד כהן/);
+  assert.deepEqual(body.data.cards.items.map((card: { id: string }) => card.id), [open1.id]);
+});
+
+test("unknown questions with the model off get basic-mode help, not a bare 'לא הבנתי'", async () => {
+  const body = await readChat(await siteChat(post("ספר לי בדיחה על שמאים"), services()));
+  assert.doesNotMatch(body.text, /לא הבנתי/);
+  assert.match(body.text, /בלי מודל שפה/);
+  assert.ok(body.data.suggestions.items.length > 0);
+});
+
+test("unknown context ids are dropped", async () => {
+  const body = await readChat(await siteChat(post("האם המחיר שלהם טוב?", { context: { propertyIds: ["11111111-1111-4111-8111-111111111111"] } }), services()));
+  assert.match(body.text, /על איזה נכס/);
+});
+
+test("model path: guests are asked to sign in when anonymous use is off", async () => {
+  const response = await siteChat(post("ספר לי בדיחה"), services({ modelEnabled: true, authorizeModel: async () => "guest" }));
+  assert.equal(response.status, 401);
+});
+
+test("model path: writer numbers not in the tool results are replaced", async () => {
+  const response = await siteChat(post("איזה נכס הכי מתאים למשפחה?"), services({
+    modelEnabled: true,
+    authorizeModel: async () => "allowed",
+    plan: async (_q, _h, _p, ws, out) => { (await import("@/lib/site-chat/workspace")).runSearch(ws, out, { cities: [tlv] }); return { replyKind: null, usd: 0 }; },
+    write: () => chunkStream(textChunks("הכי מתאים הוא הנכס שמחירו ₪777,000 [E1].")),
+  }));
+  const body = await readChat(response);
+  assert.ok(body.data.replace, "validation should swap the text");
+  assert.match(body.text, /מצאתי באתר 2 נכסים/);
+});
+
+test("model path: grounded free-form prose passes", async () => {
+  const body = await readChat(await siteChat(post("איזה נכס הכי זול שם?", {}, [["user", "דירות בתל אביב"]]), services({
+    modelEnabled: true,
+    authorizeModel: async () => "allowed",
+    plan: async (_q, _h, _p, ws, out) => { (await import("@/lib/site-chat/workspace")).runSearch(ws, out, { cities: [tlv], sort: "price_asc" }); return { replyKind: null, usd: 0 }; },
+    write: () => chunkStream(textChunks("הזול מבין השניים הוא דירת 3 חדרים בהרצל [E3]. יש באתר 2 נכסים כאלה [E1].")),
+  })));
+  assert.equal(body.data.replace, undefined);
+});
