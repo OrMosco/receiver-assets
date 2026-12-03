@@ -10,11 +10,22 @@ export const suggestedQuestions = [
 
 const chitchat = /^(?:היי|הי|שלום(?: רב)?|hello|hi|hey|אהלן|יו|בוקר טוב|צהריים טובים|ערב טוב|מה נשמע|מה קורה|תודה(?: רבה| לך)?|thanks|thank you|יאללה|אוקיי|אוקי|ok|okay|סבבה|מעולה|יופי)(?:[\s,!.]+(?:היי|הי|שלום|תודה(?: רבה)?|thanks|יאללה|אוקיי|סבבה|מעולה|יופי))*$/iu;
 
+const identity = /^(?:מי את(?:ה)?|מה את(?:ה)?|תציג(?:י)? את עצמך|מה את(?:ה)? יודע(?:ת)?|מה אפשר לשאול|במה את(?:ה)? (?:יכול|יכולה) לעזור|איך את(?:ה)? עובד(?:ת)?|מה התפקיד שלך)$/iu;
+
+export function isIdentityQuestion(question: string) {
+  return identity.test(normalizeQuestion(question));
+}
+
 export function isSmalltalk(question: string) {
   return chitchat.test(normalizeQuestion(question));
 }
 
+export const identityReply = {
+  text: "אני העוזר של כונס נדל״ן. אני עונה על שאלות לגבי הנכס הזה לפי המודעה והשמאות שפורסמו. אפשר לשאול למשל על השטח, על מצב הנכס לפי השמאות, או על פרטי הכונס שפורסמו במודעה.",
+};
+
 export function smalltalkReply(question: string) {
+  if (isIdentityQuestion(question)) return identityReply;
   const thanks = /תודה|thanks/iu.test(normalizeQuestion(question));
   return {
     text: thanks
@@ -24,7 +35,7 @@ export function smalltalkReply(question: string) {
 }
 
 export const unclearReply = {
-  text: "לא הבנתי בדיוק מה לבדוק. אפשר לנסח את השאלה על הנכס הזה אחרת?",
+  text: "אין בנתוני המודעה והשמאות תשובה לשאלה הזו. אפשר לשאול אותי למשל על השטח, על מצב הנכס לפי השמאות, או על פרטי הכונס שפורסמו במודעה.",
 };
 
 function ensurePeriod(text: string) {
@@ -73,12 +84,44 @@ export function toNaturalSentence(fact: EvidenceFact) {
       if (value?.includes("אין הערות")) return "במועד השומה צוין שאין הערות רשם.";
       if (value?.includes("צוינו הערות")) return "במועד השומה צוינו הערות רשם.";
       return ensurePeriod(fact.text);
+    case "law_firm":
+      return value ? `משרד הכונס הוא ${value}.` : ensurePeriod(fact.text);
+    case "receiver_name":
+      return value ? `כונס הנכסים הוא ${value}.` : ensurePeriod(fact.text);
+    case "lawyer_email":
+      return value ? `אימייל הכונס שפורסם במודעה הוא ${value}.` : ensurePeriod(fact.text);
+    case "lawyer_phone":
+      return value ? `טלפון הכונס שפורסם במודעה הוא ${value}.` : ensurePeriod(fact.text);
     default:
       return ensurePeriod(fact.text);
   }
 }
 
 const statusIds = ["appraisal_date", "occupancy", "has_building_violations", "has_mortgage", "has_registry_notes"] as const;
+const contactIds = ["receiver_name", "law_firm", "lawyer_email", "lawyer_phone"] as const;
+
+function composeContact(facts: EvidenceFact[]) {
+  const byId = new Map(facts.map(fact => [fact.id, fact]));
+  const name = byId.get("receiver_name");
+  const firm = byId.get("law_firm");
+  const email = byId.get("lawyer_email");
+  const phone = byId.get("lawyer_phone");
+  const nameValue = name && name.kind === "fact" ? (dashValue(name) || name.text) : null;
+  const firmValue = firm && firm.kind === "fact" ? (dashValue(firm) || firm.text) : null;
+  const same = Boolean(nameValue && firmValue && (firmValue.includes(nameValue.replace(/^עו[״"']?ד\s/u, "").trim()) || firmValue === nameValue));
+  const who = nameValue && firmValue && !same
+    ? `כונס הנכסים הוא ${nameValue}, ממשרד ${firmValue}.`
+    : nameValue
+      ? `כונס הנכסים הוא ${nameValue}.`
+      : firmValue
+        ? `משרד הכונס הוא ${firmValue}.`
+        : "";
+  const parts: string[] = [];
+  if (email?.kind === "fact") parts.push(dashValue(email) || email.text);
+  if (phone?.kind === "fact") parts.push(dashValue(phone) || phone.text);
+  const contact = parts.length ? `פרטי הקשר שפורסמו במודעה: ${parts.join(", ")}.` : "";
+  return [who, contact].filter(Boolean).join(" ") || toNaturalSentence(facts[0]!);
+}
 
 function composeStatus(facts: EvidenceFact[]) {
   const byId = new Map(facts.map(fact => [fact.id, fact]));
@@ -115,6 +158,11 @@ export function composeReplyText(facts: readonly EvidenceFact[], cite: (fact: Ev
   if (status.length >= 2) {
     parts.push(composeStatus(status) + status.map(cite).join(""));
     for (const fact of status) used.add(fact.id);
+  }
+  const contact = facts.filter(fact => (contactIds as readonly string[]).includes(fact.id) && fact.kind === "fact");
+  if (contact.length >= 2) {
+    parts.push(composeContact(contact) + contact.map(cite).join(""));
+    for (const fact of contact) used.add(fact.id);
   }
   const rest = facts.filter(fact => !used.has(fact.id)).map(fact => toNaturalSentence(fact) + cite(fact));
   if (rest.length) parts.push(rest.join(" "));

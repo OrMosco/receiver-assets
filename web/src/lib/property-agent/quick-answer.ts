@@ -24,6 +24,9 @@ const topics: Topic[] = [
   { match: /^(?:האם )?(?:(?:עדיין )?(?:אפשר|ניתן) (?:עדיין )?להגיש הצעה|המכרז (?:עדיין )?פתוח)$/, ids: ["availability"] },
   { match: /^(?:האם יש עסקאות (?:דומות|השוואה)(?: באזור| להשוואה)?|מה מחיר השוק באזור)$/, ids: ["comparables"] },
   { match: /^מה (?:כדאי|צריך|חשוב) לבדוק לפני הגשת הצעה$/, ids: ["checklist"] },
+  { match: /^(?:מה (?:ה)?פרט(?:יו|ים)? (?:של )?(?:ה?עורך דין|ה?כונס|עורך הדין|העו(?:\"|״)ד)|מי (?:ה?עורך דין|ה?כונס|עורך הדין)|מה(?:ו)? (?:שם|משרד) (?:ה?כונס|עורך הדין)|מה(?:ו)? (?:ה)?(?:טלפון|אימייל|מייל|דוא"?ל) (?:של )?(?:ה?כונס|עורך הדין|העו(?:\"|״)ד))$/, ids: ["receiver_name", "law_firm", "lawyer_email", "lawyer_phone"] },
+  { match: /^(?:איך (?:אפשר |ניתן )?מגישים (?:הצעה|את ההצעה)|כיצד (?:אפשר )?להגיש הצעה|איך מגישים הצעה)$/, ids: ["how_to_submit", "receiver_name", "law_firm", "lawyer_email", "lawyer_phone"] },
+  { match: /^(?:מי (?:ה?בעלים|ה?חייב|החייבים)|מה(?:ו)? (?:שם|טלפון|אימייל) (?:ה?בעלים|ה?חייב))$/, ids: ["private_parties"] },
 ];
 
 export function normalizeQuestion(text: string) {
@@ -31,7 +34,7 @@ export function normalizeQuestion(text: string) {
 }
 
 export function answerKnownQuestion(question: string, previousQuestions: readonly string[], facts: readonly EvidenceFact[]): EvidenceFact[] | undefined {
-  let normalized = normalizeQuestion(question);
+  let normalized = normalizeQuestion(question).replace(/^ו/u, "");
   if (/^(?:מה המקור|ומה המקור|מאיזה עמוד|מה המקור לכך|מאיפה המידע)$/u.test(normalized)) {
     normalized = normalizeQuestion(previousQuestions.at(-1) ?? "");
   }
