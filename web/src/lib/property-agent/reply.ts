@@ -123,6 +123,13 @@ export function composeReplyText(facts: readonly EvidenceFact[]) {
   return parts.join("\n\n");
 }
 
+export function formatSourceItems(facts: readonly EvidenceFact[]): string[] {
+  const line = formatSourcesLine(facts);
+  if (!line) return [];
+  const body = line.replace(/^מקורות: /u, "");
+  return body.split(/, (?=שמאות|מודעת|מדריך|הנתונים)/u);
+}
+
 export function formatSourcesLine(facts: readonly EvidenceFact[]) {
   if (!facts.length) return undefined;
   const pages = new Set<number>();
@@ -171,5 +178,5 @@ export function renderEvidenceReply(facts: readonly EvidenceFact[]) {
   let text = composeReplyText(facts);
   if (!numbersAreGrounded(text, facts)) text = facts.map(fact => fact.text).join("\n\n");
   const sources = formatSourcesLine(facts);
-  return sources ? {text, sources} : {text};
+  return sources ? {text, sources, sourceItems: formatSourceItems(facts)} : {text};
 }
