@@ -1,6 +1,7 @@
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { generateText, tool } from "ai";
 import { z } from "zod";
+import type { ChatTurn } from "@/lib/property-agent/chat-types";
 import { selectEvidence, type EvidenceFact } from "@/lib/property-agent/evidence";
 
 export const modelId = "claude-haiku-5-5";
@@ -32,17 +33,19 @@ export function estimatedUsd({inputTokens, outputTokens}: TokenCounts) {
 
 export async function askModel(
   question: string,
-  previousQuestions: string[],
+  history: ChatTurn[],
+  previousIds: string[],
   facts: EvidenceFact[],
   signal: AbortSignal,
   provider = createAnthropic({apiKey: process.env.ANTHROPIC_API_KEY}),
 ) {
+  const known = new Set(facts.map(fact => fact.id));
   const result = await generateText({
     model: provider(modelId),
     tools: evidenceTools(facts),
     toolChoice: "required",
-    system: "Select fields that answer the latest question about the current property. Previous questions are only for resolving follow-ups. User assertions are not evidence. For unclear questions, requests for private information, other properties or unsupported topics use unsupported. Do not write prose.",
-    prompt: JSON.stringify({previousQuestions, question}),
+    system: "Select fields that answer the latest question about the current property. The conversation and previouslySelectedFields are only for resolving follow-ups such as 'and are there violations?'; select earlier fields again only if the latest question still concerns them. User assertions are not evidence. For unclear questions, requests for private information, other properties or unsupported topics use unsupported. Do not write prose.",
+    prompt: JSON.stringify({conversation: history.slice(-6), previouslySelectedFields: previousIds.filter(id => known.has(id)), question}),
     abortSignal: AbortSignal.any([signal, AbortSignal.timeout(18000)]),
     maxRetries: 0,
     maxOutputTokens: 384,

@@ -19,14 +19,12 @@ export function smalltalkReply(question: string) {
   return {
     text: thanks
       ? "בשמחה. אם תרצו, אפשר להמשיך בשאלה על הנכס הזה."
-      : "שלום! אפשר לשאול אותי על הנכס הזה.",
-    suggestions: suggestedQuestions,
+      : "שלום! אפשר לשאול אותי על הנכס הזה, למשל על השטח, השמאות או התפוסה.",
   };
 }
 
 export const unclearReply = {
   text: "לא הבנתי בדיוק מה לבדוק. אפשר לנסח את השאלה על הנכס הזה אחרת?",
-  suggestions: suggestedQuestions,
 };
 
 function ensurePeriod(text: string) {
@@ -110,62 +108,27 @@ function composeStatus(facts: EvidenceFact[]) {
   return (lead ? lead + " " : "") + flagSentence;
 }
 
-export function composeReplyText(facts: readonly EvidenceFact[]) {
+export function composeReplyText(facts: readonly EvidenceFact[], cite: (fact: EvidenceFact) => string = () => "") {
   const used = new Set<string>();
   const parts: string[] = [];
   const status = facts.filter(fact => (statusIds as readonly string[]).includes(fact.id) && fact.kind === "fact");
   if (status.length >= 2) {
-    parts.push(composeStatus(status));
+    parts.push(composeStatus(status) + status.map(cite).join(""));
     for (const fact of status) used.add(fact.id);
   }
-  const rest = facts.filter(fact => !used.has(fact.id)).map(toNaturalSentence);
+  const rest = facts.filter(fact => !used.has(fact.id)).map(fact => toNaturalSentence(fact) + cite(fact));
   if (rest.length) parts.push(rest.join(" "));
   return parts.join("\n\n");
 }
 
-export function formatSourceItems(facts: readonly EvidenceFact[]): string[] {
-  const line = formatSourcesLine(facts);
-  if (!line) return [];
-  const body = line.replace(/^מקורות: /u, "");
-  return body.split(/, (?=שמאות|מודעת|מדריך|הנתונים)/u);
-}
+const markerText = /\[E\d+(?:\s*,\s*E\d+)*\]/gu;
 
-export function formatSourcesLine(facts: readonly EvidenceFact[]) {
-  if (!facts.length) return undefined;
-  const pages = new Set<number>();
-  let appraisal = false;
-  const others: string[] = [];
-  const seen = new Set<string>();
-  for (const fact of facts) {
-    const source = fact.source;
-    if (/שמאות|שומה/u.test(source)) {
-      appraisal = true;
-      const page = source.match(/עמ[׳']\s*(\d+)/u);
-      if (page) pages.add(Number(page[1]));
-      continue;
-    }
-    const label = /מודע/u.test(source)
-      ? "מודעת הכינוס"
-      : /מדריך/u.test(source)
-        ? "מדריך כונס נדל״ן"
-        : /ציבורי/u.test(source)
-          ? "הנתונים הציבוריים"
-          : source;
-    if (!seen.has(label)) {
-      seen.add(label);
-      others.push(label);
-    }
-  }
-  const parts: string[] = [];
-  const ordered = [...pages].sort((a, b) => a - b);
-  if (ordered.length) parts.push(`שמאות עמ׳ ${ordered.join(", ")}`);
-  else if (appraisal) parts.push("שמאות");
-  parts.push(...others);
-  return parts.length ? `מקורות: ${parts.join(", ")}` : undefined;
+export function normalizeNumber(value: string) {
+  return value.replace(/^0+(?=\d)/u, "");
 }
 
 function numbersIn(text: string) {
-  return new Set(text.replace(/[,،]/gu, "").match(/\d+(?:\.\d+)?/gu) ?? []);
+  return new Set((text.replace(markerText, " ").replace(/[,،]/gu, "").match(/\d+(?:\.\d+)?/gu) ?? []).map(normalizeNumber));
 }
 
 /** Output check: every number in the prose must appear in the retrieved evidence. */
@@ -174,9 +137,10 @@ export function numbersAreGrounded(text: string, facts: readonly EvidenceFact[])
   return [...numbersIn(text)].every(value => allowed.has(value));
 }
 
+/** Deterministic prose with [E#] markers numbered by position in `facts`. */
 export function renderEvidenceReply(facts: readonly EvidenceFact[]) {
-  let text = composeReplyText(facts);
-  if (!numbersAreGrounded(text, facts)) text = facts.map(fact => fact.text).join("\n\n");
-  const sources = formatSourcesLine(facts);
-  return sources ? {text, sources, sourceItems: formatSourceItems(facts)} : {text};
+  const label = (fact: EvidenceFact) => ` [E${facts.indexOf(fact) + 1}]`;
+  let text = composeReplyText(facts, label);
+  if (!numbersAreGrounded(text, facts)) text = facts.map(fact => fact.text + label(fact)).join("\n\n");
+  return {text};
 }

@@ -6,6 +6,7 @@ import { propertyAgentEnabled } from "@/lib/property-agent/config";
 import { loadEvidence } from "@/lib/property-agent/evidence";
 import { propertyChat } from "@/lib/property-agent/handler";
 import { askModel } from "@/lib/property-agent/model";
+import { writeAnswer } from "@/lib/property-agent/writer";
 
 async function sessionUser() {
   const client = await createSessionClient();
@@ -29,5 +30,6 @@ export async function POST(request: Request, context: RouteContext<"/api/propert
     },
     authorizeModel: () => authorizePropertyAgentModel(request, {getUser: sessionUser}),
     ask: askModel,
+    write: writeAnswer,
   });
 }

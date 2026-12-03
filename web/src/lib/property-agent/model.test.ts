@@ -28,12 +28,12 @@ function fakeProvider(selectedId: string) {
 }
 
 test("direct SDK tool calling releases only resolved server evidence, never generated prose", async () => {
-  const result = await askModel("מה נרשם לגבי תפוסה?", [], [fact], new AbortController().signal, fakeProvider(fact.id));
+  const result = await askModel("מה נרשם לגבי תפוסה?", [], [], [fact], new AbortController().signal, fakeProvider(fact.id));
   assert.deepEqual(result, [fact]);
 });
 
 test("fabricated source selection fails before publication", async () => {
-  await assert.rejects(askModel("שאלה", [], [fact], new AbortController().signal, fakeProvider("other_property")));
+  await assert.rejects(askModel("שאלה", [], [], [fact], new AbortController().signal, fakeProvider("other_property")));
 });
 
 test("usage estimate distinguishes unavailable counters from zero", () => {

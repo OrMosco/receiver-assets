@@ -4,6 +4,7 @@ import { parseAppraisalFacts } from "@/lib/appraisal";
 import type { PropertyDetail } from "@/lib/data/repository";
 import { loadEvidence, type EvidenceFact } from "@/lib/property-agent/evidence";
 import { propertyChat } from "@/lib/property-agent/handler";
+import { readChat } from "@/lib/property-agent/test-stream";
 
 // Public pages inspected on 2 December 2026. Each snapshot can be checked at
 // https://receiver-assets.vercel.app/properties/<id>. No contact or raw document
@@ -158,7 +159,7 @@ for (const [index, [subject, question, id, value, citation, kind, previous]] of 
     const request = new Request(`https://local.test/api/properties/${propertyId}/chat`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ question, previousQuestions: previous ? [previous] : [] }),
+      body: JSON.stringify({ messages: [...(previous ? [{ role: "user", text: previous }, { role: "assistant", text: "תשובה קודמת" }] : []), { role: "user", text: question }] }),
     });
     const response = await propertyChat(request, propertyId, {
       enabled: true,
@@ -169,19 +170,22 @@ for (const [index, [subject, question, id, value, citation, kind, previous]] of 
       },
       async authorizeModel() { assert.fail("expected a zero-token answer"); },
       async ask() { assert.fail("paid calls are forbidden in regression tests"); },
+      write() { assert.fail("paid calls are forbidden in regression tests"); },
     });
     assert.equal(response.status, 200);
-    const answer = await response.json();
-    assert.equal(answer.propertyId, propertyId);
-    const selected = answer.facts.find((fact: EvidenceFact) => fact.id === id);
+    const answer = await readChat(response);
+    const refs: Array<EvidenceFact & { ref: string; chip: string }> = answer.data.evidence.refs;
+    const selected = refs.find(fact => fact.id === id);
     assert.ok(selected, `missing expected fact ${id}`);
     assert.equal(selected.kind, kind);
     assert.match(selected.text, value);
     assert.match(selected.source, citation);
     assert.match(answer.text, value);
-    const compact = new RegExp(citation.source.replace("שמאות, עמ׳", "שמאות עמ׳").replace(/\$$/, ""));
-    assert.match(answer.sources, compact);
-    for (const fact of answer.facts) {
+    assert.ok(answer.text.includes(`[${selected.ref}]`), "the answer cites the selected fact");
+    const page = citation.source.match(/עמ׳ (\d+)/);
+    if (page) assert.equal(selected.chip, `שמאות · עמ׳ ${page[1]}`);
+    for (const shown of refs) {
+      const fact = { id: shown.id, text: shown.text, source: shown.source, kind: shown.kind, tool: shown.tool };
       assert.deepEqual(fact, facts.find(item => item.id === fact.id), "unexpected text or source for this property");
     }
   });
