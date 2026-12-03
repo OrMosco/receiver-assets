@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useSyncExternalStore, type ReactNode } from "react";
-import { BellIcon, ChatIcon, HomeIcon, MapIcon, MenuIcon } from "@/components/icons";
+import { ChatHistorySection, NewChatButton } from "@/components/chat-history";
+import { BellIcon, ChatIcon, HomeIcon, MapIcon, MenuIcon, PencilIcon } from "@/components/icons";
+import { currentConversationId, isChatPath } from "@/lib/site-chat/conversations";
 import {
   DEFAULT_SIDEBAR_STATE,
   SIDEBAR_ITEMS,
@@ -57,20 +59,22 @@ export function DesktopSidebarToggle() {
 }
 
 export function SiteSidebar() {
-  return <Sidebar pathname={usePathname()} />;
+  return <Sidebar pathname={usePathname()} search={useSearchParams().toString()} />;
 }
 
 export function SiteSidebarFallback() {
-  return <Sidebar pathname={null} />;
+  return <Sidebar pathname={null} search="" />;
 }
 
 /**
  * Desktop-only sidebar on the right. It sits in the page flow, so opening it pushes the content
  * instead of covering it. Collapsed it is an icon rail with tooltips; expanded it shows labels.
  */
-function Sidebar({ pathname }: { pathname: string | null }) {
+function Sidebar({ pathname, search }: { pathname: string | null; search: string }) {
   const expanded = useSidebarExpanded();
   const current = sidebarCurrent(pathname);
+  const onChat = isChatPath(pathname);
+  const activeChatId = currentConversationId(search);
 
   return (
     <aside
@@ -81,8 +85,8 @@ function Sidebar({ pathname }: { pathname: string | null }) {
         expanded ? "w-48" : "w-16"
       }`}
     >
-      <nav aria-label="ניווט צדדי" className="sticky top-header px-2 py-4">
-        <ul className="flex flex-col gap-1">
+      <nav aria-label="ניווט צדדי" className="sticky top-header flex max-h-dvh flex-col px-2 py-4">
+        <ul className="flex shrink-0 flex-col gap-1">
           {SIDEBAR_ITEMS.map((item) => (
             <li key={item.key}>
               <SidebarRow
@@ -95,6 +99,32 @@ function Sidebar({ pathname }: { pathname: string | null }) {
             </li>
           ))}
         </ul>
+        {onChat && expanded ? (
+          <>
+            <div role="separator" className="my-3 border-t border-border" />
+            <ChatHistorySection currentId={activeChatId} />
+            <div className="mt-3 shrink-0 px-1">
+              <NewChatButton />
+            </div>
+          </>
+        ) : null}
+        {onChat && !expanded ? (
+          <Link
+            href="/chat"
+            aria-label="שיחה חדשה"
+            title="שיחה חדשה"
+            className="group relative mt-3 inline-flex h-12 w-12 items-center justify-center rounded-lg text-foreground hover:bg-tint hover:text-title focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <PencilIcon />
+            <span className="sr-only">שיחה חדשה</span>
+            <span
+              aria-hidden
+              className="pointer-events-none absolute start-full top-1/2 z-50 ms-2 -translate-y-1/2 whitespace-nowrap rounded-lg bg-title px-2 py-1 text-label text-primary-foreground opacity-0 shadow transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+            >
+              שיחה חדשה
+            </span>
+          </Link>
+        ) : null}
       </nav>
     </aside>
   );

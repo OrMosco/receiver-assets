@@ -3,11 +3,14 @@
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, isTextUIPart } from "ai";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { getConversationStore } from "@/components/conversation-store";
 import { ArrowRightIcon, ChatIcon, CheckIcon, CopyIcon, RefreshIcon, StopIcon } from "@/components/icons";
 import { formatShekel, formatShortDateTime, formatSqm } from "@/lib/format";
 import type { ChatTurn, EvidenceRef } from "@/lib/property-agent/chat-types";
 import { splitCited, stripMarkers } from "@/lib/property-agent/citations";
+import { chatPath, parseConversationId, titleFromMessages } from "@/lib/site-chat/conversations";
 import type { ChatCard } from "@/lib/site-chat/inventory";
 import { siteSuggestions } from "@/lib/site-chat/rules";
 import type { SiteChatMessage } from "@/lib/site-chat/types";
@@ -157,6 +160,16 @@ function PropertyChatCard({ card }: { card: ChatCard }) {
 }
 
 export function SiteChat() {
+  const params = useSearchParams();
+  const urlId = parseConversationId(params.get("c"));
+  const [sessionId] = useState(() => urlId ?? crypto.randomUUID());
+  const conversationId = urlId ?? sessionId;
+  return <SiteChatSession key={conversationId} conversationId={conversationId} attachToUrl={!urlId} />;
+}
+
+function SiteChatSession({ conversationId, attachToUrl }: { conversationId: string; attachToUrl: boolean }) {
+  const router = useRouter();
+  const initialMessages = useMemo(() => getConversationStore().get(conversationId)?.messages ?? [], [conversationId]);
   const transport = useMemo(() => new DefaultChatTransport<SiteChatMessage>({
     api: "/api/chat",
     fetch: chatFetch,
@@ -172,11 +185,21 @@ export function SiteChat() {
       return { body: { messages: turns, context: { propertyIds } } };
     },
   }), []);
-  const { messages, sendMessage, regenerate, stop, status, error, clearError } = useChat<SiteChatMessage>({ transport });
+  const { messages, sendMessage, regenerate, stop, status, error, clearError } = useChat<SiteChatMessage>({
+    id: conversationId,
+    messages: initialMessages,
+    transport,
+  });
   const [draft, setDraft] = useState("");
   const [copied, setCopied] = useState<string | null>(null);
   const end = useRef<HTMLDivElement | null>(null);
   useEffect(() => { end.current?.scrollIntoView?.({ block: "end", behavior: "smooth" }); }, [messages, status, error]);
+  useEffect(() => {
+    const title = titleFromMessages(messages);
+    if (!title) return;
+    getConversationStore().upsert({ id: conversationId, title, updatedAt: Date.now(), messages });
+    if (attachToUrl) router.replace(chatPath(conversationId), { scroll: false });
+  }, [messages, conversationId, attachToUrl, router]);
 
   const busy = status === "submitted" || status === "streaming";
   const last = messages.at(-1);

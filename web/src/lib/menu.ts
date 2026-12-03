@@ -2,6 +2,7 @@ export type MenuCurrent = {
   favorites: boolean;
   alerts: boolean;
   assets: boolean;
+  chat: boolean;
 };
 
 /**
@@ -19,5 +20,6 @@ export function menuCurrent(pathname: string | null, search: string): MenuCurren
     favorites: pathname === "/" && saved,
     alerts: pathname?.startsWith("/alerts") ?? false,
     assets: onAssets && !(pathname === "/" && saved),
+    chat: pathname === "/chat",
   };
 }

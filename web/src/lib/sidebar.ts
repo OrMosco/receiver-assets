@@ -77,7 +77,7 @@ export const SIDEBAR_ITEMS: readonly SidebarItem[] = [
   { key: "home", label: "בית", href: "/" },
   { key: "alerts", label: "התראות", href: "/alerts" },
   { key: "map", label: "מפה", href: "/map" },
-  { key: "chat", label: "צ'אט" },
+  { key: "chat", label: "צ'אט", href: "/chat" },
 ];
 
 /**
@@ -89,5 +89,6 @@ export function sidebarCurrent(pathname: string | null): SidebarItemKey | null {
   if (pathname === "/" || pathname.startsWith("/properties")) return "home";
   if (pathname.startsWith("/alerts")) return "alerts";
   if (pathname === "/map" || pathname.startsWith("/map/")) return "map";
+  if (pathname === "/chat") return "chat";
   return null;
 }
