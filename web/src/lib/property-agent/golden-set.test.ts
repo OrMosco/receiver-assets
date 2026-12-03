@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { parseAppraisalFacts } from "@/lib/appraisal";
 import type { PropertyDetail } from "@/lib/data/repository";
+import { buildContext, packContext } from "@/lib/property-agent/context";
 import { loadEvidence, type EvidenceFact } from "@/lib/property-agent/evidence";
 import { propertyChat } from "@/lib/property-agent/handler";
 import { readChat } from "@/lib/property-agent/test-stream";
@@ -90,7 +91,12 @@ const publishedAppraisals = {
 async function evidence(subject: Subject) {
   const property = {
     min_price: null, size_sqm: null, status: "active", is_archived: false,
-    lawyer_email: "golden-private@example.invalid", ...properties[subject],
+    name: "golden-private", address: "golden-private-street",
+    lawyer_email: subject === "nir" ? "moshe@frei-law.co.il" : "office@example.invalid",
+    lawyer_phone: subject === "nir" ? "073-7505404" : null,
+    law_firm: subject === "nir" ? "עו״ד משה פריי" : "משרד בדיקה",
+    receiver: subject === "nir" ? {id: "receiver-nir", name: "משה פריי", law_firm: "עו״ד משה פריי"} : null,
+    ...properties[subject],
   } as PropertyDetail;
   const row = publishedAppraisals[subject as keyof typeof publishedAppraisals];
   const appraisal = row ? parseAppraisalFacts({ ...row, property_id: property.id, approved_at: capturedAt }) : null;
@@ -105,8 +111,9 @@ async function evidence(subject: Subject) {
     },
   }, property.id, Date.parse(capturedAt));
   assert.ok(facts);
-  assert.doesNotMatch(JSON.stringify(facts), /golden-private/);
-  return facts;
+  const packed = packContext(buildContext({property, appraisal, now: Date.parse(capturedAt)}));
+  assert.doesNotMatch(JSON.stringify(facts) + JSON.stringify(packed.sections), /golden-private/);
+  return {facts, ...packed};
 }
 
 type Case = readonly [
@@ -150,11 +157,13 @@ const cases: readonly Case[] = [
   ["rehovotPlot", "מה ידוע על הנכס?", "property_type", /מגרש/, ad, "fact"],
   ["akko", "אילו פרטים עדיין חסרים?", "registered_area_sqm", /אין|חסר/, publicData, "missing"],
   ["rishon", "ומה המקור?", "size_sqm", /38\.63 מ״ר/, ad, "fact", "מה השטח שפורסם במודעה?"],
+  ["nir", "מה הפרטים של העורך דין?", "lawyer_email", /moshe@frei-law\.co\.il/, ad, "fact"],
 ];
 
 for (const [index, [subject, question, id, value, citation, kind, previous]] of cases.entries()) {
   test(`property agent golden ${index + 1}: ${subject} · ${question}`, async () => {
-    const facts = await evidence(subject);
+    const bundle = await evidence(subject);
+    const facts = bundle.facts;
     const propertyId = properties[subject].id;
     const request = new Request(`https://local.test/api/properties/${propertyId}/chat`, {
       method: "POST",
@@ -163,14 +172,14 @@ for (const [index, [subject, question, id, value, citation, kind, previous]] of 
     });
     const response = await propertyChat(request, propertyId, {
       enabled: true,
-      modelEnabled: true,
+      modelEnabled: false,
       async load(requestedId) {
         assert.equal(requestedId, propertyId);
-        return facts;
+        return bundle;
       },
       async authorizeModel() { assert.fail("expected a zero-token answer"); },
-      async ask() { assert.fail("paid calls are forbidden in regression tests"); },
       write() { assert.fail("paid calls are forbidden in regression tests"); },
+      async revise() { assert.fail("paid calls are forbidden in regression tests"); },
     });
     assert.equal(response.status, 200);
     const answer = await readChat(response);

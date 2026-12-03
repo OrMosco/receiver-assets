@@ -27,7 +27,9 @@ test("answers preserve source page, units, disagreement and a zero or negative f
   assert.equal(selected.find(f => f.id === "rooms_difference")!.kind, "interpretation");
   assert.equal(selected.find(f => f.id === "has_building_violations")!.kind, "fact");
   assert.equal(facts.find(f => f.id === "appraised_value")!.kind, "missing");
-  assert.doesNotMatch(JSON.stringify(facts), /DO_NOT_EXPOSE|@|גרניט פורצלן/);
+  assert.doesNotMatch(JSON.stringify(facts), /DO_NOT_EXPOSE|גרניט פורצלן/);
+  assert.match(JSON.stringify(facts), /dana@levi-law\.example/);
+  assert.equal(facts.find(f => f.id === "law_firm")?.text.includes("לוי, חדד"), true);
   assert.throws(() => selectEvidence(facts, ["fabricated citation"]));
 });
 

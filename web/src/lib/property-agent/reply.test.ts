@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import type { EvidenceFact } from "@/lib/property-agent/evidence";
 import {
+  isIdentityQuestion,
   isSmalltalk,
   numbersAreGrounded,
   renderEvidenceReply,
@@ -48,6 +49,10 @@ test("greetings and thanks are recognized, property questions are not", () => {
   assert.equal(isSmalltalk("שלום"), true);
   assert.equal(isSmalltalk("מה השטח הרשום?"), false);
   assert.equal(isSmalltalk("אפשר לפרט קצת?"), false);
+  assert.equal(isIdentityQuestion("מי אתה?"), true);
+  assert.equal(isIdentityQuestion("מה אפשר לשאול"), true);
+  assert.equal(isIdentityQuestion("מה השטח הרשום?"), false);
+  assert.match(smalltalkReply("מי אתה?").text, /כונס נדל״ן/);
   assert.equal("suggestions" in smalltalkReply("היי"), false);
   assert.match(smalltalkReply("היי").text, /שלום/);
   assert.match(smalltalkReply("תודה רבה").text, /בשמחה/);

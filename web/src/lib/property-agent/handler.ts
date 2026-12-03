@@ -1,11 +1,13 @@
 import { createUIMessageStream, createUIMessageStreamResponse, type UIMessageChunk, type UIMessageStreamWriter } from "ai";
 import { z } from "zod";
 import { isUuid } from "@/lib/validate";
-import type { ChatTurn, PropertyChatMessage } from "@/lib/property-agent/chat-types";
+import type { ChatTurn, EvidenceRef, PropertyChatMessage } from "@/lib/property-agent/chat-types";
 import { evidenceRefs, validateWriterText } from "@/lib/property-agent/citations";
+import type { ContextSection, PackedContext } from "@/lib/property-agent/context";
+import { sectionsToRefs } from "@/lib/property-agent/context";
 import type { EvidenceFact } from "@/lib/property-agent/evidence";
 import { answerKnownQuestion } from "@/lib/property-agent/quick-answer";
-import { isSmalltalk, renderEvidenceReply, smalltalkReply, unclearReply } from "@/lib/property-agent/reply";
+import { isIdentityQuestion, isSmalltalk, renderEvidenceReply, smalltalkReply, unclearReply } from "@/lib/property-agent/reply";
 
 export const maxMessages = 20;
 export const maxMessageChars = 1500;
@@ -23,13 +25,15 @@ const requestSchema = z.object({
 const maxBytes = 70000;
 const unavailable = "הצ׳אט אינו זמין כרגע. אפשר לנסות שוב בהמשך.";
 
+export type PropertyAgentBundle = PackedContext & { facts: EvidenceFact[] };
+
 type Services = {
   enabled: boolean;
   modelEnabled: boolean;
-  load(id: string): Promise<EvidenceFact[] | null>;
+  load(id: string): Promise<PropertyAgentBundle | null>;
   authorizeModel(): Promise<"allowed" | "guest" | "forbidden" | "limited">;
-  ask(question: string, history: ChatTurn[], previousIds: string[], facts: EvidenceFact[], signal: AbortSignal): Promise<EvidenceFact[]>;
-  write(question: string, history: ChatTurn[], facts: EvidenceFact[], signal: AbortSignal): ReadableStream<UIMessageChunk>;
+  write(question: string, history: ChatTurn[], sections: ContextSection[], signal: AbortSignal): ReadableStream<UIMessageChunk>;
+  revise(question: string, history: ChatTurn[], sections: ContextSection[], signal: AbortSignal): Promise<string>;
 };
 
 type Writer = UIMessageStreamWriter<PropertyChatMessage>;
@@ -39,8 +43,8 @@ function streamResponse(build: (writer: Writer) => Promise<void> | void) {
   return createUIMessageStreamResponse({stream, headers: {"cache-control": "private, no-store"}});
 }
 
-function writeEvidence(writer: Writer, facts: EvidenceFact[]) {
-  if (facts.length) writer.write({type: "data-evidence", id: "evidence", data: {refs: evidenceRefs(facts)}});
+function writeEvidence(writer: Writer, refs: EvidenceRef[]) {
+  if (refs.length) writer.write({type: "data-evidence", id: "evidence", data: {refs}});
 }
 
 function writeText(writer: Writer, text: string) {
@@ -50,13 +54,21 @@ function writeText(writer: Writer, text: string) {
 }
 
 /** Model-free answers use the same message format as streamed ones. */
-function staticReply(facts: EvidenceFact[], text: string) {
+function staticReply(facts: EvidenceFact[], text: string, sections: ContextSection[] = []) {
+  const refs = sections.length ? sectionsToRefs(sections) : evidenceRefs(facts);
   return streamResponse(writer => {
     writer.write({type: "start"});
-    writeEvidence(writer, facts);
+    writeEvidence(writer, refs);
     writeText(writer, text);
     writer.write({type: "finish"});
   });
+}
+
+function fallbackText(question: string, previousQuestions: string[], facts: EvidenceFact[]) {
+  if (isIdentityQuestion(question) || isSmalltalk(question)) return smalltalkReply(question).text;
+  const selected = answerKnownQuestion(question, previousQuestions, facts);
+  if (selected?.length) return renderEvidenceReply(selected).text;
+  return unclearReply.text;
 }
 
 function reply(status: number, data: object) {
@@ -105,20 +117,16 @@ export async function propertyChat(request: Request, propertyId: string, service
   let path = "structured";
   let status = 503;
   try {
-    const facts = await services.load(propertyId);
-    if (!facts) {
+    const bundle = await services.load(propertyId);
+    if (!bundle) {
       status = 404;
       return reply(status, {error: "הנכס אינו זמין לצפייה."});
     }
-    if (isSmalltalk(question)) {
-      status = 200;
-      return staticReply([], smalltalkReply(question).text);
-    }
-    let selected = answerKnownQuestion(question, previousQuestions, facts);
-    if (selected === undefined && services.modelEnabled) {
-      // Avoid forwarding identifier/contact patterns from any turn.
+    const {facts, sections, chars, tokens} = bundle;
+    if (services.modelEnabled && !isSmalltalk(question)) {
+      // Only inspect user turns: assistant text may legitimately repeat published contact details.
       const sensitive = /@|(?:\d[\s().-]*){7,}|(?:\d{2,6}[-/]\d{2}[-/]\d{2,4})|(?:תעודת זהות|ת[״"]ז|שם החייב|החייבים?:)/u;
-      if (body.messages.some(turn => sensitive.test(turn.text))) {
+      if (body.messages.filter(turn => turn.role === "user").some(turn => sensitive.test(turn.text))) {
         status = 400;
         return reply(status, {error: "יש לנסח את השאלה ללא פרטים מזהים או פרטי קשר."});
       }
@@ -128,13 +136,15 @@ export async function propertyChat(request: Request, propertyId: string, service
         return reply(status, {error: access === "limited" ? "מכסת השאלות להיום נוצלה." : "מענה לשאלות פתוחות זמין לחשבונות הבטא."});
       }
       path = "model";
-      selected = await services.ask(question, history, body.factIds, facts, request.signal);
-      if (selected.length) {
-        status = 200;
-        return modelReply(question, history, selected, services, request.signal);
-      }
+      status = 200;
+      console.info("[property-agent] context", {chars, tokens, sections: sections.length});
+      return modelReply(question, history, previousQuestions, bundle, services, request.signal);
     }
     status = 200;
+    if (isSmalltalk(question) || isIdentityQuestion(question)) {
+      return staticReply([], smalltalkReply(question).text);
+    }
+    const selected = answerKnownQuestion(question, previousQuestions, facts);
     if (!selected?.length) return staticReply([], unclearReply.text);
     return staticReply(selected, renderEvidenceReply(selected).text);
   } catch {
@@ -145,15 +155,23 @@ export async function propertyChat(request: Request, propertyId: string, service
   }
 }
 
-/** Streams the writer's prose, then swaps in deterministic text if it fails validation. */
-function modelReply(question: string, history: ChatTurn[], selected: EvidenceFact[], services: Services, signal: AbortSignal) {
+/** Streams the writer's prose; on a failed check, revise once, then fall back to deterministic text. */
+function modelReply(
+  question: string,
+  history: ChatTurn[],
+  previousQuestions: string[],
+  bundle: PropertyAgentBundle,
+  services: Services,
+  signal: AbortSignal,
+) {
+  const {facts, sections} = bundle;
   return streamResponse(async writer => {
     writer.write({type: "start"});
-    writeEvidence(writer, selected);
+    writeEvidence(writer, sectionsToRefs(sections));
     let text = "";
     let failed = false;
     try {
-      const reader = services.write(question, history, selected, signal).getReader();
+      const reader = services.write(question, history, sections, signal).getReader();
       for (;;) {
         const {done, value} = await reader.read();
         if (done) break;
@@ -164,9 +182,27 @@ function modelReply(question: string, history: ChatTurn[], selected: EvidenceFac
     } catch {
       failed = true;
     }
-    const valid = !failed && validateWriterText(text, selected);
-    if (!valid) writer.write({type: "data-replace", id: "replace", data: {text: renderEvidenceReply(selected).text}});
-    console.info("[property-agent] writer validation", {valid, failed, chars: text.length});
+    const requireMarker = !isIdentityQuestion(question);
+    let valid = !failed && validateWriterText(text, sections, requireMarker);
+    let attempt = "first";
+    if (!valid) {
+      attempt = "retry";
+      try {
+        const revised = (await services.revise(question, history, sections, signal)).trim();
+        if (validateWriterText(revised, sections, requireMarker)) {
+          text = revised;
+          valid = true;
+        }
+      } catch {
+        valid = false;
+      }
+    }
+    if (!valid) {
+      attempt = "fallback";
+      text = fallbackText(question, previousQuestions, facts);
+    }
+    if (attempt !== "first") writer.write({type: "data-replace", id: "replace", data: {text}});
+    console.info("[property-agent] writer validation", {valid, failed, attempt, chars: text.length});
     writer.write({type: "finish"});
   });
 }

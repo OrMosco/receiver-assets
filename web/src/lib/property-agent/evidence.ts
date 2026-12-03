@@ -66,6 +66,21 @@ export async function loadEvidence(
     { id: "availability", tool: "get_property", kind: "missing", source: publicSources, text: "יש לאמת מול הכונס אם עדיין ניתן להגיש הצעה." },
     { id: "winning_price", tool: "get_property", kind: "missing", source: publicSources, text: "אין בנתונים מחיר זכייה מאומת. מחיר המינימום הוא תנאי להצעה בלבד." },
     { id: "comparables", tool: "get_property", kind: "missing", source: publicSources, text: "עסקאות השוואה אינן זמינות כרגע בצ׳אט הציבורי." },
+    listing("law_firm", "משרד הכונס — " + property.law_firm, ""),
+    listing("receiver_name", (() => {
+      const name = property.receiver?.name?.trim();
+      if (!name) return null;
+      const labeled = /^עו[״"']?ד\s/u.test(name) ? name : "עו״ד " + name;
+      return "שם הכונס — " + labeled;
+    })(), "במודעה לא פורסם שם הכונס."),
+    listing("lawyer_email", property.lawyer_email ? "אימייל הכונס שפורסם במודעה — " + property.lawyer_email : null, "במודעה לא פורסם אימייל של הכונס."),
+    listing("lawyer_phone", property.lawyer_phone ? "טלפון הכונס שפורסם במודעה — " + property.lawyer_phone : null, "במודעה לא פורסם טלפון של הכונס."),
+    { id: "how_to_submit", tool: "get_property", kind: "interpretation", source: listingSource,
+      text: property.document_url
+        ? "במודעה פורסם מסמך מכר. את ההצעה מגישים באמצעות הכונס, לפי פרטי הקשר שפורסמו במודעה, ואחרי עיון במסמכי המכרז."
+        : "אין בנתונים הנחיות הגשה מפורטות מעבר לפרטי הקשר שפורסמו. יש לפנות לכונס בפרטים שפורסמו במודעה ולעיין במסמכי המכרז לפני הגשת הצעה." },
+    { id: "private_parties", tool: "get_property", kind: "missing", source: publicSources,
+      text: "שמות הבעלים או החייבים, מספרי זהות ופרטי קשר פרטיים שלהם אינם מופיעים בנתונים הציבוריים של המודעה." },
     appraisal("appraisal_date", "מועד השומה", a?.appraisal_date ? formatDate(a.appraisal_date) : null),
     appraisal("appraised_value", "שווי לפי השמאות", a?.appraised_value == null ? null : formatShekel(a.appraised_value)),
     appraisal("registered_area_sqm", "השטח הרשום", a?.registered_area_sqm == null ? null : formatSqm(a.registered_area_sqm)),
@@ -114,5 +129,11 @@ export function selectEvidence(facts: readonly EvidenceFact[], ids: readonly str
   if (selected.has("availability") || selected.has("submission_deadline")) selected.add("auction_at");
   if (selected.has("auction_at")) selected.add("availability");
   if (selected.has("appraised_value") && byId.get("appraisal_date")?.kind === "fact") selected.add("appraisal_date");
+  const contact = ["receiver_name", "law_firm", "lawyer_email", "lawyer_phone"];
+  if (contact.some(id => selected.has(id)) || selected.has("how_to_submit")) {
+    for (const id of contact) {
+      if (byId.get(id)?.kind === "fact") selected.add(id);
+    }
+  }
   return [...selected].map(id => byId.get(id)!);
 }

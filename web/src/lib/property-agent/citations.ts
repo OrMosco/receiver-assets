@@ -62,22 +62,24 @@ function digits(text: string) {
 }
 
 /**
- * Output check for writer prose. Every bracket must be a marker for a provided fact,
- * at least one marker must be present, and every number must come from the facts.
+ * Output check for writer prose. Markers must refer to provided sections,
+ * there must be no stray brackets, and every number must appear in the context.
+ * Markers are optional (identity and meta answers may have none).
  */
-export function validateWriterText(text: string, facts: readonly EvidenceFact[]) {
+export function validateWriterText(text: string, sources: readonly { text: string }[], requireMarker = false) {
   const trimmed = text.trim();
-  if (!trimmed || trimmed.length > 1500 || facts.length === 0) return false;
+  if (!trimmed || trimmed.length > 1500 || sources.length === 0) return false;
   let markers = 0;
   for (const match of trimmed.matchAll(markerGroup)) {
     markers += 1;
     for (const ref of match[1]!.split(/\s*,\s*/u)) {
       const index = Number(ref.slice(1));
-      if (!Number.isInteger(index) || index < 1 || index > facts.length) return false;
+      if (!Number.isInteger(index) || index < 1 || index > sources.length) return false;
     }
   }
   const prose = trimmed.replace(markerGroup, " ");
-  if (!markers || /[[\]]/u.test(prose)) return false;
-  const allowed = new Set(digits(facts.map(fact => fact.text).join(" ")));
+  if (/[[\]]/u.test(prose)) return false;
+  if (requireMarker && markers === 0) return false;
+  const allowed = new Set(digits(sources.map(item => item.text).join(" ")));
   return digits(prose).every(value => allowed.has(value));
 }

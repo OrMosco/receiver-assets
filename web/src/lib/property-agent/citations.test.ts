@@ -17,12 +17,13 @@ test("chip labels are short tags per source", () => {
   assert.deepEqual(evidenceRefs([area]).map(ref => [ref.ref, ref.chip]), [["E1", "שמאות · עמ׳ 2"]]);
 });
 
-test("writer text must cite provided facts only and use only grounded numbers", () => {
-  const ok = (text: string) => validateWriterText(text, [area, date]);
+test("writer text must use only provided markers and grounded numbers", () => {
+  const ok = (text: string, requireMarker = false) => validateWriterText(text, [area, date], requireMarker);
   assert.equal(ok("השטח הרשום הוא 98.4 מ״ר. [E1]"), true);
   assert.equal(ok("השטח הרשום הוא 98.4 מ״ר [E1][E2], והשומה מיום 6/10/2026."), true);
   assert.equal(ok("השטח הרשום הוא 98.4 מ״ר. [E1, E2]"), true);
-  assert.equal(ok("השטח הרשום הוא 98.4 מ״ר."), false);
+  assert.equal(ok("השטח הרשום הוא 98.4 מ״ר.", true), false);
+  assert.equal(ok("אני העוזר של כונס נדל״ן לנכס הזה."), true);
   assert.equal(ok("השטח הרשום הוא 98.4 מ״ר. [E3]"), false);
   assert.equal(ok("השטח הרשום הוא 98.4 מ״ר. [E0]"), false);
   assert.equal(ok("השטח הרשום הוא 100 מ״ר. [E1]"), false);

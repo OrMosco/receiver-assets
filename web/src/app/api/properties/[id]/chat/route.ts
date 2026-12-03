@@ -3,10 +3,11 @@ import { createSupabaseRepository } from "@/lib/data/supabase";
 import { createSessionClient } from "@/lib/supabase/server";
 import { authorizePropertyAgentModel } from "@/lib/property-agent/access";
 import { propertyAgentEnabled } from "@/lib/property-agent/config";
+import { buildContext, packContext } from "@/lib/property-agent/context";
+import { loadDocumentExcerpts } from "@/lib/property-agent/document-excerpts";
 import { loadEvidence } from "@/lib/property-agent/evidence";
 import { propertyChat } from "@/lib/property-agent/handler";
-import { askModel } from "@/lib/property-agent/model";
-import { writeAnswer } from "@/lib/property-agent/writer";
+import { reviseAnswer, writeAnswer } from "@/lib/property-agent/writer";
 
 async function sessionUser() {
   const client = await createSessionClient();
@@ -26,10 +27,16 @@ export async function POST(request: Request, context: RouteContext<"/api/propert
     async load(propertyId) {
       const env = supabaseEnv();
       if (!env) throw new Error("data_unavailable");
-      return loadEvidence(createSupabaseRepository(env.url, env.anonKey), propertyId);
+      const repo = createSupabaseRepository(env.url, env.anonKey);
+      const property = await repo.getActiveProperty(propertyId);
+      const facts = await loadEvidence(repo, propertyId);
+      if (!property || !facts) return null;
+      const appraisal = await repo.getAppraisalFacts(propertyId);
+      const excerpts = await loadDocumentExcerpts(propertyId);
+      return {facts, ...packContext(buildContext({property, appraisal, excerpts}))};
     },
     authorizeModel: () => authorizePropertyAgentModel(request, {getUser: sessionUser}),
-    ask: askModel,
     write: writeAnswer,
+    revise: reviseAnswer,
   });
 }
