@@ -64,11 +64,27 @@ function staticReply(facts: EvidenceFact[], text: string, sections: ContextSecti
   });
 }
 
-function fallbackText(question: string, previousQuestions: string[], facts: EvidenceFact[]) {
+function sectionIndex(fact: EvidenceFact, sections: ContextSection[]) {
+  const exact = sections.findIndex(section => section.id === fact.id);
+  if (exact >= 0) return exact;
+  if (fact.tool === "get_appraisal_facts") return sections.findIndex(section => section.id === "appraisal" || section.id.startsWith("appraisal"));
+  if (["receiver_name", "law_firm", "lawyer_email", "lawyer_phone", "how_to_submit", "private_parties"].includes(fact.id)) {
+    return sections.findIndex(section => section.id === "contact");
+  }
+  if (fact.tool === "get_domain_knowledge") return sections.findIndex(section => section.id === "checklist");
+  return sections.findIndex(section => section.id === "listing");
+}
+
+function fallbackText(question: string, previousQuestions: string[], facts: EvidenceFact[], sections: ContextSection[]) {
   if (isIdentityQuestion(question) || isSmalltalk(question)) return smalltalkReply(question).text;
   const selected = answerKnownQuestion(question, previousQuestions, facts);
-  if (selected?.length) return renderEvidenceReply(selected).text;
-  return unclearReply.text;
+  if (!selected?.length) return unclearReply.text;
+  const marks = [...new Set(selected.flatMap(fact => {
+    const index = sectionIndex(fact, sections);
+    return index >= 0 ? [`[E${index + 1}]`] : [];
+  }))];
+  const prose = renderEvidenceReply(selected).text.replace(/\s*\[E\d+(?:\s*,\s*E\d+)*\]/gu, "").trim();
+  return marks.length ? `${prose} ${marks.join("")}` : prose;
 }
 
 function reply(status: number, data: object) {
@@ -182,14 +198,13 @@ function modelReply(
     } catch {
       failed = true;
     }
-    const requireMarker = !isIdentityQuestion(question);
-    let valid = !failed && validateWriterText(text, sections, requireMarker);
+    let valid = !failed && validateWriterText(text, sections);
     let attempt = "first";
     if (!valid) {
       attempt = "retry";
       try {
         const revised = (await services.revise(question, history, sections, signal)).trim();
-        if (validateWriterText(revised, sections, requireMarker)) {
+        if (validateWriterText(revised, sections)) {
           text = revised;
           valid = true;
         }
@@ -199,7 +214,7 @@ function modelReply(
     }
     if (!valid) {
       attempt = "fallback";
-      text = fallbackText(question, previousQuestions, facts);
+      text = fallbackText(question, previousQuestions, facts, sections);
     }
     if (attempt !== "first") writer.write({type: "data-replace", id: "replace", data: {text}});
     console.info("[property-agent] writer validation", {valid, failed, attempt, chars: text.length});

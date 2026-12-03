@@ -138,13 +138,13 @@ test("follow-up reaches the writer with recent conversation and streams cited pr
 });
 
 test("writer prose with unknown markers or ungrounded numbers is replaced after a failed retry", async () => {
-  for (const bad of ["אין חריגות. [E4]", "אין חריגות, נבדק ב-2025. [E1]", "אין חריגות בנייה.", "אין חריגות [בערך]. [E1]"]) {
+  for (const bad of ["אין חריגות. [E4]", "אין חריגות, נבדק ב-2025. [E1]", "אין חריגות [בערך]. [E1]"]) {
     const {calls, services: paid} = modelServices([textChunks(bad)]);
     const body = await readChat(await propertyChat(followUp(), id, paid));
     assert.equal(body.streamed, bad);
     assert.equal(calls.revises, 1);
-    assert.equal(body.data.replace.text, renderEvidenceReply([violations]).text);
-    assert.equal(body.text, "במועד השומה צוין שאין חריגות בנייה. [E1]");
+    assert.equal(body.data.replace.text, "במועד השומה צוין שאין חריגות בנייה. [E3]");
+    assert.equal(body.text, "במועד השומה צוין שאין חריגות בנייה. [E3]");
   }
 });
 
@@ -159,7 +159,7 @@ test("a first failed draft is replaced by a valid revision", async () => {
 test("a failed writer stream falls back to deterministic text", async () => {
   const {services: paid} = modelServices([[{type: "text-start", id: "t"}, {type: "text-delta", id: "t", delta: "אין חריגות. [E1]"}, {type: "error", errorText: "boom"}]]);
   const body = await readChat(await propertyChat(followUp(), id, paid));
-  assert.equal(body.text, "במועד השומה צוין שאין חריגות בנייה. [E1]");
+  assert.equal(body.text, "במועד השומה צוין שאין חריגות בנייה. [E3]");
   assert.ok(!body.types.includes("error"));
 });
 
