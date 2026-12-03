@@ -4,6 +4,7 @@ import type { EvidenceFact } from "@/lib/property-agent/evidence";
 import {
   formatSourcesLine,
   isSmalltalk,
+  numbersAreGrounded,
   renderEvidenceReply,
   smalltalkReply,
   toNaturalSentence,
@@ -59,4 +60,9 @@ test("greetings and thanks are recognized, property questions are not", () => {
   assert.equal(smalltalkReply("היי").suggestions.length, 4);
   assert.match(smalltalkReply("היי").text, /שלום/);
   assert.match(smalltalkReply("תודה רבה").text, /בשמחה/);
+});
+
+test("output check rejects numbers that are not in the evidence", () => {
+  assert.equal(numbersAreGrounded("השטח הרשום של הנכס הוא 98.4 מ״ר.", [area]), true);
+  assert.equal(numbersAreGrounded("השטח הרשום של הנכס הוא 120 מ״ר.", [area]), false);
 });

@@ -25,7 +25,7 @@ export function smalltalkReply(question: string) {
 }
 
 export const unclearReply = {
-  text: "אפשר לשאול על הנכס הזה, למשל על השטח, השווי לפי השמאות, התפוסה או מה כדאי לבדוק לפני הגשת הצעה.",
+  text: "לא הבנתי בדיוק מה לבדוק. אפשר לנסח את השאלה על הנכס הזה אחרת?",
   suggestions: suggestedQuestions,
 };
 
@@ -157,8 +157,19 @@ export function formatSourcesLine(facts: readonly EvidenceFact[]) {
   return parts.length ? `מקורות: ${parts.join(", ")}` : undefined;
 }
 
+function numbersIn(text: string) {
+  return new Set(text.replace(/[,،]/gu, "").match(/\d+(?:\.\d+)?/gu) ?? []);
+}
+
+/** Output check: every number in the prose must appear in the retrieved evidence. */
+export function numbersAreGrounded(text: string, facts: readonly EvidenceFact[]) {
+  const allowed = numbersIn(facts.map(fact => fact.text).join(" "));
+  return [...numbersIn(text)].every(value => allowed.has(value));
+}
+
 export function renderEvidenceReply(facts: readonly EvidenceFact[]) {
-  const text = composeReplyText(facts);
+  let text = composeReplyText(facts);
+  if (!numbersAreGrounded(text, facts)) text = facts.map(fact => fact.text).join("\n\n");
   const sources = formatSourcesLine(facts);
   return sources ? {text, sources} : {text};
 }
