@@ -3,15 +3,25 @@
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, isTextUIPart } from "ai";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button, buttonClass } from "@/components/button";
-import { ChatIcon } from "@/components/icons";
+import { ChatIcon, CheckIcon, CopyIcon, RefreshIcon, StopIcon } from "@/components/icons";
 import type { ChatTurn, EvidenceRef, PropertyChatMessage } from "@/lib/property-agent/chat-types";
 import { splitCited, stripMarkers } from "@/lib/property-agent/citations";
 import { suggestedQuestions } from "@/lib/property-agent/reply";
 
 const pill = "min-h-11 rounded-full border border-border bg-surface px-4 text-chip text-foreground hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60";
-const quiet = "text-meta text-muted underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+const iconButton = "inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-surface hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+function IconButton({
+  label, onClick, children,
+}: { label: string; onClick: () => void; children: ReactNode }) {
+  return (
+    <button type="button" aria-label={label} title={label} onClick={onClick} className={iconButton}>
+      {children}
+    </button>
+  );
+}
 const maxHistory = 20;
 const maxChars = 1500;
 
@@ -199,10 +209,14 @@ export function PropertyAgentChat({ propertyId }: { propertyId: string }) {
               <div className="min-w-0 flex-1 space-y-2">
                 <Prose messageId={message.id} text={text} refs={refs} streaming={streaming} />
                 {!streaming && text.trim() && (
-                  <div className="flex flex-wrap items-center gap-3">
-                    <button type="button" onClick={() => copy(message)} className={quiet}>{copied === message.id ? "הועתק" : "העתקה"}</button>
+                  <div className="flex flex-wrap items-center gap-1">
+                    <IconButton label={copied === message.id ? "הועתק" : "העתקה"} onClick={() => void copy(message)}>
+                      {copied === message.id ? <CheckIcon className="size-4" /> : <CopyIcon className="size-4" />}
+                    </IconButton>
                     {index === messages.length - 1 && !busy && (
-                      <button type="button" onClick={() => { clearError(); void regenerate(); }} className={quiet}>תשובה חדשה</button>
+                      <IconButton label="תשובה חדשה" onClick={() => { clearError(); void regenerate(); }}>
+                        <RefreshIcon className="size-4" />
+                      </IconButton>
                     )}
                   </div>
                 )}
@@ -215,7 +229,9 @@ export function PropertyAgentChat({ propertyId }: { propertyId: string }) {
           <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-surface px-4 py-3">
             <p className="text-body text-warning-text">{failureMessage}</p>
             {failure?.status !== 401 && (
-              <Button type="button" variant="secondary" onClick={() => { clearError(); void regenerate(); }}>ניסיון חוזר</Button>
+              <IconButton label="ניסיון חוזר" onClick={() => { clearError(); void regenerate(); }}>
+                <RefreshIcon className="size-4" />
+              </IconButton>
             )}
             {failure?.status === 401 && (
               <Link className={buttonClass("secondary")} href={`/login?next=${encodeURIComponent(`/properties/${propertyId}`)}`}>התחברות לחשבון</Link>
@@ -255,7 +271,11 @@ export function PropertyAgentChat({ propertyId }: { propertyId: string }) {
             className="block w-full resize-none rounded-lg border border-input bg-surface px-3 py-2 text-body focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
           {status === "streaming"
-            ? <Button type="button" variant="secondary" className="min-h-11 px-4" onClick={() => void stop()}>עצירה</Button>
+            ? (
+              <button type="button" aria-label="עצירה" title="עצירה" onClick={() => void stop()} className={`${iconButton} min-h-11 min-w-11 border border-input bg-surface`}>
+                <StopIcon className="size-4" />
+              </button>
+            )
             : <Button type="submit" className="min-h-11 px-4" disabled={busy || !draft.trim()}>שליחה</Button>}
         </div>
         {started && (
