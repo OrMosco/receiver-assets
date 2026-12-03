@@ -51,7 +51,11 @@ export function LoginForm({ next }: { next: string }) {
     }
     setBusy(true);
     setMessage(null);
-    const { error } = await client.auth.signInWithOtp({ email: address, options: { shouldCreateUser: true } });
+    const emailRedirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(target)}`;
+    const { error } = await client.auth.signInWithOtp({
+      email: address,
+      options: { shouldCreateUser: true, emailRedirectTo },
+    });
     setBusy(false);
     if (error) {
       setMessage(
