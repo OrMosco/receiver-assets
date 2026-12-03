@@ -138,12 +138,16 @@ export function searchSummaryFacts(result: SearchResult): EvidenceFact[] {
     id: "search_summary", tool: "search_properties", kind: "fact", source: inventorySource,
     text: result.totalCount === 0
       ? `לא מצאתי באתר נכסים פעילים שמתאימים לחיפוש (${scope}).`
-      : `מצאתי באתר ${result.totalCount} נכסים שמתאימים לחיפוש (${scope}).`,
+      : result.totalCount === 1
+        ? `מצאתי באתר נכס אחד שמתאים לחיפוש (${scope}).`
+        : `מצאתי באתר ${result.totalCount} נכסים שמתאימים לחיפוש (${scope}).`,
   }];
   if (result.passedCount > 0) {
     facts.push({
       id: "search_passed", tool: "search_properties", kind: "fact", source: inventorySource,
-      text: `יש באתר עוד ${result.passedCount} נכסים מתאימים שמועד הגשת ההצעות שלהם כבר עבר.`,
+      text: result.passedCount === 1
+        ? "יש באתר עוד נכס מתאים אחד שמועד הגשת ההצעות שלו כבר עבר."
+        : `יש באתר עוד ${result.passedCount} נכסים מתאימים שמועד הגשת ההצעות שלהם כבר עבר.`,
     });
   }
   return facts;

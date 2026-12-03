@@ -51,7 +51,7 @@ test("available apartments in Tel Aviv: open deadlines only, and past ones are m
   const ids = body.data.cards.items.map((card: { id: string }) => card.id);
   assert.deepEqual(ids, [open1.id, open2.id]);
   assert.match(body.text, /מצאתי באתר 2 נכסים/);
-  assert.match(body.text, /עוד 1 נכסים מתאימים שמועד הגשת ההצעות שלהם כבר עבר/);
+  assert.match(body.text, /עוד נכס מתאים אחד שמועד הגשת ההצעות שלו כבר עבר/);
   assert.deepEqual(body.data.context.propertyIds, ids);
   // Rich records carry the public contact, never legacy market columns or the receiver id.
   const records = body.data.evidence.refs.map((ref: { text: string }) => ref.text).join(" ");

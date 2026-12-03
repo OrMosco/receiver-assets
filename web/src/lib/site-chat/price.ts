@@ -51,14 +51,20 @@ export function priceFacts(
   const name = target.name ?? `${target.address}, ${target.city.trim()}`;
   const prefix = `price:${target.id}`;
   const facts: EvidenceFact[] = [];
+  const approvedValue = appraisal?.approved_at && appraisal.property_id === target.id ? appraisal.appraised_value : null;
   if (target.min_price === null) {
     facts.push({ id: `${prefix}:min`, tool: "price_check", kind: "missing", source: inventorySource,
-      text: `ל${name} לא פורסם מחיר מינימום, ולכן אין מה להשוות.` });
+      text: `ל${name} לא פורסם מחיר מינימום, ולכן אי אפשר להשוות אותו לשמאות.` });
+    if (appraisal && approvedValue) {
+      const date = appraisal.appraisal_date ? ` מיום ${formatDate(appraisal.appraisal_date)}` : "";
+      facts.push({ id: `${prefix}:appraisal`, tool: "price_check", kind: "fact", source: sourceLabel(appraisal, "appraised_value"),
+        text: `לפי השמאות${date} השווי של ${name} הוא ${formatShekel(approvedValue)}. כדאי לברר מול הכונס מה מחיר המינימום.` });
+    }
     return facts;
   }
   facts.push({ id: `${prefix}:min`, tool: "price_check", kind: "fact", source: inventorySource,
     text: `מחיר המינימום של ${name} הוא ${formatShekel(target.min_price)}.` });
-  const value = appraisal?.approved_at && appraisal.property_id === target.id ? appraisal.appraised_value : null;
+  const value = approvedValue;
   if (appraisal && value) {
     const pct = Math.round((target.min_price / value) * 100);
     const date = appraisal.appraisal_date ? ` מיום ${formatDate(appraisal.appraisal_date)}` : "";
