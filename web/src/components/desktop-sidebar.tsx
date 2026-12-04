@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useSyncExternalStore, type ReactNode } from "react";
-import { ChatHistorySection, NewChatButton } from "@/components/chat-history";
+import { ChatHistorySection, NewChatButton, isModifiedClick, startNewChatNavigation } from "@/components/chat-history";
 import { BellIcon, ChatIcon, HomeIcon, MapIcon, MenuIcon, PencilIcon } from "@/components/icons";
-import { currentConversationId, isChatPath } from "@/lib/site-chat/conversations";
+import { chatPath, currentConversationId, isChatPath } from "@/lib/site-chat/conversations";
 import {
   DEFAULT_SIDEBAR_STATE,
   SIDEBAR_ITEMS,
@@ -85,12 +85,12 @@ function Sidebar({ pathname, search }: { pathname: string | null; search: string
         expanded ? "w-48" : "w-16"
       }`}
     >
-      <nav aria-label="ניווט צדדי" className="sticky top-header flex max-h-dvh flex-col px-2 py-4">
+      <nav aria-label="ניווט צדדי" className="sticky top-header flex h-page flex-col overflow-hidden px-2 py-4">
         <ul className="flex shrink-0 flex-col gap-1">
           {SIDEBAR_ITEMS.map((item) => (
             <li key={item.key}>
               <SidebarRow
-                href={item.href}
+                href={item.key === "chat" && onChat ? chatPath(activeChatId) : item.href}
                 label={item.label}
                 icon={icons[item.key]}
                 current={current === item.key}
@@ -109,24 +109,36 @@ function Sidebar({ pathname, search }: { pathname: string | null; search: string
           </>
         ) : null}
         {onChat && !expanded ? (
-          <Link
-            href="/chat"
-            aria-label="שיחה חדשה"
-            title="שיחה חדשה"
-            className="group relative mt-3 inline-flex h-12 w-12 items-center justify-center rounded-lg text-foreground hover:bg-tint hover:text-title focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <PencilIcon />
-            <span className="sr-only">שיחה חדשה</span>
-            <span
-              aria-hidden
-              className="pointer-events-none absolute start-full top-1/2 z-50 ms-2 -translate-y-1/2 whitespace-nowrap rounded-lg bg-title px-2 py-1 text-label text-primary-foreground opacity-0 shadow transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
-            >
-              שיחה חדשה
-            </span>
-          </Link>
+          <NewChatRailLink />
         ) : null}
       </nav>
     </aside>
+  );
+}
+
+function NewChatRailLink() {
+  const router = useRouter();
+  return (
+    <Link
+      href="/chat"
+      aria-label="שיחה חדשה"
+      title="שיחה חדשה"
+      onClick={(event) => {
+        if (isModifiedClick(event)) return;
+        event.preventDefault();
+        startNewChatNavigation(router);
+      }}
+      className="group relative mt-3 inline-flex h-12 w-12 items-center justify-center rounded-lg text-foreground hover:bg-tint hover:text-title focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <PencilIcon />
+      <span className="sr-only">שיחה חדשה</span>
+      <span
+        aria-hidden
+        className="pointer-events-none absolute start-full top-1/2 z-50 ms-2 -translate-y-1/2 whitespace-nowrap rounded-lg bg-title px-2 py-1 text-label text-primary-foreground opacity-0 shadow transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+      >
+        שיחה חדשה
+      </span>
+    </Link>
   );
 }
 

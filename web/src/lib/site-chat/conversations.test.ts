@@ -9,6 +9,8 @@ import {
   currentConversationId,
   filterConversations,
   isChatPath,
+  messagesEqual,
+  nextDraftConversationId,
   parseConversationId,
   titleFromMessages,
   type StoredConversation,
@@ -27,6 +29,7 @@ function memoryStorage(initial: Record<string, string> = {}) {
 
 const id1 = "11111111-1111-4111-8111-111111111111";
 const id2 = "22222222-2222-4222-8222-222222222222";
+const id3 = "33333333-3333-4333-8333-333333333333";
 
 function userMessage(text: string, id = "m1"): SiteChatMessage {
   return { id, role: "user", parts: [{ type: "text", text }] };
@@ -132,4 +135,40 @@ test("title search is case-insensitive and ignores extra spaces", () => {
   assert.deepEqual(filterConversations(list, "מגרש").map((item) => item.id), [id2]);
   assert.deepEqual(filterConversations(list, "ירושלים"), []);
   assert.equal(filterConversations(list, "  ").length, 2);
+});
+
+test("new chat does not reuse the conversation id that was in the URL", () => {
+  // After a draft is attached to the URL, keep a spare id for the next new chat.
+  assert.deepEqual(
+    nextDraftConversationId(id1, id1, null, () => id2),
+    { draftId: id2, conversationId: id1 },
+  );
+  // Navigating to bare /chat uses the spare, not the previous thread.
+  assert.deepEqual(
+    nextDraftConversationId(null, id2, id1, () => id3),
+    { draftId: id2, conversationId: id2 },
+  );
+  // Bug case: the URL was cleared but the draft was never refreshed.
+  assert.deepEqual(
+    nextDraftConversationId(null, id1, id1, () => id2),
+    { draftId: id2, conversationId: id2 },
+  );
+  // Opening an existing thread keeps it and leaves an unused spare alone.
+  assert.deepEqual(
+    nextDraftConversationId(id1, id2, null, () => id3),
+    { draftId: id2, conversationId: id1 },
+  );
+  // A first visit to /chat (no previous id) keeps the current draft.
+  assert.deepEqual(
+    nextDraftConversationId(null, id1, null, () => id2),
+    { draftId: id1, conversationId: id1 },
+  );
+});
+
+test("messagesEqual compares stored chat snapshots", () => {
+  const first = [userMessage("שלום")];
+  const second = [userMessage("שלום")];
+  const third = [userMessage("שלום"), { id: "a", role: "assistant" as const, parts: [{ type: "text" as const, text: "היי" }] }];
+  assert.equal(messagesEqual(first, second), true);
+  assert.equal(messagesEqual(first, third), false);
 });

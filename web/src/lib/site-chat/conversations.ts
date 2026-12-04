@@ -17,6 +17,35 @@ export const CONVERSATIONS_MAX = 50;
 export const CONVERSATION_TITLE_MAX = 80;
 export const CONVERSATIONS_CHANGE = "receiver-site-chat-conversations-change";
 
+/** Dispatched in this tab when the user asks for a brand-new chat. */
+export const NEW_CHAT_REQUEST = "receiver-site-chat-new";
+
+export function requestNewChat() {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new Event(NEW_CHAT_REQUEST));
+}
+
+/**
+ * The draft id used when the URL has no `c` must never stay equal to a
+ * conversation that is (or just was) in the address bar. Otherwise "שיחה חדשה"
+ * (or deleting the open chat) navigates to `/chat` and reopens the same thread.
+ */
+export function nextDraftConversationId(
+  urlId: string | null,
+  draftId: string,
+  previousUrlId: string | null,
+  mint: () => string,
+): { draftId: string; conversationId: string } {
+  let nextDraft = draftId;
+  if (urlId && nextDraft === urlId) nextDraft = mint();
+  if (!urlId && previousUrlId && nextDraft === previousUrlId) nextDraft = mint();
+  return { draftId: nextDraft, conversationId: urlId ?? nextDraft };
+}
+
+export function messagesEqual(left: readonly SiteChatMessage[], right: readonly SiteChatMessage[]): boolean {
+  return JSON.stringify(left) === JSON.stringify(right);
+}
+
 export type ConversationMeta = {
   id: string;
   title: string;

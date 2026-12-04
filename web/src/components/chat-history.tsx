@@ -8,6 +8,7 @@ import { PencilIcon, SearchIcon, TrashIcon } from "@/components/icons";
 import {
   chatPath,
   filterConversations,
+  requestNewChat,
   type ConversationMeta,
 } from "@/lib/site-chat/conversations";
 
@@ -17,9 +18,28 @@ const iconButton =
 const newChatClass =
   "inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-primary px-5 text-button font-medium text-primary-foreground hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
+export function startNewChatNavigation(router: { push: (href: string) => void }, onNavigate?: () => void) {
+  onNavigate?.();
+  requestNewChat();
+  router.push("/chat");
+}
+
+export function isModifiedClick(event: { metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean; button: number }) {
+  return event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0;
+}
+
 export function NewChatButton({ onNavigate, className = "" }: { onNavigate?: () => void; className?: string }) {
+  const router = useRouter();
   return (
-    <Link href="/chat" onClick={onNavigate} className={`${newChatClass} ${className}`.trim()}>
+    <Link
+      href="/chat"
+      onClick={(event) => {
+        if (isModifiedClick(event)) return;
+        event.preventDefault();
+        startNewChatNavigation(router, onNavigate);
+      }}
+      className={`${newChatClass} ${className}`.trim()}
+    >
       <PencilIcon className="size-5" />
       שיחה חדשה
     </Link>

@@ -31,7 +31,7 @@ import {
   SettingsIcon,
 } from "@/components/icons";
 import { BrandLogo } from "@/components/brand-logo";
-import { currentConversationId } from "@/lib/site-chat/conversations";
+import { chatPath, currentConversationId } from "@/lib/site-chat/conversations";
 import { menuCurrent } from "@/lib/menu";
 
 const MD_QUERY = "(min-width: 48rem)";
@@ -362,7 +362,7 @@ function MenuDialog({
               onClose={onClose}
             />
             <MenuLink
-              href="/chat"
+              href={onChat ? chatPath(activeChatId) : "/chat"}
               current={current.chat}
               label="צ'אט"
               icon={<ChatIcon className={iconClass} />}

@@ -4,13 +4,13 @@ import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, isTextUIPart } from "ai";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { getConversationStore } from "@/components/conversation-store";
 import { ArrowRightIcon, ChatIcon, CheckIcon, CopyIcon, RefreshIcon, StopIcon } from "@/components/icons";
 import { formatShekel, formatShortDateTime, formatSqm } from "@/lib/format";
 import type { ChatTurn, EvidenceRef } from "@/lib/property-agent/chat-types";
 import { splitCited, stripMarkers } from "@/lib/property-agent/citations";
-import { chatPath, parseConversationId, titleFromMessages } from "@/lib/site-chat/conversations";
+import { chatPath, messagesEqual, NEW_CHAT_REQUEST, nextDraftConversationId, parseConversationId, titleFromMessages } from "@/lib/site-chat/conversations";
 import type { ChatCard } from "@/lib/site-chat/inventory";
 import { siteSuggestions } from "@/lib/site-chat/rules";
 import type { SiteChatMessage } from "@/lib/site-chat/types";
@@ -162,9 +162,27 @@ function PropertyChatCard({ card }: { card: ChatCard }) {
 export function SiteChat() {
   const params = useSearchParams();
   const urlId = parseConversationId(params.get("c"));
-  const [sessionId] = useState(() => urlId ?? crypto.randomUUID());
-  const conversationId = urlId ?? sessionId;
+  const conversationId = useChatSession(urlId);
   return <SiteChatSession key={conversationId} conversationId={conversationId} attachToUrl={!urlId} />;
+}
+
+function useChatSession(urlId: string | null) {
+  const [session, setSession] = useState(() => ({
+    draftId: crypto.randomUUID(),
+    previousUrlId: urlId,
+  }));
+  const resolved = nextDraftConversationId(urlId, session.draftId, session.previousUrlId, () => crypto.randomUUID());
+  if (resolved.draftId !== session.draftId || session.previousUrlId !== urlId) {
+    setSession({ draftId: resolved.draftId, previousUrlId: urlId });
+  }
+  useLayoutEffect(() => {
+    function onNew() {
+      setSession({ draftId: crypto.randomUUID(), previousUrlId: null });
+    }
+    window.addEventListener(NEW_CHAT_REQUEST, onNew);
+    return () => window.removeEventListener(NEW_CHAT_REQUEST, onNew);
+  }, []);
+  return resolved.conversationId;
 }
 
 function SiteChatSession({ conversationId, attachToUrl }: { conversationId: string; attachToUrl: boolean }) {
@@ -197,9 +215,15 @@ function SiteChatSession({ conversationId, attachToUrl }: { conversationId: stri
   useEffect(() => {
     const title = titleFromMessages(messages);
     if (!title) return;
-    getConversationStore().upsert({ id: conversationId, title, updatedAt: Date.now(), messages });
+    const stored = getConversationStore().get(conversationId);
+    if (!stored || !messagesEqual(stored.messages, messages)) {
+      getConversationStore().upsert({ id: conversationId, title, updatedAt: Date.now(), messages });
+    }
     if (attachToUrl) router.replace(chatPath(conversationId), { scroll: false });
   }, [messages, conversationId, attachToUrl, router]);
+  const stopRef = useRef(stop);
+  useEffect(() => { stopRef.current = stop; }, [stop]);
+  useEffect(() => () => { void stopRef.current(); }, []);
 
   const busy = status === "submitted" || status === "streaming";
   const last = messages.at(-1);
