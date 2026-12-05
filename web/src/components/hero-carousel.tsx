@@ -4,10 +4,12 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type UIEvent } from "react";
 import mobileBanner from "@/assets/mobile-home-banner.webp";
+import receiverGuideCover from "@/assets/receiver-newspaper-guide.webp";
 import { AuctionCountdownBadge } from "@/components/days-left-badge";
 import { formatShekel } from "@/lib/format";
 import type { HeroListing } from "@/lib/hero";
 import { propertyTypeLabel } from "@/lib/labels";
+import { receiverNoticeGuide } from "@/lib/receiver-notice-guide";
 
 type Slide = { key: string; label: string; content: ReactNode };
 
@@ -15,8 +17,8 @@ type Slide = { key: string; label: string; content: ReactNode };
 const AUTOPLAY_MS = 5000;
 
 /**
- * Mobile home banner above the chips. The first slide is the photo; the second
- * is המועד הקרוב. Both use the photo's ratio so they stay the same height.
+ * Mobile home banner above the chips. The brand and deadline slides come first;
+ * the editorial guide is appended. All slides share the same ratio.
  * Autoplay loops, stops after a touch or pause, and never starts with reduced
  * motion or while the banner is off screen.
  */
@@ -31,6 +33,7 @@ export function HeroCarousel({ nearest }: { nearest: HeroListing[] }) {
   const slides: Slide[] = [
     { key: "brand", label: "המותג", content: <BrandSlide /> },
     { key: "nearest", label: "המועד הקרוב", content: <NearestSlide listings={nearest} /> },
+    { key: "receiver-guide", label: "מדריך לקריאת מודעת כינוס", content: <GuideSlide /> },
   ];
   const count = slides.length;
 
@@ -226,6 +229,36 @@ function NearestRow({ listing }: { listing: HeroListing }) {
         {facts ? <span className="block truncate text-meta text-primary-foreground">{facts}</span> : null}
       </span>
       <AuctionCountdownBadge days={listing.days_to_auction} className="shrink-0" />
+    </Link>
+  );
+}
+
+function GuideSlide() {
+  return (
+    <Link
+      href={receiverNoticeGuide.href}
+      className="absolute inset-0 isolate flex flex-col items-start justify-end gap-2 bg-title px-5 pb-10 pt-4 text-white focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-white min-[380px]:px-6"
+    >
+      <Image
+        src={receiverGuideCover}
+        alt=""
+        fill
+        sizes="(min-width: 48rem) 1px, 100vw"
+        className="-z-20 object-cover object-[35%_center]"
+      />
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-t from-[#101022] via-[#101022]/80 to-transparent"
+      />
+      <span className="rounded-full border border-white/35 bg-[#17152a] px-3 py-1 text-xs font-semibold">
+        {receiverNoticeGuide.kicker}
+      </span>
+      <h2 className="max-w-[17ch] text-2xl leading-tight font-bold text-white min-[380px]:text-3xl">
+        {receiverNoticeGuide.title}
+      </h2>
+      <span className="mt-1 inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-bold text-[#191329]">
+        לקריאת הכתבה <span aria-hidden>←</span>
+      </span>
     </Link>
   );
 }
