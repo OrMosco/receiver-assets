@@ -1,15 +1,16 @@
 "use client";
 
-import Image from "next/image";
+import Image, { type StaticImageData } from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type UIEvent } from "react";
 import mobileBanner from "@/assets/mobile-home-banner.webp";
 import receiverGuideCover from "@/assets/receiver-newspaper-guide.webp";
+import receiverRisksCover from "@/assets/receiver-risks-guide.webp";
 import { AuctionCountdownBadge } from "@/components/days-left-badge";
 import { formatShekel } from "@/lib/format";
 import type { HeroListing } from "@/lib/hero";
 import { propertyTypeLabel } from "@/lib/labels";
-import { receiverNoticeGuide } from "@/lib/receiver-notice-guide";
+import { receiverNoticeGuide, receiverRisksGuide, type ReceiverGuide } from "@/lib/receiver-notice-guide";
 
 type Slide = { key: string; label: string; content: ReactNode };
 
@@ -18,7 +19,7 @@ const AUTOPLAY_MS = 5000;
 
 /**
  * Mobile home banner above the chips. The brand and deadline slides come first;
- * the editorial guide is appended. All slides share the same ratio.
+ * the editorial guides follow. All slides share the same ratio.
  * Autoplay loops, stops after a touch or pause, and never starts with reduced
  * motion or while the banner is off screen.
  */
@@ -33,7 +34,8 @@ export function HeroCarousel({ nearest }: { nearest: HeroListing[] }) {
   const slides: Slide[] = [
     { key: "brand", label: "המותג", content: <BrandSlide /> },
     { key: "nearest", label: "המועד הקרוב", content: <NearestSlide listings={nearest} /> },
-    { key: "receiver-guide", label: "מדריך לקריאת מודעת כינוס", content: <GuideSlide /> },
+    { key: "receiver-guide", label: "מדריך לקריאת מודעת כינוס", content: <GuideSlide guide={receiverNoticeGuide} cover={receiverGuideCover} /> },
+    { key: "receiver-risks", label: "סיכונים ברכישה מכונס", content: <GuideSlide guide={receiverRisksGuide} cover={receiverRisksCover} /> },
   ];
   const count = slides.length;
 
@@ -233,14 +235,14 @@ function NearestRow({ listing }: { listing: HeroListing }) {
   );
 }
 
-function GuideSlide() {
+function GuideSlide({ guide, cover }: { guide: ReceiverGuide; cover: StaticImageData }) {
   return (
     <Link
-      href={receiverNoticeGuide.href}
+      href={guide.href}
       className="absolute inset-0 isolate flex flex-col items-start justify-end gap-2 bg-title px-5 pb-10 pt-4 text-primary-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-foreground sm:px-6"
     >
       <Image
-        src={receiverGuideCover}
+        src={cover}
         alt=""
         fill
         sizes="(min-width: 48rem) 1px, 100vw"
@@ -251,10 +253,10 @@ function GuideSlide() {
         className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-t from-title via-title/80 to-transparent"
       />
       <span className="rounded-lg border border-primary-foreground/35 bg-title px-3 py-1 text-badge">
-        {receiverNoticeGuide.kicker}
+        {guide.kicker}
       </span>
       <h2 className="max-w-xs text-display text-primary-foreground">
-        {receiverNoticeGuide.title}
+        {guide.title}
       </h2>
       <span className="mt-1 inline-flex items-center gap-2 text-button text-primary-foreground underline underline-offset-4">
         לקריאת הכתבה <span aria-hidden>←</span>
