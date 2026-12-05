@@ -1,5 +1,11 @@
 @import "tailwindcss";
 
+/* Paint the canvas as soon as this file lands, before utility classes apply. */
+html,
+body {
+  background-color: #ffffff;
+}
+
 /*
   Interim tokens. Replace this file's theme (and web/DESIGN.md) when the
   full design system arrives. Do not add one-off colors in components.
@@ -7,7 +13,7 @@
   Contrast on white: primary 8.38:1, primary-hover 11.14:1, title 19.27:1, muted 5.22:1, warning-text 7.31:1.
 */
 @theme inline {
-  --font-sans: var(--font-heebo), var(--font-assistant), var(--font-rubik), system-ui, sans-serif;
+  --font-sans: var(--font-heebo), system-ui, sans-serif;
 
   --color-surface: #ffffff;
   --color-background: #ffffff;
@@ -230,9 +236,10 @@
   bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
 }
 
-/* Clears the 3.5rem pill, its 1rem float, and another 1rem of air, plus the home indicator. */
+/* Clears the floating bar (3.5rem), the raised center button overhang (1rem),
+   its 1rem float, and 1rem of air, plus the home indicator. */
 @utility pb-feed-pill {
-  padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(6.5rem + env(safe-area-inset-bottom, 0px));
 }
 
 /* Sheet body: 1rem plus the home indicator. */

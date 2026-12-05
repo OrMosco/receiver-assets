@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { DesktopFilterBar } from "@/components/desktop-filters";
-import { ChatBannerButton, DesktopHomeBanner } from "@/components/desktop-home-banner";
+import { DesktopHomeBanner } from "@/components/desktop-home-banner";
 import { FeedActionPill } from "@/components/feed-action-pill";
 import { FeedResults } from "@/components/feed-results";
 import { FeedViewMemory } from "@/components/feed-view";
@@ -18,11 +18,6 @@ export default function HomePage(props: PageProps<"/">) {
     <>
       <DesktopHomeBanner chatHref={chatHref} />
       <div className="mx-auto w-full max-w-350 px-4 pt-2 sm:px-6 md:pt-0">
-        {chatHref && (
-          <div className="flex justify-center pb-2 pt-1 md:hidden">
-            <ChatBannerButton href={chatHref} />
-          </div>
-        )}
         <Suspense fallback={null}>
           <FeedViewMemory />
         </Suspense>
@@ -31,7 +26,7 @@ export default function HomePage(props: PageProps<"/">) {
         </Suspense>
       </div>
       <Suspense fallback={null}>
-        <FeedActionPill />
+        <FeedActionPill chatHref={chatHref} />
       </Suspense>
     </>
   );

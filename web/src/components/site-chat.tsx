@@ -320,7 +320,7 @@ function SiteChatSession({ conversationId, attachToUrl }: { conversationId: stri
                   </div>
                 );
               }
-              const { text, refs, cards, suggestions } = answerOf(message);
+              const { text, refs, cards } = answerOf(message);
               const isLast = index === messages.length - 1;
               const streaming = status === "streaming" && isLast;
               if (!text.trim() && streaming) return null;
@@ -332,13 +332,6 @@ function SiteChatSession({ conversationId, attachToUrl }: { conversationId: stri
                     {cards.length > 0 && (
                       <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-2" aria-label="נכסים מהתשובה">
                         {cards.map((card) => <PropertyChatCard key={card.id} card={card} />)}
-                      </div>
-                    )}
-                    {isLast && !busy && suggestions.length > 0 && (
-                      <div className="flex flex-wrap gap-2">
-                        {suggestions.map((question) => (
-                          <button key={question} type="button" className={pill} onClick={() => ask(question)}>{question}</button>
-                        ))}
                       </div>
                     )}
                     {!streaming && text.trim() && (

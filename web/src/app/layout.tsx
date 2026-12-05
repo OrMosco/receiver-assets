@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Assistant, Heebo, Rubik } from "next/font/google";
+import { Heebo } from "next/font/google";
 import { Suspense } from "react";
 import { AccountSync } from "@/components/account-sync";
 import { SiteAnalytics } from "@/components/analytics";
@@ -13,18 +13,6 @@ const heebo = Heebo({
   subsets: ["hebrew", "latin", "latin-ext"],
   display: "swap",
   variable: "--font-heebo",
-});
-
-const assistant = Assistant({
-  subsets: ["hebrew", "latin"],
-  display: "swap",
-  variable: "--font-assistant",
-});
-
-const rubik = Rubik({
-  subsets: ["hebrew", "latin"],
-  display: "swap",
-  variable: "--font-rubik",
 });
 
 export const viewport: Viewport = {
@@ -48,9 +36,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang="he"
       dir="rtl"
-      className={`${heebo.variable} ${assistant.variable} ${rubik.variable} h-full antialiased`}
+      className={`${heebo.variable} h-full antialiased`}
+      style={{ backgroundColor: "#ffffff" }}
     >
-      <body className="min-h-full bg-background font-sans text-foreground">
+      <body className="min-h-full bg-background font-sans text-foreground" style={{ backgroundColor: "#ffffff" }}>
         <SiteHeader />
         {/* From md the sidebar sits in the flow on the right and pushes the column. Phones never see it. */}
         <div className="flex">
