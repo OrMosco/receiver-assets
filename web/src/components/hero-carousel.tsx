@@ -237,26 +237,26 @@ function GuideSlide() {
   return (
     <Link
       href={receiverNoticeGuide.href}
-      className="absolute inset-0 isolate flex flex-col items-start justify-end gap-2 bg-title px-5 pb-10 pt-4 text-white focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-white min-[380px]:px-6"
+      className="absolute inset-0 isolate flex flex-col items-start justify-end gap-2 bg-title px-5 pb-10 pt-4 text-primary-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-foreground sm:px-6"
     >
       <Image
         src={receiverGuideCover}
         alt=""
         fill
         sizes="(min-width: 48rem) 1px, 100vw"
-        className="-z-20 object-cover object-[35%_center]"
+        className="-z-20 object-cover object-left"
       />
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-t from-[#101022] via-[#101022]/80 to-transparent"
+        className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-t from-title via-title/80 to-transparent"
       />
-      <span className="rounded-full border border-white/35 bg-[#17152a] px-3 py-1 text-xs font-semibold">
+      <span className="rounded-lg border border-primary-foreground/35 bg-title px-3 py-1 text-badge">
         {receiverNoticeGuide.kicker}
       </span>
-      <h2 className="max-w-[17ch] text-2xl leading-tight font-bold text-white min-[380px]:text-3xl">
+      <h2 className="max-w-xs text-display text-primary-foreground">
         {receiverNoticeGuide.title}
       </h2>
-      <span className="mt-1 inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-bold text-[#191329]">
+      <span className="mt-1 inline-flex items-center gap-2 text-button text-primary-foreground underline underline-offset-4">
         לקריאת הכתבה <span aria-hidden>←</span>
       </span>
     </Link>
