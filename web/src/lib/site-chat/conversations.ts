@@ -89,6 +89,9 @@ const chatCardSchema: z.ZodType<ChatCard> = z.object({
   minPrice: z.number().nullable(),
   auctionAt: z.string().nullable(),
   deadline: z.enum(["open", "unset", "passed"]),
+  imageUrl: z.string().max(500).nullable().optional(),
+  imageIllustrative: z.boolean().optional(),
+  daysToAuction: z.number().nullable().optional(),
 });
 
 const textPartSchema = z.object({ type: z.literal("text"), text: z.string().max(8000) });
