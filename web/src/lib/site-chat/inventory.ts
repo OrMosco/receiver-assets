@@ -1,5 +1,6 @@
 import type { PropertyListItem } from "@/lib/data/repository";
 import type { EvidenceFact } from "@/lib/property-agent/evidence";
+import { safeImageUrl } from "@/lib/site-chat/cards";
 import { formatShekel } from "@/lib/format";
 import { propertyTypeLabel } from "@/lib/labels";
 import { propertyTypes, type PropertyType } from "@/lib/types";
@@ -30,6 +31,9 @@ export type ChatCard = {
   minPrice: number | null;
   auctionAt: string | null;
   deadline: Deadline;
+  imageUrl?: string | null;
+  imageIllustrative?: boolean;
+  daysToAuction?: number | null;
 };
 
 export function toCard(property: PropertyListItem, now = Date.now()): ChatCard {
@@ -45,6 +49,9 @@ export function toCard(property: PropertyListItem, now = Date.now()): ChatCard {
     minPrice: property.min_price,
     auctionAt: property.auction_at,
     deadline: deadlineState(property, now),
+    imageUrl: safeImageUrl(property.image_url),
+    imageIllustrative: property.image_is_illustrative ?? false,
+    daysToAuction: property.days_to_auction ?? null,
   };
 }
 

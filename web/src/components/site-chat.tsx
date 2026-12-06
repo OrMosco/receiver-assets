@@ -13,7 +13,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { getConversationStore } from "@/components/conversation-store";
 import { ChatIcon, RefreshIcon } from "@/components/icons";
-import { formatShekel, formatShortDateTime, formatSqm } from "@/lib/format";
+import { ResultsBlock } from "@/components/chat/results-block";
 import type { ChatTurn, EvidenceRef } from "@/lib/property-agent/chat-types";
 import { splitCited, stripMarkers } from "@/lib/property-agent/citations";
 import { chatPath, messagesEqual, NEW_CHAT_REQUEST, nextDraftConversationId, parseConversationId, titleFromMessages } from "@/lib/site-chat/conversations";
@@ -92,29 +92,6 @@ function Prose({ messageId, text, refs, streaming }: { messageId: string; text: 
         </ul>
       )}
     </div>
-  );
-}
-
-function deadlineLabel(card: ChatCard) {
-  if (card.deadline === "unset" || !card.auctionAt) return "טרם פורסם מועד";
-  const when = formatShortDateTime(card.auctionAt);
-  return card.deadline === "passed" ? `המועד עבר (${when})` : `הגשה עד ${when}`;
-}
-
-function PropertyChatCard({ card }: { card: ChatCard }) {
-  const facts = [card.typeLabel, card.rooms != null ? `${card.rooms} חדרים` : null, card.sizeSqm != null ? formatSqm(card.sizeSqm) : null]
-    .filter(Boolean).join(" · ");
-  return (
-    <Link
-      href={card.url}
-      className="flex w-64 shrink-0 flex-col gap-1 rounded-2xl border border-border bg-card p-3 text-start hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      <span className="line-clamp-2 text-body font-semibold text-title">{card.title}</span>
-      <span className="text-meta text-muted">{card.address}, {card.city}</span>
-      <span className="text-meta text-muted">{facts}</span>
-      <span className="text-body text-foreground">{card.minPrice != null ? `מחיר מינימום ${formatShekel(card.minPrice)}` : "מחיר מינימום לא פורסם"}</span>
-      <span className={`text-meta ${card.deadline === "passed" ? "text-warning-text" : "text-muted"}`}>{deadlineLabel(card)}</span>
-    </Link>
   );
 }
 
@@ -252,11 +229,7 @@ function SiteChatSession({ conversationId, attachToUrl }: { conversationId: stri
                   <ChatAvatar />
                   <div className="min-w-0 flex-1 space-y-3">
                     <Prose messageId={message.id} text={text} refs={refs} streaming={streaming} />
-                    {cards.length > 0 && (
-                      <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-2" aria-label="נכסים מהתשובה">
-                        {cards.map((card) => <PropertyChatCard key={card.id} card={card} />)}
-                      </div>
-                    )}
+                    <ResultsBlock cards={cards} />
                     {!streaming && text.trim() && (
                       <MessageActions copied={copied === message.id} copy={() => void copy(message)} retry={isLast && !busy ? () => { clearError(); void regenerate(); } : undefined} />
                     )}
