@@ -2,6 +2,8 @@
 
 import { IconButton } from "@/components/chat/icon-button";
 import { ChatAvatar } from "@/components/chat/chat-avatar";
+import { useThinking } from "@/components/chat/use-thinking";
+import { ThinkingChip } from "@/components/chat/thinking-chip";
 import { ChatStatusLine } from "@/components/chat/chat-status-line";
 import { ChatComposer } from "@/components/chat/chat-composer";
 import { MessageActions } from "@/components/chat/message-actions";
@@ -162,10 +164,17 @@ function SiteChatSession({ conversationId, attachToUrl }: { conversationId: stri
       return { body: { messages: turns, context: { propertyIds } } };
     },
   }), []);
+  const thinking = useThinking();
   const { messages, sendMessage, regenerate, stop, status, error, clearError } = useChat<SiteChatMessage>({
     id: conversationId,
     messages: initialMessages,
     transport,
+    onData(part) {
+      if (part.type === "data-status") thinking.receive(part.data);
+    },
+    onFinish({ message, isError, isAbort, isDisconnect }) {
+      thinking.finish(message.id, !isError && !isAbort && !isDisconnect);
+    },
   });
   const [draft, setDraft] = useState("");
   const [copied, setCopied] = useState<string | null>(null);
@@ -188,6 +197,9 @@ function SiteChatSession({ conversationId, attachToUrl }: { conversationId: stri
   const last = messages.at(-1);
   const lastAnswerText = last?.role === "assistant" ? answerOf(last).text.trim() : "";
   const showLoader = status === "submitted" || (status === "streaming" && !lastAnswerText);
+  useLayoutEffect(() => {
+    if (status === "streaming" && lastAnswerText) thinking.firstText();
+  }, [status, lastAnswerText, thinking]);
   const started = messages.length > 0 || error !== undefined;
 
   function ask(text: string) {
@@ -195,7 +207,14 @@ function SiteChatSession({ conversationId, attachToUrl }: { conversationId: stri
     if (!question || busy) return;
     clearError();
     setDraft("");
+    thinking.begin();
     void sendMessage({ text: question.slice(0, 1000) });
+  }
+
+  function retry() {
+    clearError();
+    thinking.begin();
+    void regenerate();
   }
 
   async function copy(message: SiteChatMessage) {
@@ -251,6 +270,7 @@ function SiteChatSession({ conversationId, attachToUrl }: { conversationId: stri
                 <div key={message.id} className="flex items-start gap-3">
                   <ChatAvatar />
                   <div className="min-w-0 flex-1 space-y-3">
+                    {!streaming && thinking.summaries[message.id] && <ThinkingChip summary={thinking.summaries[message.id]} />}
                     <Prose messageId={message.id} text={text} refs={refs} streaming={streaming} />
                     {cards.length > 0 && (
                       <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-2" aria-label="נכסים מהתשובה">
@@ -258,20 +278,20 @@ function SiteChatSession({ conversationId, attachToUrl }: { conversationId: stri
                       </div>
                     )}
                     {!streaming && text.trim() && (
-                      <MessageActions copied={copied === message.id} copy={() => void copy(message)} retry={isLast && !busy ? () => { clearError(); void regenerate(); } : undefined} />
+                      <MessageActions copied={copied === message.id} copy={() => void copy(message)} retry={isLast && !busy ? retry : undefined} />
                     )}
                   </div>
                 </div>
               );
             })}
-            {showLoader && <ChatStatusLine />}
+            {showLoader && <ChatStatusLine label={thinking.label} />}
             {failureMessage && (
               <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-surface px-4 py-3">
                 <p className="text-body text-warning-text">{failureMessage}</p>
                 {failure?.status === 401
                   ? <Link className="text-body text-primary underline" href="/login?next=%2Fchat">התחברות לחשבון</Link>
                   : (
-                    <IconButton label="ניסיון חוזר" onClick={() => { clearError(); void regenerate(); }}>
+                    <IconButton label="ניסיון חוזר" onClick={retry}>
                       <RefreshIcon className="size-4" />
                     </IconButton>
                   )}

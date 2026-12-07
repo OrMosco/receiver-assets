@@ -7,7 +7,7 @@ import {
   basicModeText, emptySearchHint, identityText, priceTargetText, smalltalkText, suggestionsFor, templateText, validateSiteText,
 } from "@/lib/site-chat/replies";
 import { routeByRules, siteSuggestions, type RuleAction } from "@/lib/site-chat/rules";
-import type { SiteChatMessage } from "@/lib/site-chat/types";
+import type { ChatStatus, SiteChatMessage } from "@/lib/site-chat/types";
 import { Collector, knownIds, runGetProperty, runPriceCheck, runSearch, type Workspace } from "@/lib/site-chat/workspace";
 import type { PlanResult } from "@/lib/site-chat/planner";
 
@@ -165,13 +165,8 @@ export async function siteChat(request: Request, services: SiteChatServices) {
       return json(status, { error: message });
     }
     path = "model";
-    const plan = await services.plan(question, history, previousIds, ws, out, request.signal);
-    const fallback = action ? (await runRule(action, ws, new Collector(), true)).text : basicModeText(ws.cities);
     status = 200;
-    const note = plan.replyKind === "out_of_scope" ? "The question is out of scope; explain briefly why and what you can help with."
-      : plan.replyKind === "clarify" ? "Ask one short clarifying question and offer two or three concrete options."
-        : "";
-    return modelReply(question, history, out, note, fallback, services, request.signal);
+    return modelReply({ question, history, previousIds, ws, out, action, services, signal: request.signal });
   } catch (error) {
     status = 503;
     console.error("[site-chat] turn failed", { name: (error as Error)?.name });
@@ -182,10 +177,36 @@ export async function siteChat(request: Request, services: SiteChatServices) {
 }
 
 /** Streams the writer, then swaps in deterministic text if any number or marker fails validation. */
-function modelReply(question: string, history: ChatTurn[], out: Collector, note: string, fallback: string, services: SiteChatServices, signal: AbortSignal) {
+function modelReply(args: {
+  question: string; history: ChatTurn[]; previousIds: string[]; ws: Workspace; out: Collector;
+  action: RuleAction | null; services: SiteChatServices; signal: AbortSignal;
+}) {
+  const { question, history, previousIds, ws, out, action, services, signal } = args;
   return stream(async writer => {
     writer.write({ type: "start" });
+    let previous: ChatStatus | undefined;
+    function emit(status: ChatStatus) {
+      if (previous?.key === status.key && previous.detail === status.detail) return;
+      previous = status;
+      writer.write({ type: "data-status", id: "status", data: status, transient: true });
+    }
+    emit({ key: "planning" });
+    let plan: PlanResult;
+    out.onStatus = emit;
+    try {
+      plan = await services.plan(question, history, previousIds, ws, out, signal);
+    } catch (error) {
+      console.error("[site-chat] planner failed", { name: (error as Error)?.name });
+      throw error;
+    } finally {
+      out.onStatus = undefined;
+    }
+    const fallback = action ? (await runRule(action, ws, new Collector(), true)).text : basicModeText(ws.cities);
+    const note = plan.replyKind === "out_of_scope" ? "The question is out of scope; explain briefly why and what you can help with."
+      : plan.replyKind === "clarify" ? "Ask one short clarifying question and offer two or three concrete options."
+        : "";
     writeMeta(writer, out);
+    emit({ key: "writing" });
     let text = "";
     let failed = false;
     try {
