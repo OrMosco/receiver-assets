@@ -11,7 +11,7 @@ import { DefaultChatTransport, isTextUIPart } from "ai";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { getConversationStore } from "@/components/conversation-store";
+import { getConversationStore, useChatHydrated } from "@/components/conversation-store";
 import { ChatIcon, RefreshIcon } from "@/components/icons";
 import { formatShekel, formatShortDateTime, formatSqm } from "@/lib/format";
 import type { ChatTurn, EvidenceRef } from "@/lib/property-agent/chat-types";
@@ -124,6 +124,8 @@ export function SiteChat({ focus = null }: { focus?: ChatCard | null }) {
   const params = useSearchParams();
   const urlId = parseConversationId(params.get("c"));
   const conversationId = useChatSession(urlId);
+  const hydrated = useChatHydrated();
+  if (urlId && !hydrated) return <p role="status" className="p-4 text-body text-muted">טוענים את הצ׳אט…</p>;
   return <SiteChatSession key={conversationId} conversationId={conversationId} focus={focus} attachToUrl={!urlId} />;
 }
 
