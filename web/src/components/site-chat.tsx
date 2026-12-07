@@ -15,7 +15,7 @@ import { chatFetch, ChatRequestError } from "@/lib/site-chat/request";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, isTextUIPart } from "ai";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { getConversationStore } from "@/components/conversation-store";
 import { ResultsBlock } from "@/components/chat/results-block";
@@ -84,7 +84,6 @@ function useChatSession(urlId: string | null) {
 }
 
 function SiteChatSession({ conversationId, attachToUrl, focus }: { conversationId: string; attachToUrl: boolean; focus: ChatCard | null }) {
-  const router = useRouter();
   const initialMessages = useMemo(() => getConversationStore().get(conversationId)?.messages ?? [], [conversationId]);
   const [dismissedId, setDismissedId] = useState<string | null>(null);
   const [initialFocus] = useState(focus);
@@ -127,8 +126,8 @@ function SiteChatSession({ conversationId, attachToUrl, focus }: { conversationI
     if (!stored || !messagesEqual(stored.messages, messages)) {
       getConversationStore().upsert({ id: conversationId, title, updatedAt: Date.now(), messages });
     }
-    if (attachToUrl) router.replace(chatPath(conversationId), { scroll: false });
-  }, [messages, conversationId, attachToUrl, router]);
+    if (attachToUrl) window.history.replaceState(null, "", chatPath(conversationId));
+  }, [messages, conversationId, attachToUrl]);
   const stopRef = useRef(stop);
   useEffect(() => { stopRef.current = stop; }, [stop]);
   useEffect(() => () => { void stopRef.current(); }, []);
