@@ -2,7 +2,8 @@ import Link from "next/link";
 import { BanknoteIcon, BuildingIcon, CloseIcon, FileIcon, GavelIcon, WarningIcon } from "@/components/icons";
 import { splitCited } from "@/lib/property-agent/citations";
 import type { EvidenceRef } from "@/lib/property-agent/chat-types";
-import { isPropertyHref, parseFindings, type FindingType } from "@/lib/site-chat/findings";
+import { buildSourceModel, citationNumbers, isPropertyHref, parseFindings, type FindingType, type SourceProperty } from "@/lib/site-chat/findings";
+import type { ChatCard } from "@/lib/site-chat/inventory";
 
 const tiles = {
   price: [BanknoteIcon, "bg-primary text-primary-foreground"],
@@ -13,35 +14,40 @@ const tiles = {
   missing: [CloseIcon, "bg-destructive text-primary-foreground"],
 } as const satisfies Record<FindingType, readonly [typeof FileIcon, string]>;
 
-const numberClass = "inline-flex min-w-4 justify-center rounded-md border border-border bg-surface px-0.5 text-micro text-muted tabular-nums";
-const sourceClass = "inline-flex scroll-m-8 items-center gap-1 rounded-lg border border-border bg-surface px-2 py-1 text-chip focus:outline-none focus:ring-2 focus:ring-ring";
+// Not <sup>: the browser shrinks and raises it, which clipped the digits in RTL on mobile.
+const numberClass = "relative -top-1.5 mx-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-md border border-border bg-surface px-1 align-baseline text-micro leading-none text-muted tabular-nums";
+const chipNumberClass = "inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-md border border-border bg-card px-1 text-micro leading-none text-muted tabular-nums";
+const sourceClass = "inline-flex scroll-m-8 items-center gap-1 rounded-lg border border-border bg-surface px-2 py-1 text-chip focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
-type Props = { messageId: string; text: string; refs: EvidenceRef[]; streaming: boolean };
+type Props = { messageId: string; text: string; refs: EvidenceRef[]; streaming: boolean; cards?: readonly ChatCard[] };
 
-export function ChatProse({ messageId, text, refs, streaming }: Props) {
+export function ChatProse({ messageId, text, refs, streaming, cards = [] }: Props) {
   const { findings, summary, pending } = parseFindings(text, streaming);
-  const cited = new Set(splitCited(text).flatMap(part => part.type === "cite" ? part.refs : []));
-  const sources = refs.filter(item => cited.has(item.ref));
-  const sourceId = (ref: string) => `source-${messageId}-${ref}`;
+  const properties: SourceProperty[] = cards.map(card => ({ id: card.id, title: card.title, address: card.address }));
+  const model = buildSourceModel(text, refs, properties);
+  const sources = model.sources;
+  const sourceId = (number: number) => `source-${messageId}-${number}`;
 
   function renderText(line: string) {
     return splitCited(line).map((part, index) => {
       if (part.type === "text") return part.text;
+      const numbers = citationNumbers(part.refs, model);
+      if (numbers.length === 0) return null;
       return (
-        <sup key={index} className="mx-0.5 inline-flex gap-0.5">
-          {[...new Set(part.refs)].filter(ref => sources.some(item => item.ref === ref)).map(ref => (
-            <a key={ref} href={`#${sourceId(ref)}`} aria-label={`מקור ${ref.slice(1)}`}
+        <span key={index} className="inline-flex gap-0.5 align-baseline">
+          {numbers.map(number => (
+            <a key={number} href={`#${sourceId(number)}`} aria-label={`מקור ${number}`}
               className={`${numberClass} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}
               onClick={event => {
                 event.preventDefault();
-                const source = document.getElementById(sourceId(ref));
+                const source = document.getElementById(sourceId(number));
                 source?.focus({ preventScroll: true });
                 source?.scrollIntoView({ block: "nearest" });
               }}>
-              {ref.slice(1)}
+              {number}
             </a>
           ))}
-        </sup>
+        </span>
       );
     });
   }
@@ -74,11 +80,11 @@ export function ChatProse({ messageId, text, refs, streaming }: Props) {
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-meta text-muted">מקורות</span>
           {sources.map(item => {
-            const contents = <><span className={numberClass}>{item.ref.slice(1)}</span><FileIcon className="size-3 shrink-0" /><span className="line-clamp-2 max-w-40 leading-4">{item.chip || item.source}</span></>;
-            const attrs = { id: sourceId(item.ref), className: sourceClass, title: item.text };
+            const contents = <>{model.showInline && <span className={chipNumberClass}>{item.number}</span>}<FileIcon className="size-3 shrink-0" /><span className="line-clamp-2 max-w-56 leading-4">{item.label}</span></>;
+            const attrs = { id: sourceId(item.number), className: sourceClass, title: item.text || undefined };
             return item.href && isPropertyHref(item.href)
-              ? <Link key={item.ref} {...attrs} href={item.href}>{contents}</Link>
-              : <span key={item.ref} {...attrs} tabIndex={-1}>{contents}</span>;
+              ? <Link key={item.key} {...attrs} href={item.href}>{contents}</Link>
+              : <span key={item.key} {...attrs} tabIndex={-1}>{contents}</span>;
           })}
         </div>
       )}

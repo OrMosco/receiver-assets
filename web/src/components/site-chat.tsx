@@ -210,7 +210,7 @@ function SiteChatSession({ conversationId, attachToUrl, focus }: { conversationI
                   <ChatAvatar />
                   <div className="min-w-0 flex-1 space-y-3">
                     {!streaming && thinking.summaries[message.id] && <ThinkingChip summary={thinking.summaries[message.id]} />}
-                    <ChatProse messageId={message.id} text={text} refs={refs} streaming={streaming} />
+                    <ChatProse messageId={message.id} text={text} refs={refs} streaming={streaming} cards={cards} />
                     <ResultsBlock cards={cards} />
                     {!streaming && text.trim() && (
                       <MessageActions copied={copied === message.id} copy={() => void copy(message)} retry={isLast && !busy ? retry : undefined} />

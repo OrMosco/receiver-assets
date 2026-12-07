@@ -70,3 +70,107 @@ export function findingType(fact: EvidenceFact): FindingType {
   if (/המועד עבר|המועד שלהם עבר|המועד להגשה עבר/u.test(fact.text)) return "risk";
   return "fact";
 }
+
+/** Minimal evidence shape needed to group citations into display sources. */
+export type SourceRef = {
+  ref: string;
+  href?: string | null;
+  chip: string;
+  source: string;
+  /** Tooltip text for the chip. */
+  text?: string;
+};
+
+/** Property labels already shown in the answer's cards; used only to tell same-titled sources apart. */
+export type SourceProperty = { id: string; title?: string | null; address?: string | null };
+
+export type DisplaySource = {
+  key: string;
+  /** Sequential display number, 1..n in first-appearance order in the answer. */
+  number: number;
+  label: string;
+  href: string | null;
+  /** Refs ([E#]) that resolve to this source. */
+  refs: string[];
+  text: string;
+};
+
+export type SourceModel = {
+  sources: DisplaySource[];
+  /** [E#] -> display number of its source. */
+  numberByRef: Map<string, number>;
+  /** A single source needs no inline numbers; the sources row alone is enough. */
+  showInline: boolean;
+};
+
+const markerPattern = /\[(E\d+(?:\s*,\s*E\d+)*)\]/gu;
+
+function propertyIdOf(href: string | null | undefined): string | null {
+  return href && isPropertyHref(href) ? href.slice("/properties/".length).toLowerCase() : null;
+}
+
+function sourceKey(item: SourceRef): string {
+  const id = propertyIdOf(item.href);
+  if (id) return `property:${id}`;
+  return `title:${(item.chip || item.source).trim()}`;
+}
+
+function propertyHint(id: string, properties: readonly SourceProperty[]): string | null {
+  const card = properties.find(p => p.id.toLowerCase() === id);
+  if (!card) return null;
+  const address = card.address?.trim();
+  const street = address?.split(",")[0]?.trim();
+  if (street) return street;
+  const title = card.title?.trim();
+  return title || null;
+}
+
+/**
+ * Groups cited evidence into display sources: same property page (href) → one source;
+ * without a link, same chip title → one source. Numbers follow first appearance in the text.
+ */
+export function buildSourceModel(text: string, refs: readonly SourceRef[], properties: readonly SourceProperty[] = []): SourceModel {
+  const byRef = new Map(refs.map(item => [item.ref, item]));
+  const groups = new Map<string, DisplaySource>();
+  const numberByRef = new Map<string, number>();
+  const visible = text.replace(/\[[^\]]*$/u, "");
+  for (const match of visible.matchAll(markerPattern)) {
+    for (const ref of match[1]!.split(/\s*,\s*/u)) {
+      const item = byRef.get(ref);
+      if (!item || numberByRef.has(ref)) continue;
+      const key = sourceKey(item);
+      let group = groups.get(key);
+      if (!group) {
+        const href = propertyIdOf(item.href) ? item.href! : null;
+        group = { key, number: groups.size + 1, label: (item.chip || item.source).trim(), href, refs: [], text: "" };
+        groups.set(key, group);
+      }
+      group.refs.push(ref);
+      numberByRef.set(ref, group.number);
+    }
+  }
+  const sources = [...groups.values()];
+  const labelCount = new Map<string, number>();
+  for (const s of sources) labelCount.set(s.label, (labelCount.get(s.label) ?? 0) + 1);
+  for (const s of sources) {
+    const id = s.key.startsWith("property:") ? s.key.slice("property:".length) : null;
+    const hint = id && (labelCount.get(s.label) ?? 0) > 1 ? propertyHint(id, properties) : null;
+    if (hint && !s.label.includes(hint)) s.label = `${s.label} · ${hint}`;
+    s.text = [...new Set(s.refs.map(ref => byRef.get(ref)?.text ?? "").filter(Boolean))].join("\n");
+  }
+  return { sources, numberByRef, showInline: sources.length > 1 };
+}
+
+/**
+ * Display numbers for one citation cluster (one or more adjacent [E#]).
+ * Duplicates that resolve to the same source are collapsed; order is by first appearance.
+ */
+export function citationNumbers(refs: readonly string[], model: SourceModel): number[] {
+  if (!model.showInline) return [];
+  const out: number[] = [];
+  for (const ref of refs) {
+    const n = model.numberByRef.get(ref);
+    if (n != null && !out.includes(n)) out.push(n);
+  }
+  return out;
+}
