@@ -1,5 +1,9 @@
 "use client";
 
+import { Button } from "@/components/button";
+import { EmptyHero, SuggestionPills } from "@/components/chat/empty-hero";
+import { useFlip } from "@/components/chat/use-flip";
+import { useStickToBottom } from "@/components/chat/use-stick-to-bottom";
 import { IconButton } from "@/components/chat/icon-button";
 import { ChatAvatar } from "@/components/chat/chat-avatar";
 import { ChatStatusLine } from "@/components/chat/chat-status-line";
@@ -12,7 +16,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { getConversationStore } from "@/components/conversation-store";
-import { ChatIcon, RefreshIcon } from "@/components/icons";
+import { ChevronDownIcon, RefreshIcon } from "@/components/icons";
 import { formatShekel, formatShortDateTime, formatSqm } from "@/lib/format";
 import type { ChatTurn, EvidenceRef } from "@/lib/property-agent/chat-types";
 import { splitCited, stripMarkers } from "@/lib/property-agent/citations";
@@ -21,7 +25,7 @@ import type { ChatCard } from "@/lib/site-chat/inventory";
 import { siteSuggestions } from "@/lib/site-chat/rules";
 import type { SiteChatMessage } from "@/lib/site-chat/types";
 
-const pill = "min-h-11 rounded-full border border-border bg-surface px-4 text-chip text-foreground hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60";
+const enter = "motion-safe:transition motion-safe:duration-200 motion-safe:ease-out motion-safe:starting:translate-y-2 motion-safe:starting:opacity-0";
 const maxHistory = 20;
 const maxChars = 1500;
 
@@ -65,7 +69,7 @@ function Prose({ messageId, text, refs, streaming }: { messageId: string; text: 
   const detail = opened ? groupByChip(opened.part.refs, byRef) : [];
   return (
     <div className="space-y-2">
-      <p className="text-body leading-7 whitespace-pre-line">
+      <p className="text-body-lg leading-7 whitespace-pre-line">
         {parts.map((part, index) => {
           if (part.type === "text") return <span key={index}>{part.text}</span>;
           const key = `${messageId}:${index}`;
@@ -169,8 +173,6 @@ function SiteChatSession({ conversationId, attachToUrl }: { conversationId: stri
   });
   const [draft, setDraft] = useState("");
   const [copied, setCopied] = useState<string | null>(null);
-  const end = useRef<HTMLDivElement | null>(null);
-  useEffect(() => { end.current?.scrollIntoView?.({ block: "end", behavior: "smooth" }); }, [messages, status, error]);
   useEffect(() => {
     const title = titleFromMessages(messages);
     if (!title) return;
@@ -190,9 +192,14 @@ function SiteChatSession({ conversationId, attachToUrl }: { conversationId: stri
   const showLoader = status === "submitted" || (status === "streaming" && !lastAnswerText);
   const started = messages.length > 0 || error !== undefined;
 
+  const { end, atBottom, scrollToEnd } = useStickToBottom(started, messages, status, error);
+  const composerMotion = useFlip(started);
+
   function ask(text: string) {
     const question = text.trim();
     if (!question || busy) return;
+    composerMotion.capture();
+    if (started) scrollToEnd();
     clearError();
     setDraft("");
     void sendMessage({ text: question.slice(0, 1000) });
@@ -215,30 +222,15 @@ function SiteChatSession({ conversationId, attachToUrl }: { conversationId: stri
 
   return (
     <div dir="rtl" className="mx-auto flex min-h-dvh w-full max-w-3xl flex-col px-4 sm:px-6">
-      {!started ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-6 py-10 text-center">
-          <span className="inline-flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground" aria-hidden="true">
-            <ChatIcon className="size-6" />
-          </span>
-          <div className="space-y-2">
-            <h1 className="text-h1 text-title">מה תרצו לדעת על הנכסים?</h1>
-            <p className="text-body text-muted">אפשר לשאול על נכסים לפי עיר, סוג ומחיר, על מועדי ההגשה ועל המחיר ביחס לשמאות.</p>
-          </div>
-          {composer}
-          <div className="flex flex-wrap justify-center gap-2">
-            {siteSuggestions.map((question) => (
-              <button key={question} type="button" className={pill} disabled={busy} onClick={() => ask(question)}>{question}</button>
-            ))}
-          </div>
-        </div>
-      ) : (
+      {!started ? <EmptyHero /> : (
         <>
           <h1 className="sr-only">צ׳אט על הנכסים</h1>
           <div role="log" aria-label="השיחה" aria-live="polite" className="flex-1 space-y-6 py-6">
             {messages.map((message, index) => {
+              const animation = index >= initialMessages.length ? enter : "";
               if (message.role === "user") {
                 return (
-                  <div key={message.id} className="flex justify-start">
+                  <div key={message.id} className={`flex justify-start ${animation}`}>
                     <p className="wrap-anywhere max-w-xl rounded-2xl bg-primary px-4 py-2 text-body text-primary-foreground">{userText(message)}</p>
                   </div>
                 );
@@ -248,7 +240,7 @@ function SiteChatSession({ conversationId, attachToUrl }: { conversationId: stri
               const streaming = status === "streaming" && isLast;
               if (!text.trim() && streaming) return null;
               return (
-                <div key={message.id} className="flex items-start gap-3">
+                <div key={message.id} className={`flex items-start gap-3 ${animation}`}>
                   <ChatAvatar />
                   <div className="min-w-0 flex-1 space-y-3">
                     <Prose messageId={message.id} text={text} refs={refs} streaming={streaming} />
@@ -277,11 +269,24 @@ function SiteChatSession({ conversationId, attachToUrl }: { conversationId: stri
                   )}
               </div>
             )}
-            <div ref={end} />
+            <div ref={end} className="scroll-mb-40" />
           </div>
-          <div className="sticky bottom-0 bg-background pb-3 pt-2">{composer}</div>
         </>
       )}
+      <div ref={composerMotion.ref} className={started
+        ? "sticky bottom-0 space-y-2 bg-linear-to-t from-background via-background to-transparent pb-sheet-safe pt-6"
+        : "mb-auto space-y-4 pb-10 pt-6"}>
+        {started && !atBottom && (
+          <div className="absolute inset-x-0 -top-10 flex justify-center">
+            <Button variant="secondary" aria-label="לתחתית השיחה" onClick={() => scrollToEnd(true)} className="size-10 rounded-full shadow-sm">
+              <ChevronDownIcon className="size-4" />
+            </Button>
+          </div>
+        )}
+        {composer}
+        {!started && <SuggestionPills items={siteSuggestions} busy={busy} ask={ask} />}
+        <p className="text-center text-caption text-muted">התשובות מבוססות על הנתונים שמפורסמים באתר ואינן ייעוץ משפטי או שמאי. לפני הגשת הצעה יש לאמת מול הכונס ומסמכי המכר.</p>
+      </div>
     </div>
   );
 }
