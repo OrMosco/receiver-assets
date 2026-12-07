@@ -1,3 +1,4 @@
+import type { ChatStatus } from "@/lib/site-chat/types";
 import type { AppraisalFacts } from "@/lib/appraisal";
 import type { PropertyListItem, Repository } from "@/lib/data/repository";
 import type { EvidenceFact } from "@/lib/property-agent/evidence";
@@ -31,6 +32,7 @@ export async function loadWorkspace(repo: ChatRepo, now = Date.now()): Promise<W
 
 /** Evidence and cards gathered during one turn. Fact order defines the [E#] numbering. */
 export class Collector {
+  onStatus?: (status: ChatStatus) => void;
   facts: EvidenceFact[] = [];
   cards: ChatCard[] = [];
   /** Facts the deterministic template should state, in order. */
@@ -57,6 +59,7 @@ export function knownIds(ws: Workspace, ids: readonly string[]) {
 
 export function runSearch(ws: Workspace, out: Collector, filters: SearchFilters) {
   const cities = filters.cities?.filter(city => ws.cities.includes(city.trim()));
+  out.onStatus?.({ key: "searching", detail: cities?.length === 1 ? cities[0].trim() : undefined });
   const result = searchListings(ws.listings, { ...filters, cities }, ws.now);
   for (const fact of searchSummaryFacts(result)) out.add(fact, true);
   for (const property of result.properties) out.add(listingFact(property, ws.now));
@@ -65,6 +68,7 @@ export function runSearch(ws: Workspace, out: Collector, filters: SearchFilters)
 }
 
 export async function runPriceCheck(ws: Workspace, out: Collector, propertyIds: readonly string[]) {
+  out.onStatus?.({ key: "checking_price" });
   const ids = knownIds(ws, propertyIds).slice(0, 3);
   for (const id of ids) {
     const target = ws.listings.find(property => property.id === id)!;
@@ -81,6 +85,7 @@ export async function runPriceCheck(ws: Workspace, out: Collector, propertyIds: 
 
 /** The full public record of one property: listing fields, deadline, contact and every approved appraisal field. */
 export async function runGetProperty(ws: Workspace, out: Collector, propertyId: string, focus: "all" | "contact" = "all") {
+  out.onStatus?.({ key: "reading_property" });
   const [id] = knownIds(ws, [propertyId]);
   if (!id) return null;
   const target = ws.listings.find(property => property.id === id)!;

@@ -123,3 +123,33 @@ test("model path: grounded free-form prose passes", async () => {
   })));
   assert.equal(body.data.replace, undefined);
 });
+
+test("model path: transient status parts precede the cards and text, and are never stored shapes", async () => {
+  const body = await readChat(await siteChat(post("איזה נכס הכי מתאים למשפחה?"), services({
+    modelEnabled: true,
+    authorizeModel: async () => "allowed",
+    plan: async (_q, _h, _p, ws, out) => { (await import("@/lib/site-chat/workspace")).runSearch(ws, out, { cities: [tlv] }); return { replyKind: null, usd: 0 }; },
+    write: () => chunkStream(textChunks("יש באתר 2 נכסים [E1].")),
+  })));
+  const statuses = body.chunks.filter((c) => c.type === "data-status") as Array<{ transient?: boolean; data: { key: string; detail?: string } }>;
+  assert.deepEqual(statuses.map((s) => s.data.key), ["planning", "searching", "writing"]);
+  assert.equal(statuses[1]!.data.detail, tlv);
+  assert.ok(statuses.every((s) => s.transient === true));
+  const firstText = body.types.indexOf("text-start");
+  assert.ok(body.types.lastIndexOf("data-status") < firstText, "statuses end before the text starts");
+});
+
+test("rules path emits no status parts", async () => {
+  const body = await readChat(await siteChat(post("דירות בתל אביב"), services()));
+  assert.ok(!body.types.includes("data-status"));
+});
+
+test("planner failure is reported inside the stream as an error chunk", async () => {
+  const response = await siteChat(post("ספר לי בדיחה"), services({
+    modelEnabled: true,
+    authorizeModel: async () => "allowed",
+    plan: async () => { throw new Error("boom"); },
+  }));
+  const body = await readChat(response);
+  assert.ok(body.types.includes("error"));
+});
