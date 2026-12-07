@@ -71,7 +71,7 @@ function stream(build: (writer: Writer) => Promise<void> | void) {
 }
 
 function writeMeta(writer: Writer, out: Collector) {
-  if (out.facts.length) writer.write({ type: "data-evidence", id: "evidence", data: { refs: evidenceRefs(out.facts) } });
+  if (out.facts.length) writer.write({ type: "data-evidence", id: "evidence", data: { refs: evidenceRefs(out.facts, out.propertyIds) } });
   if (out.cards.length) writer.write({ type: "data-cards", id: "cards", data: { items: out.cards } });
   writer.write({ type: "data-context", id: "context", data: { propertyIds: out.propertyIds } });
 }
@@ -112,10 +112,10 @@ async function runRule(action: RuleAction, ws: Workspace, out: Collector, modelO
     case "search": {
       const result = runSearch(ws, out, action.filters);
       if (result.totalCount === 0) {
-        return { text: templateText(out.facts, out.lead) + " " + emptySearchHint(ws.cities) };
+        return { text: templateText(out.facts, out.lead) + "\n\n" + emptySearchHint(ws.cities) };
       }
       if (action.price) await runPriceCheck(ws, out, result.items.map(card => card.id));
-      const tail = action.price ? "" : " הנכסים מופיעים בכרטיסים למטה, ואפשר לשאול עליהם עוד, למשל \"האם המחיר שלהם טוב?\".";
+      const tail = action.price ? "" : "\n\nהנכסים מופיעים בכרטיסים למטה, ואפשר לשאול עליהם עוד, למשל \"האם המחיר שלהם טוב?\".";
       return { text: templateText(out.facts, out.lead) + tail };
     }
   }

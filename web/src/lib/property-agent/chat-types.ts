@@ -4,6 +4,7 @@ import type { UIMessage } from "ai";
 /** One numbered evidence item sent to the client so [E#] markers can render as tags. */
 export type EvidenceRef = {
   ref: string;
+  href?: string | null;
   chip: string;
   id: string;
   text: string;

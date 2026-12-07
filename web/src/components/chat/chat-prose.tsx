@@ -1,0 +1,87 @@
+import Link from "next/link";
+import { BanknoteIcon, BuildingIcon, CloseIcon, FileIcon, GavelIcon, WarningIcon } from "@/components/icons";
+import { splitCited } from "@/lib/property-agent/citations";
+import type { EvidenceRef } from "@/lib/property-agent/chat-types";
+import { isPropertyHref, parseFindings, type FindingType } from "@/lib/site-chat/findings";
+
+const tiles = {
+  price: [BanknoteIcon, "bg-primary text-primary-foreground"],
+  fact: [BuildingIcon, "bg-primary text-primary-foreground"],
+  legal: [GavelIcon, "bg-title text-primary-foreground"],
+  planning: [FileIcon, "bg-title text-primary-foreground"],
+  risk: [WarningIcon, "bg-warning-tint text-warning-text"],
+  missing: [CloseIcon, "bg-destructive text-primary-foreground"],
+} as const satisfies Record<FindingType, readonly [typeof FileIcon, string]>;
+
+const numberClass = "inline-flex min-w-4 justify-center rounded-md border border-border bg-surface px-0.5 text-micro text-muted tabular-nums";
+const sourceClass = "inline-flex scroll-m-8 items-center gap-1 rounded-lg border border-border bg-surface px-2 py-1 text-chip focus:outline-none focus:ring-2 focus:ring-ring";
+
+type Props = { messageId: string; text: string; refs: EvidenceRef[]; streaming: boolean };
+
+export function ChatProse({ messageId, text, refs, streaming }: Props) {
+  const { findings, summary, pending } = parseFindings(text, streaming);
+  const cited = new Set(splitCited(text).flatMap(part => part.type === "cite" ? part.refs : []));
+  const sources = refs.filter(item => cited.has(item.ref));
+  const sourceId = (ref: string) => `source-${messageId}-${ref}`;
+
+  function renderText(line: string) {
+    return splitCited(line).map((part, index) => {
+      if (part.type === "text") return part.text;
+      return (
+        <sup key={index} className="mx-0.5 inline-flex gap-0.5">
+          {[...new Set(part.refs)].filter(ref => sources.some(item => item.ref === ref)).map(ref => (
+            <a key={ref} href={`#${sourceId(ref)}`} aria-label={`מקור ${ref.slice(1)}`}
+              className={`${numberClass} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}
+              onClick={event => {
+                event.preventDefault();
+                const source = document.getElementById(sourceId(ref));
+                source?.focus({ preventScroll: true });
+                source?.scrollIntoView({ block: "nearest" });
+              }}>
+              {ref.slice(1)}
+            </a>
+          ))}
+        </sup>
+      );
+    });
+  }
+
+  // A partial prefix can span several streamed chunks. Show the sentence as
+  // soon as it starts, while keeping the writer's formatting out of the UI.
+  const openLine = pending?.replace(/^[-*]\s+[a-z]+::\s*/u, "") ?? "";
+  const pendingText = pending && /^[-*](?:\s+[a-z]*(?::)?)?$/u.test(pending) ? "" : openLine;
+  const prose = [summary, pendingText].filter(Boolean).join("\n");
+  return (
+    <div className="space-y-3">
+      {findings.length > 0 && (
+        <ul className="space-y-2">
+          {findings.map((finding, index) => {
+            const [Icon, color] = tiles[finding.type];
+            return (
+              <li key={index} className={`flex items-start gap-2 ${streaming ? "motion-safe:transition motion-safe:duration-200 motion-safe:starting:translate-y-1 motion-safe:starting:opacity-0" : ""}`}>
+                <span className={`mt-1 inline-flex size-5 shrink-0 items-center justify-center rounded-md ${color}`}><Icon className="size-3.5" /></span>
+                <span className="text-body-lg leading-7">{renderText(finding.text)}</span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {(prose || streaming) && <p className="text-body-lg leading-7 whitespace-pre-line">
+        {renderText(prose)}
+        {streaming && <span aria-hidden className="ms-1 inline-block h-4 w-0.5 bg-foreground align-middle motion-safe:animate-pulse" />}
+      </p>}
+      {sources.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-meta text-muted">מקורות</span>
+          {sources.map(item => {
+            const contents = <><span className={numberClass}>{item.ref.slice(1)}</span><FileIcon className="size-3 shrink-0" /><span className="line-clamp-2 max-w-40 leading-4">{item.chip || item.source}</span></>;
+            const attrs = { id: sourceId(item.ref), className: sourceClass, title: item.text };
+            return item.href && isPropertyHref(item.href)
+              ? <Link key={item.ref} {...attrs} href={item.href}>{contents}</Link>
+              : <span key={item.ref} {...attrs} tabIndex={-1}>{contents}</span>;
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
