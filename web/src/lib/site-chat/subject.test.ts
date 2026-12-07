@@ -27,3 +27,9 @@ test("a new search leaves scoped mode; follow-ups and unknown questions stay", (
   assert.equal(isPropertyScopedTurn(["a", "b"], null), false);
   assert.equal(isPropertyScopedTurn([], null), false);
 });
+
+test("a request for more detail is distinct from a request for a lawyer", async () => {
+  const { routeByRules } = await import("@/lib/site-chat/rules");
+  assert.deepEqual(routeByRules("ספר לי עוד על הנכס הזה", ["a"], []), { kind: "details_previous", ids: ["a"], focus: "all" });
+  assert.deepEqual(routeByRules("מה הטלפון של עו״ד של הנכס הזה?", ["a"], []), { kind: "details_previous", ids: ["a"], focus: "contact" });
+});

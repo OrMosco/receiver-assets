@@ -35,7 +35,7 @@ const passedPattern = /(?:^|\s)(?:עבר|עברו|הסתיים|הסתיימו|נ
 const anyPattern = /כולל (?:כאלה |נכסים )?ש(?:ה?מועד|עבר)|כל המועדים|גם (?:כאלה )?ש(?:ה?מועד )?עבר/u;
 const listingPattern = /נכס|נכסים|דיר|בית|בתים|וילה|מגרש|קרקע|מסחרי|חנות|משרד|פנוי|פתוח|זמין|להגשה/u;
 const followUp = /(?:שלהם|שלה|שלו|האלה|האלו|הללו|הזה|הזאת|הזו|הראשון|הראשונה|השני|השנייה|השלישי|השלישית|אותם|אותו|הם|הן)(?:\s|$|\?|[.,!])/u;
-const detailsPattern = /פרטים|ספר(?:י)? לי|עוד על|מידע על|טלפון|מייל|ליצור קשר|פרטי קשר|עו["״]?ד|עורך ה?דין|כונס|מאוכלס|תפוסה|שמאות|שומה|גוש|חלקה|חדרים יש|כמה מ["״]?ר|שטח/u;
+const detailsPattern = /פרטים|ספר(?:י)? לי|עוד על|מידע על|טלפון|מייל|ליצור קשר|פרטי קשר|עו["״]ד|עורך ה?דין|כונס|מאוכלס|תפוסה|שמאות|שומה|גוש|חלקה|חדרים יש|כמה מ["״]?ר|שטח/u;
 
 const ordinals: Array<[RegExp, number]> = [[/הראשו(?:ן|נה)/u, 0], [/השני(?:יה|ה)?(?:\s|$|\?)/u, 1], [/השלישי(?:ת)?/u, 2]];
 
@@ -119,7 +119,7 @@ export function routeByRules(raw: string, previousIds: readonly string[], cities
   const hasNewFilters = Boolean(filters.cities?.length || filters.propertyTypes?.length || filters.roomsMin !== undefined || filters.minPriceMax !== undefined);
   if (price && refersBack && !hasNewFilters) return { kind: "price_previous", ids: pickOrdinal(question, previousIds) };
   if (refersBack && !hasNewFilters && detailsPattern.test(question)) {
-    const focus = /טלפון|מייל|ליצור קשר|פרטי קשר|לפנות|עו["״]?ד|עורך ה?דין/u.test(question) ? "contact" : "all";
+    const focus = /טלפון|מייל|ליצור קשר|פרטי קשר|לפנות|עו["״]ד|עורך ה?דין/u.test(question) ? "contact" : "all";
     return { kind: "details_previous", ids: pickOrdinal(question, previousIds), focus };
   }
   if (filters.matched) {
