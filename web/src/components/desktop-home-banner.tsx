@@ -1,5 +1,5 @@
 import Image from "next/image";
-import Link from "next/link";
+import { ChatEntryLink } from "@/components/chat/chat-entry-link";
 import { ChatIcon } from "@/components/icons";
 import banner from "@/assets/desktop-home-banner.webp";
 
@@ -20,20 +20,19 @@ export function DesktopHomeBanner({ chatHref }: { chatHref?: string }) {
         priority
         className="block aspect-banner h-auto w-full"
       />
-      {chatHref && <ChatBannerButton href={chatHref} className="absolute bottom-6 start-8 shadow-lg" />}
+      {chatHref && <ChatBannerButton className="absolute bottom-6 start-8 shadow-lg" />}
     </section>
   );
 }
 
 /** "שאלו את הסוכן" button. Rendered only while the site chat is enabled (never on production). */
-export function ChatBannerButton({ href, className = "" }: { href: string; className?: string }) {
+function ChatBannerButton({ className = "" }: { className?: string }) {
   return (
-    <Link
-      href={href}
+    <ChatEntryLink
       className={`inline-flex min-h-11 items-center gap-2 rounded-full bg-primary px-5 text-body font-semibold text-primary-foreground hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${className}`}
     >
       <ChatIcon className="size-5" />
       שאלו את הסוכן על הנכסים
-    </Link>
+    </ChatEntryLink>
   );
 }

@@ -1,5 +1,7 @@
 "use client";
 
+import { useConversationList } from "@/components/conversation-store";
+import { chatEntryHref } from "@/lib/site-chat/resume";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import {
@@ -162,6 +164,7 @@ function MenuDialog({
   // Signed in: the part of the email before @. Signed out: the guest label.
   const displayName = user?.email ? user.email.split("@")[0] ?? GUEST_NAME : GUEST_NAME;
   const current = menuCurrent(pathname, search);
+  const conversations = useConversationList();
   const onChat = current.chat;
   const activeChatId = currentConversationId(search);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -362,7 +365,7 @@ function MenuDialog({
               onClose={onClose}
             />
             <MenuLink
-              href={onChat ? chatPath(activeChatId) : "/chat"}
+              href={onChat ? chatPath(activeChatId) : chatEntryHref(conversations)}
               current={current.chat}
               label="צ'אט"
               icon={<ChatIcon className={iconClass} />}
