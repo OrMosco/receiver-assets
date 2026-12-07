@@ -4,9 +4,10 @@ export const findingTypes = ["price", "fact", "legal", "planning", "risk", "miss
 export type FindingType = (typeof findingTypes)[number];
 export type FindingLine = { type: FindingType; text: string };
 
-export const findingFormat = `For factual answers, use 2 to 6 short findings when supported by the evidence. Start each line with "- " followed by one of these types: ${findingTypes.join(", ")}. Follow the type with "::", the Hebrew sentence, and its evidence markers. End with one short closing paragraph, without a heading or opening formula. Greetings, thanks, identity and a clarifying question use ordinary prose. Never invent types, URLs or numbers. Use square brackets only for evidence markers.`;
+export const findingFormat = `For factual answers, use 2 to 6 short findings when supported by the evidence. Start each line with "- " followed by one of these types: ${findingTypes.join(", ")}. Follow the type immediately with "::" (no space, e.g. "- fact:: ..."), then the Hebrew sentence, and its evidence markers. End with one short closing paragraph, without a heading or opening formula. Greetings, thanks, identity and a clarifying question use ordinary prose. Never invent types, URLs or numbers. Use square brackets only for evidence markers. Every bullet line must carry a type; do not open with an untyped bullet.`;
 
-const bullet = /^[-*]\s+(?:([a-z]+)::\s*)?(.*)$/u;
+const bullet = /^\s*[-*•]\s+(?:([a-z]+)\s*::\s*)?(.*)$/u;
+const tagged = /^\s*[-*•]\s+[a-z]+\s*::/u;
 
 export function parseFindings(text: string, streaming = false) {
   const lines = text.replace(/\r\n/gu, "\n").split("\n");
@@ -15,9 +16,11 @@ export function parseFindings(text: string, streaming = false) {
   const summary: string[] = [];
   // Existing untyped bullet lists are ordinary prose. Once the writer uses
   // tagged findings, an untyped bullet in that list is a generic fact.
-  const first = lines.find(line => line.trim());
-  let inList = !!first?.match(/^[-*]\s+[a-z]+::/u);
-  for (const line of lines) {
+  // Models sometimes open with an untyped lead bullet; the list starts at the
+  // first bullet of a run that contains a tagged line.
+  let inList = false;
+  for (const [i, line] of lines.entries()) {
+    if (!inList && bullet.test(line) && runHasTag(lines, i)) inList = true;
     const match = inList && line.match(bullet);
     if (match) {
       const [, tag, body] = match;
@@ -31,9 +34,19 @@ export function parseFindings(text: string, streaming = false) {
   return { findings, summary: summary.join("\n").trim(), pending };
 }
 
+function runHasTag(lines: string[], start: number) {
+  for (let i = start; i < lines.length; i++) {
+    const line = lines[i];
+    if (!line.trim()) continue;
+    if (!bullet.test(line)) return false;
+    if (tagged.test(line)) return true;
+  }
+  return false;
+}
+
 /** Plain answer text for the clipboard and subsequent conversation history. */
 export function withoutFindingTags(text: string) {
-  return text.replace(/^([-*]\s+)[a-z]+::[ \t]*/gmu, "$1");
+  return text.replace(/^(\s*[-*•]\s+)[a-z]+\s*::[ \t]*/gmu, "$1");
 }
 
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iu;

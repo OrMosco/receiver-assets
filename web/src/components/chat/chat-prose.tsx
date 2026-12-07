@@ -48,8 +48,8 @@ export function ChatProse({ messageId, text, refs, streaming }: Props) {
 
   // A partial prefix can span several streamed chunks. Show the sentence as
   // soon as it starts, while keeping the writer's formatting out of the UI.
-  const openLine = pending?.replace(/^[-*]\s+[a-z]+::\s*/u, "") ?? "";
-  const pendingText = pending && /^[-*](?:\s+[a-z]*(?::)?)?$/u.test(pending) ? "" : openLine;
+  const openLine = pending?.replace(/^\s*[-*•]\s+[a-z]+\s*::\s*/u, "") ?? "";
+  const pendingText = pending && /^\s*[-*•](?:\s+[a-z]*\s*:?:?)?$/u.test(pending) ? "" : openLine;
   const prose = [summary, pendingText].filter(Boolean).join("\n");
   return (
     <div className="space-y-3">

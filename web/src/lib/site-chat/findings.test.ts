@@ -40,3 +40,18 @@ test("links are generated only from a property ID, never from the fact's body or
   assert.equal(sourceHref(facts[1], ["../bad"]), null);
   assert.equal(isPropertyHref("https://example.com"), false);
 });
+
+test("findings: tolerates a space before :: and an untyped lead bullet", () => {
+  const text = [
+    "- נמצאו 2 נכסים שהמועד שלהם עבר:",
+    "- fact :: דירת 4 חדרים ברפאל סוויסה [E2]",
+    "- missing :: שטח הדירות לא פורסם",
+    "",
+    "אפשר לפנות לכונס.",
+  ].join("\n");
+  const { findings, summary } = parseFindings(text);
+  assert.deepEqual(findings.map(f => f.type), ["fact", "fact", "missing"]);
+  assert.ok(findings.every(f => !/::|^fact|^missing/u.test(f.text)));
+  assert.equal(summary, "אפשר לפנות לכונס.");
+  assert.equal(withoutFindingTags("- fact :: א\n- risk::ב"), "- א\n- ב");
+});
