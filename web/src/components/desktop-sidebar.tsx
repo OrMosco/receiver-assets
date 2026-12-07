@@ -1,5 +1,6 @@
 "use client";
 
+import { useChatHydrated } from "@/components/conversation-store";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useSyncExternalStore, type ReactNode } from "react";
