@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseFindings, sourceHref, isPropertyHref } from "@/lib/site-chat/findings";
+import { parseFindings, sourceHref, isPropertyHref, withoutFindingTags } from "@/lib/site-chat/findings";
 import { validateSiteText, templateText } from "@/lib/site-chat/replies";
 import { validateWriterText } from "@/lib/property-agent/citations";
 import type { EvidenceFact } from "@/lib/property-agent/evidence";
@@ -23,6 +23,7 @@ test("an open streamed line stays pending; stored prose is preserved", () => {
 test("both validators enforce evidence markers and grounded numbers in formatted responses", () => {
   const text = templateText(facts, ["price", "missing"]);
   assert.deepEqual(parseFindings(text).findings.map(f => f.type), ["price", "missing"]);
+  assert.equal(withoutFindingTags(text), "- המחיר הוא 500. [E1]\n- אין מועד. [E2]");
   assert.equal(templateText(facts, ["price"]), "המחיר הוא 500. [E1]");
   for (const validate of [validateSiteText, validateWriterText]) {
     assert.ok(validate(text, facts));

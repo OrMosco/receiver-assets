@@ -31,6 +31,11 @@ export function parseFindings(text: string, streaming = false) {
   return { findings, summary: summary.join("\n").trim(), pending };
 }
 
+/** Plain answer text for the clipboard and subsequent conversation history. */
+export function withoutFindingTags(text: string) {
+  return text.replace(/^([-*]\s+)[a-z]+::[ \t]*/gmu, "$1");
+}
+
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iu;
 
 export function isPropertyHref(href: string): boolean {

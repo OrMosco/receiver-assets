@@ -119,10 +119,10 @@ async function runRule(action: RuleAction, ws: Workspace, out: Collector, modelO
     case "search": {
       const result = runSearch(ws, out, action.filters);
       if (result.totalCount === 0) {
-        return { text: templateText(out.facts, out.lead) + " " + emptySearchHint(ws.cities) };
+        return { text: templateText(out.facts, out.lead) + "\n\n" + emptySearchHint(ws.cities) };
       }
       if (action.price) await runPriceCheck(ws, out, result.items.map(card => card.id));
-      const tail = action.price ? "" : " הנכסים מופיעים בכרטיסים למטה, ואפשר לשאול עליהם עוד, למשל \"האם המחיר שלהם טוב?\".";
+      const tail = action.price ? "" : "\n\nהנכסים מופיעים בכרטיסים למטה, ואפשר לשאול עליהם עוד, למשל \"האם המחיר שלהם טוב?\".";
       return { text: templateText(out.facts, out.lead) + tail };
     }
   }
