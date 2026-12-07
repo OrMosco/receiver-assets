@@ -1,6 +1,6 @@
 "use client";
 
-import { useConversationList } from "@/components/conversation-store";
+import { useChatHydrated, useConversationList } from "@/components/conversation-store";
 import { chatEntryHref } from "@/lib/site-chat/resume";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
