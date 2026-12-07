@@ -1,3 +1,4 @@
+import { sourceHref } from "@/lib/site-chat/findings";
 import {
   apartmentPills,
   aspectsLabel,
@@ -65,9 +66,10 @@ export function contextBlock(sections: readonly ContextSection[]) {
   return sections.map((section, index) => `[E${index + 1}] ${section.title} (${section.chip}):\n${section.text}`).join("\n\n");
 }
 
-export function sectionsToRefs(sections: readonly ContextSection[]): EvidenceRef[] {
+export function sectionsToRefs(sections: readonly ContextSection[], propertyIds: readonly string[] = []): EvidenceRef[] {
   return sections.map((section, index) => ({
     ref: `E${index + 1}`,
+    href: sourceHref(section, propertyIds),
     chip: section.chip,
     id: section.id,
     text: section.text,

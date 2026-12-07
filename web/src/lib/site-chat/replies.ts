@@ -1,3 +1,4 @@
+import { findingType } from "@/lib/site-chat/findings";
 import type { EvidenceFact } from "@/lib/property-agent/evidence";
 import { normalizeNumber } from "@/lib/property-agent/reply";
 import { siteSuggestions } from "@/lib/site-chat/rules";
@@ -36,12 +37,12 @@ export const suggestionsFor = () => siteSuggestions;
 
 /** Deterministic text from the lead facts, each followed by its [E#] marker. */
 export function templateText(facts: readonly EvidenceFact[], lead: readonly string[]) {
-  const sentences: string[] = [];
-  for (const id of lead) {
-    const index = facts.findIndex(fact => fact.id === id);
-    if (index !== -1) sentences.push(`${facts[index]!.text} [E${index + 1}]`);
-  }
-  return sentences.join(sentences.length > 3 ? "\n" : " ");
+  const indices = lead.map(id => facts.findIndex(fact => fact.id === id)).filter(index => index >= 0);
+  return indices.map(index => {
+    const fact = facts[index]!;
+    const prefix = indices.length > 1 ? `- ${findingType(fact)}:: ` : "";
+    return `${prefix}${fact.text} [E${index + 1}]`;
+  }).join("\n");
 }
 
 const markerGroup = /\[(E\d+(?:\s*,\s*E\d+)*)\]/gu;

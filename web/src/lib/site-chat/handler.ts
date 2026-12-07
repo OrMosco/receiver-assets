@@ -71,7 +71,7 @@ function stream(build: (writer: Writer) => Promise<void> | void) {
 }
 
 function writeMeta(writer: Writer, out: Collector) {
-  if (out.facts.length) writer.write({ type: "data-evidence", id: "evidence", data: { refs: evidenceRefs(out.facts) } });
+  if (out.facts.length) writer.write({ type: "data-evidence", id: "evidence", data: { refs: evidenceRefs(out.facts, out.propertyIds) } });
   if (out.cards.length) writer.write({ type: "data-cards", id: "cards", data: { items: out.cards } });
   writer.write({ type: "data-context", id: "context", data: { propertyIds: out.propertyIds } });
 }
