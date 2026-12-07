@@ -61,7 +61,10 @@ export function DesktopSidebarToggle() {
 }
 
 export function SiteSidebar() {
-  return <Sidebar pathname={usePathname()} search={useSearchParams().toString()} />;
+  const pathname = usePathname();
+  const search = useSearchParams().toString();
+  const hydrated = useChatHydrated();
+  return <Sidebar pathname={hydrated ? pathname : null} search={hydrated ? search : ""} />;
 }
 
 export function SiteSidebarFallback() {
