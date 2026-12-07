@@ -10,6 +10,15 @@ export const siteSuggestions = [
   "אילו נכסים כבר עבר המועד שלהם?",
 ];
 
+/** Opening pills shown when the chat is opened about one listing. Each must be answered by rules
+ *  when previousIds contains that listing (verified by rules.test.ts). They contain a reference
+ *  word (שלו / הזה) so routeByRules treats them as follow-ups. */
+export const subjectSuggestions = [
+  "האם המחיר שלו טוב?",
+  "מה הפרטים המלאים על הנכס הזה?",
+  "איך ליצור קשר עם הכונס של הנכס הזה?",
+] as const;
+
 export type RuleAction =
   | { kind: "smalltalk"; thanks: boolean }
   | { kind: "identity" }

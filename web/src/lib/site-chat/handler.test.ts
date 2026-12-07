@@ -19,6 +19,9 @@ function services(over: Partial<SiteChatServices> = {}): SiteChatServices {
     authorizeModel: async () => { throw new Error("no paid turn expected"); },
     plan: async () => { throw new Error("no planner call expected"); },
     write: () => { throw new Error("no writer call expected"); },
+    loadPropertyContext: async () => { throw new Error("unexpected property context"); },
+    writeProperty: () => { throw new Error("unexpected property writer"); },
+    reviseProperty: async () => { throw new Error("unexpected property retry"); },
     ...over,
   };
 }
@@ -122,4 +125,50 @@ test("model path: grounded free-form prose passes", async () => {
     write: () => chunkStream(textChunks("הזול מבין השניים הוא דירת 3 חדרים בהרצל [E3]. יש באתר 2 נכסים כאלה [E1].")),
   })));
   assert.equal(body.data.replace, undefined);
+});
+
+test("property starter questions use rules even with the model enabled", async () => {
+  const { subjectSuggestions } = await import("@/lib/site-chat/rules");
+  for (const question of subjectSuggestions) {
+    const answer = await readChat(await siteChat(post(question, { context: { propertyIds: [open1.id] } }), services({ modelEnabled: true })));
+    assert.deepEqual(answer.data.context.propertyIds, [open1.id]);
+    assert.ok(answer.data.evidence.refs.length);
+  }
+});
+
+test("a scoped question uses appraisal sections directly and streams the original grounded draft", async () => {
+  const text = "השמאות מציינת שטח רשום של 147 מ״ר [E1].";
+  const reply = await readChat(await siteChat(post("מה מצב התפוסה?", { context: { propertyIds: [open1.id] } }), services({
+    modelEnabled: true,
+    authorizeModel: async () => "allowed",
+    loadPropertyContext: async id => {
+      assert.equal(id, open1.id);
+      return { facts: [], chars: 40, tokens: 20, sections: [
+        { id: "appraisal", title: "שמאות", chip: "שמאות", text: "שטח רשום 147 מ״ר", source: "שמאות", kind: "fact", tool: "get_appraisal_facts" },
+      ] };
+    },
+    writeProperty: (_question, _history, sections) => {
+      assert.equal(sections[0]?.id, "appraisal");
+      return chunkStream(textChunks(text));
+    },
+  })));
+  assert.deepEqual(reply.data.context.propertyIds, [open1.id]);
+  assert.deepEqual(reply.data.cards.items.map((card: { id: string }) => card.id), [open1.id]);
+  assert.equal(reply.data.evidence.refs[0].id, "appraisal");
+  assert.equal(reply.data.replace, undefined);
+  assert.equal(reply.streamed, text);
+  assert.deepEqual(reply.chunks.flatMap(chunk => chunk.type === "data-status" ? [chunk.data] : []), [{ key: "reading_property" }, { key: "writing" }]);
+});
+
+test("a property that disappears before context loading clears the conversation subject", async () => {
+  const reply = await readChat(await siteChat(post("מה מצב התפוסה?", { context: { propertyIds: [open1.id] } }), services({
+    loadPropertyContext: async () => null,
+  })));
+  assert.equal(reply.text, "הנכס אינו זמין לצפייה.");
+  assert.deepEqual(reply.data.context.propertyIds, []);
+});
+
+test("a fresh inventory search with one previous listing still returns every match", async () => {
+  const reply = await readChat(await siteChat(post("דירות בתל אביב", { context: { propertyIds: [open1.id] } }), services()));
+  assert.deepEqual(reply.data.context.propertyIds, [open1.id, open2.id]);
 });
