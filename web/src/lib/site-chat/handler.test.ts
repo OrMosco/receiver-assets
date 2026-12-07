@@ -202,3 +202,21 @@ test("a fresh inventory search with one previous listing still returns every mat
   const reply = await readChat(await siteChat(post("דירות בתל אביב", { context: { propertyIds: [open1.id] } }), services()));
   assert.deepEqual(reply.data.context.propertyIds, [open1.id, open2.id]);
 });
+
+test("privacy filter: blocks the user's contact details only, not prices, dates or the agent's own replies", async () => {
+  const blocked = services({ modelEnabled: true, authorizeModel: async () => { throw new Error("blocked before access check"); } });
+  for (const text of ["תתקשרו אליי 050-1234567", "המייל שלי a.b@example.com", "מה לגבי ת\"ז של הבעלים"]) {
+    assert.equal((await siteChat(post(text), blocked)).status, 400, text);
+  }
+  const reached: string[] = [];
+  const passing = services({ modelEnabled: true, authorizeModel: async () => { reached.push("x"); return "guest"; } });
+  const cases: Array<[string, Array<["user" | "assistant", string]>]> = [
+    ["תראה לי נכס עם תמונה שעבר זמן ההגשה", [["user", "דירות בתל אביב"], ["assistant", "מועד הגשה 07/12/2026, טלפון הכונס 073-7505404"]]],
+    ["דירה עד 1500000 שקל", []],
+    ["מה קורה אחרי 15/12/2026?", []],
+  ];
+  for (const [text, history] of cases) {
+    assert.notEqual((await siteChat(post(text, {}, history), passing)).status, 400, text);
+  }
+  assert.equal(reached.length, cases.length);
+});

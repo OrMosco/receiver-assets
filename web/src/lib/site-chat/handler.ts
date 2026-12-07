@@ -27,7 +27,9 @@ const requestSchema = z.object({
 const maxBytes = 70_000;
 const unavailable = "הצ׳אט אינו זמין כרגע. אפשר לנסות שוב בהמשך.";
 // Identifier/contact patterns are never forwarded to a model.
-const sensitive = /@|(?:\d[\s().-]*){7,}|(?:\d{2,6}[-/]\d{2}[-/]\d{2,4})|(?:תעודת זהות|ת[״"]ז|שם החייב|החייבים?:)/u;
+// Blocks contact details and personal IDs in the user's own words only.
+// Plain numbers (prices, areas, gush/helka) and dates are normal real-estate questions and pass.
+const sensitive = /[\w.+-]+@[\w-]+\.[\w.]+|(?:\+972|\b0)(?:[\s-]?\d){8,9}\b|תעודת זהות|ת[״"]ז|שם החייב|החייבים?:/u;
 
 export type Access = "allowed" | "guest" | "limited" | "budget";
 
@@ -164,7 +166,7 @@ export async function siteChat(request: Request, services: SiteChatServices) {
       path = "basic";
       return staticReply(out, basicModeText(ws.cities), suggestionsFor());
     }
-    if (body.messages.some(turn => sensitive.test(turn.text))) {
+    if (body.messages.some(turn => turn.role === "user" && sensitive.test(turn.text))) {
       status = 400;
       return json(status, { error: "יש לנסח את השאלה בלי פרטים מזהים או פרטי קשר." });
     }
