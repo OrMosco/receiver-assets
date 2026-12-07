@@ -172,3 +172,15 @@ test("messagesEqual compares stored chat snapshots", () => {
   assert.equal(messagesEqual(first, second), true);
   assert.equal(messagesEqual(first, third), false);
 });
+
+test("legacy and enriched result cards survive reloading a conversation", () => {
+  const legacy = { id: id1, url: `/properties/${id1}`, title: "דירה", address: "הרצל", city: "חיפה",
+    typeLabel: "דירה", rooms: null, sizeSqm: null, minPrice: null, auctionAt: null, deadline: "unset" as const };
+  const enriched = { ...legacy, imageUrl: "https://abc.supabase.co/storage/v1/object/public/property-images/p.jpg",
+    imageIllustrative: true, daysToAuction: 0 };
+  const storage = memoryStorage();
+  const parts = [{ type: "data-cards" as const, data: { items: [legacy, enriched] } }];
+  createConversationStore(() => storage).upsert(conversation({ id: id1, title: "נכסים",
+    messages: [userMessage("נכסים"), { id: "a", role: "assistant", parts }] }));
+  assert.deepEqual(createConversationStore(() => storage).get(id1)?.messages[1].parts, parts);
+});
