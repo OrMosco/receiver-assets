@@ -25,7 +25,9 @@ import { ChatProse } from "@/components/chat/chat-prose";
 import { stripMarkers } from "@/lib/property-agent/citations";
 import { chatPath, messagesEqual, NEW_CHAT_REQUEST, nextDraftConversationId, parseConversationId, titleFromMessages } from "@/lib/site-chat/conversations";
 import type { ChatCard } from "@/lib/site-chat/inventory";
-import { siteSuggestions } from "@/lib/site-chat/rules";
+import { ContextChip } from "@/components/chat/context-chip";
+import { subjectOf, contextIds } from "@/lib/site-chat/subject";
+import { siteSuggestions, subjectSuggestions } from "@/lib/site-chat/rules";
 import type { SiteChatMessage } from "@/lib/site-chat/types";
 
 const enter = "motion-safe:transition motion-safe:duration-200 motion-safe:ease-out motion-safe:starting:translate-y-2 motion-safe:starting:opacity-0";
@@ -54,11 +56,11 @@ function answerOf(message: SiteChatMessage) {
   return { text: replacement ?? text, refs, cards, ids, suggestions };
 }
 
-export function SiteChat() {
+export function SiteChat({ focus = null }: { focus?: ChatCard | null }) {
   const params = useSearchParams();
   const urlId = parseConversationId(params.get("c"));
   const conversationId = useChatSession(urlId);
-  return <SiteChatSession key={conversationId} conversationId={conversationId} attachToUrl={!urlId} />;
+  return <SiteChatSession key={conversationId} conversationId={conversationId} focus={focus} attachToUrl={!urlId} />;
 }
 
 function useChatSession(urlId: string | null) {
@@ -80,9 +82,13 @@ function useChatSession(urlId: string | null) {
   return resolved.conversationId;
 }
 
-function SiteChatSession({ conversationId, attachToUrl }: { conversationId: string; attachToUrl: boolean }) {
+function SiteChatSession({ conversationId, attachToUrl, focus }: { conversationId: string; attachToUrl: boolean; focus: ChatCard | null }) {
   const router = useRouter();
   const initialMessages = useMemo(() => getConversationStore().get(conversationId)?.messages ?? [], [conversationId]);
+  const [dismissedId, setDismissedId] = useState<string | null>(null);
+  const [initialFocus] = useState(focus);
+  const dismissedRef = useRef<string | null>(null);
+  useLayoutEffect(() => { dismissedRef.current = dismissedId; }, [dismissedId]);
   const transport = useMemo(() => new DefaultChatTransport<SiteChatMessage>({
     api: "/api/chat",
     fetch: chatFetch,
@@ -94,10 +100,13 @@ function SiteChatSession({ conversationId, attachToUrl }: { conversationId: stri
         return text ? [{ role: "assistant", text }] : [];
       }).filter((turn) => turn.text).map((turn) => ({ ...turn, text: turn.text.slice(0, maxChars) })).slice(-maxHistory);
       const lastAnswer = messages.findLast((message) => message.role === "assistant");
-      const propertyIds = lastAnswer ? answerOf(lastAnswer).ids.slice(0, 10) : [];
+      const answer = lastAnswer ? answerOf(lastAnswer) : null;
+      const subject = subjectOf(answer, initialFocus);
+      const dismissed = dismissedRef.current === (lastAnswer?.id ?? "initial");
+      const propertyIds = contextIds(subject, dismissed, answer?.ids ?? []);
       return { body: { messages: turns, context: { propertyIds } } };
     },
-  }), []);
+  }), [initialFocus]);
   const thinking = useThinking();
   const { messages, sendMessage, regenerate, stop, status, error, clearError } = useChat<SiteChatMessage>({
     id: conversationId,
@@ -167,11 +176,19 @@ function SiteChatSession({ conversationId, attachToUrl }: { conversationId: stri
   const failure = error instanceof ChatRequestError ? error : null;
   const failureMessage = error ? (failure?.message ?? "לא הצלחנו לקבל תשובה כרגע.") : null;
 
-  const composer = <ChatComposer draft={draft} setDraft={setDraft} ask={ask} busy={busy} stop={stop} />;
+  const lastAnswer = messages.findLast(message => message.role === "assistant" && message.parts.some(part => part.type === "data-context"));
+  const answerId = lastAnswer?.id ?? "initial";
+  const subject = dismissedId === answerId ? null : subjectOf(lastAnswer ? answerOf(lastAnswer) : null, initialFocus);
+  const composer = (
+    <div className="w-full">
+      {subject && <ContextChip subject={subject} onDismiss={() => setDismissedId(answerId)} />}
+      <ChatComposer draft={draft} setDraft={setDraft} ask={ask} busy={busy} stop={stop} />
+    </div>
+  );
 
   return (
     <div dir="rtl" className="mx-auto flex min-h-dvh w-full max-w-3xl flex-col px-4 sm:px-6">
-      {!started ? <EmptyHero /> : (
+      {!started ? <EmptyHero title={subject ? `מה תרצו לדעת על ${subject.title}?` : undefined} /> : (
         <>
           <h1 className="sr-only">צ׳אט על הנכסים</h1>
           <div role="log" aria-label="השיחה" aria-live="polite" className="flex-1 space-y-6 py-6">
@@ -230,7 +247,7 @@ function SiteChatSession({ conversationId, attachToUrl }: { conversationId: stri
           </div>
         )}
         {composer}
-        {!started && <SuggestionPills items={siteSuggestions} busy={busy} ask={ask} />}
+        {!started && <SuggestionPills items={subject ? subjectSuggestions : siteSuggestions} busy={busy} ask={ask} />}
         <p className="text-center text-caption text-muted">התשובות מבוססות על הנתונים שמפורסמים באתר ואינן ייעוץ משפטי או שמאי. לפני הגשת הצעה יש לאמת מול הכונס ומסמכי המכר.</p>
       </div>
     </div>

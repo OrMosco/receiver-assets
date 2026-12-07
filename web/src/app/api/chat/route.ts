@@ -1,3 +1,5 @@
+import { loadPropertyContext } from "@/lib/property-agent/load";
+import { writeAnswer, reviseAnswer } from "@/lib/property-agent/writer";
 import { supabaseEnv } from "@/lib/data";
 import { createSupabaseRepository } from "@/lib/data/supabase";
 import { createSessionClient } from "@/lib/supabase/server";
@@ -20,6 +22,9 @@ export async function POST(request: Request) {
   return siteChat(request, {
     enabled: siteChatEnabled(),
     modelEnabled: siteChatModelEnabled(),
+    loadPropertyContext,
+    writeProperty: (q, history, sections, signal) => writeAnswer(q, history, sections, signal, undefined, recordSpend),
+    reviseProperty: (q, history, sections, signal) => reviseAnswer(q, history, sections, signal, undefined, recordSpend),
     async workspace() {
       const env = supabaseEnv();
       if (!env) throw new Error("data_unavailable");

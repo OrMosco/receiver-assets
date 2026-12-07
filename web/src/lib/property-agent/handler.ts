@@ -75,7 +75,7 @@ function sectionIndex(fact: EvidenceFact, sections: ContextSection[]) {
   return sections.findIndex(section => section.id === "listing");
 }
 
-function fallbackText(question: string, previousQuestions: string[], facts: EvidenceFact[], sections: ContextSection[]) {
+export function fallbackText(question: string, previousQuestions: string[], facts: EvidenceFact[], sections: ContextSection[]) {
   if (isIdentityQuestion(question) || isSmalltalk(question)) return smalltalkReply(question).text;
   const selected = answerKnownQuestion(question, previousQuestions, facts);
   if (!selected?.length) return unclearReply.text;
@@ -180,44 +180,52 @@ function modelReply(
   services: Services,
   signal: AbortSignal,
 ) {
-  const {facts, sections} = bundle;
+  const {sections} = bundle;
   return streamResponse(async writer => {
     writer.write({type: "start"});
     writeEvidence(writer, sectionsToRefs(sections));
-    let text = "";
-    let failed = false;
-    try {
-      const reader = services.write(question, history, sections, signal).getReader();
-      for (;;) {
-        const {done, value} = await reader.read();
-        if (done) break;
-        if (value.type === "error") { failed = true; continue; }
-        if (value.type === "text-delta") text += value.delta;
-        writer.write(value as Parameters<Writer["write"]>[0]);
-      }
-    } catch {
-      failed = true;
-    }
-    let valid = !failed && validateWriterText(text, sections);
-    let attempt = "first";
-    if (!valid) {
-      attempt = "retry";
-      try {
-        const revised = (await services.revise(question, history, sections, signal)).trim();
-        if (validateWriterText(revised, sections)) {
-          text = revised;
-          valid = true;
-        }
-      } catch {
-        valid = false;
-      }
-    }
-    if (!valid) {
-      attempt = "fallback";
-      text = fallbackText(question, previousQuestions, facts, sections);
-    }
-    if (attempt !== "first") writer.write({type: "data-replace", id: "replace", data: {text}});
-    console.info("[property-agent] writer validation", {valid, failed, attempt, chars: text.length});
+    await streamPropertyAnswer(writer, question, history, previousQuestions, bundle, services, signal);
     writer.write({type: "finish"});
   });
+}
+
+export async function streamPropertyAnswer(
+  writer: Pick<Writer, "write">, question: string, history: ChatTurn[], previousQuestions: string[],
+  bundle: PropertyAgentBundle, services: Pick<Services, "write" | "revise">, signal: AbortSignal,
+) {
+  const {facts, sections} = bundle;
+  let text = "";
+  let failed = false;
+  try {
+    const reader = services.write(question, history, sections, signal).getReader();
+    for (;;) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      if (value.type === "error") { failed = true; continue; }
+      if (value.type === "text-delta") text += value.delta;
+      writer.write(value as Parameters<Writer["write"]>[0]);
+    }
+  } catch {
+    failed = true;
+  }
+  let valid = !failed && validateWriterText(text, sections);
+  let attempt = "first";
+  if (!valid) {
+    attempt = "retry";
+    try {
+      const revised = (await services.revise(question, history, sections, signal)).trim();
+      if (validateWriterText(revised, sections)) {
+        text = revised;
+        valid = true;
+      }
+    } catch {
+      valid = false;
+    }
+  }
+  if (!valid) {
+    attempt = "fallback";
+    text = fallbackText(question, previousQuestions, facts, sections);
+  }
+  if (attempt !== "first") writer.write({type: "data-replace", id: "replace", data: {text}});
+  console.info("[property-agent] writer validation", {valid, failed, attempt, chars: text.length});
 }
