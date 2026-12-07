@@ -1,6 +1,6 @@
 "use client";
 
-import { useConversationList } from "@/components/conversation-store";
+import { useChatHydrated, useConversationList } from "@/components/conversation-store";
 import { chatEntryHref } from "@/lib/site-chat/resume";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -61,7 +61,10 @@ export function DesktopSidebarToggle() {
 }
 
 export function SiteSidebar() {
-  return <Sidebar pathname={usePathname()} search={useSearchParams().toString()} />;
+  const pathname = usePathname();
+  const search = useSearchParams().toString();
+  const hydrated = useChatHydrated();
+  return <Sidebar pathname={hydrated ? pathname : null} search={hydrated ? search : ""} />;
 }
 
 export function SiteSidebarFallback() {

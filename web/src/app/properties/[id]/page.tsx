@@ -16,8 +16,8 @@ import {
   PricesCard,
   SimilarListingsSection,
 } from "@/components/property-detail-cards";
-import { PropertyAgentChat } from "@/components/property-agent-chat";
-import { propertyAgentEnabled } from "@/lib/property-agent/config";
+import { PropertyChatCta } from "@/components/chat/property-chat-cta";
+import { siteChatEnabled } from "@/lib/site-chat/config";
 import { PropertyGallery } from "@/components/property-gallery";
 import { PropertyMedia } from "@/components/property-media";
 import { SaveHeart } from "@/components/save-heart";
@@ -236,7 +236,7 @@ function PropertyArticle({
               <p className="border-t border-border pt-5 text-meta text-muted">{publishedLabel(property.scanned_at)}</p>
             </section>
 
-            {propertyAgentEnabled() && <PropertyAgentChat key={property.id} propertyId={property.id} />}
+            {siteChatEnabled() && <PropertyChatCta propertyId={property.id} title={property.name ?? property.address} />}
             <LegalCard facts={facts} />
             <AuctionCard property={property} />
             <DocumentsCard chips={chips} propertyId={property.id} />

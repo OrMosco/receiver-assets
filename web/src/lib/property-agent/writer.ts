@@ -50,13 +50,14 @@ export function writeAnswer(
   sections: ContextSection[],
   signal: AbortSignal,
   provider = createAnthropic({apiKey: process.env.ANTHROPIC_API_KEY}),
+  onSpend?: (usd: number | null) => void,
 ): ReadableStream<UIMessageChunk> {
   const result = streamText({
     ...settings(signal, provider),
     system: `${writerRules}\n\nContext:\n${contextBlock(sections)}`,
     messages: writerMessages(question, history),
     onError: () => {},
-    onFinish: ({usage}) => { logUsage("writer", usage); },
+    onFinish: ({usage}) => { logUsage("writer", usage); onSpend?.(estimatedUsd(usage)); },
   });
   return result.toUIMessageStream({sendStart: false, sendFinish: false});
 }
@@ -68,6 +69,7 @@ export async function reviseAnswer(
   sections: ContextSection[],
   signal: AbortSignal,
   provider = createAnthropic({apiKey: process.env.ANTHROPIC_API_KEY}),
+  onSpend?: (usd: number | null) => void,
 ) {
   const result = await generateText({
     ...settings(signal, provider),
@@ -75,5 +77,6 @@ export async function reviseAnswer(
     messages: writerMessages(question, history),
   });
   logUsage("writer-retry", result.usage);
+  onSpend?.(estimatedUsd(result.usage));
   return result.text;
 }

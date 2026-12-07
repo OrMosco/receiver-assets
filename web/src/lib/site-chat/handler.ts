@@ -6,7 +6,11 @@ import type { EvidenceFact } from "@/lib/property-agent/evidence";
 import {
   basicModeText, emptySearchHint, identityText, priceTargetText, smalltalkText, suggestionsFor, templateText, validateSiteText,
 } from "@/lib/site-chat/replies";
-import { routeByRules, siteSuggestions, type RuleAction } from "@/lib/site-chat/rules";
+import { sectionsToRefs, type ContextSection } from "@/lib/property-agent/context";
+import { fallbackText, streamPropertyAnswer, type PropertyAgentBundle } from "@/lib/property-agent/handler";
+import { toCard, type ChatCard } from "@/lib/site-chat/inventory";
+import { isPropertyScopedTurn } from "@/lib/site-chat/subject";
+import { routeByRules, siteSuggestions, subjectSuggestions, type RuleAction } from "@/lib/site-chat/rules";
 import type { ChatStatus, SiteChatMessage } from "@/lib/site-chat/types";
 import { Collector, knownIds, runGetProperty, runPriceCheck, runSearch, type Workspace } from "@/lib/site-chat/workspace";
 import type { PlanResult } from "@/lib/site-chat/planner";
@@ -30,6 +34,9 @@ export type Access = "allowed" | "guest" | "limited" | "budget";
 export type SiteChatServices = {
   enabled: boolean;
   modelEnabled: boolean;
+  loadPropertyContext(id: string): Promise<PropertyAgentBundle | null>;
+  writeProperty(question: string, history: ChatTurn[], sections: ContextSection[], signal: AbortSignal): ReadableStream<UIMessageChunk>;
+  reviseProperty(question: string, history: ChatTurn[], sections: ContextSection[], signal: AbortSignal): Promise<string>;
   workspace(): Promise<Workspace>;
   /** Quota (5/day anonymous, 30/day signed in) and spend caps. Called only before paid turns. */
   authorizeModel(): Promise<Access>;
@@ -141,14 +148,19 @@ export async function siteChat(request: Request, services: SiteChatServices) {
     const out = new Collector();
     const action = routeByRules(question, previousIds, ws.cities);
     // Model off: every turn is deterministic. Model on: rules still answer smalltalk and the opening pills for free.
-    const ruleFirst = action && (!services.modelEnabled || action.kind === "smalltalk" || siteSuggestions.includes(question.trim()));
+    const scoped = isPropertyScopedTurn(previousIds, action);
+    const property = scoped ? ws.listings.find(item => item.id === previousIds[0]) : undefined;
+    const opening = siteSuggestions.includes(question) || (scoped && subjectSuggestions.some(pill => pill === question));
+    const ruleFirst = action && ((!services.modelEnabled && !scoped) || action.kind === "smalltalk" || (scoped && action.kind === "identity") || opening);
     if (action && ruleFirst) {
       const { text, suggestions } = await runRule(action, ws, out, services.modelEnabled);
       status = 200;
+      if (property) out.card(toCard(property, ws.now));
       return staticReply(out, text, suggestions);
     }
     if (!services.modelEnabled) {
       status = 200;
+      if (property) return propertyReply(question, history, toCard(property, ws.now), services, request.signal);
       path = "basic";
       return staticReply(out, basicModeText(ws.cities), suggestionsFor());
     }
@@ -164,6 +176,11 @@ export async function siteChat(request: Request, services: SiteChatServices) {
           : unavailable;
       return json(status, { error: message });
     }
+    if (property) {
+      status = 200;
+      path = "property";
+      return propertyReply(question, history, toCard(property, ws.now), services, request.signal);
+    }
     path = "model";
     status = 200;
     return modelReply({ question, history, previousIds, ws, out, action, services, signal: request.signal });
@@ -174,6 +191,31 @@ export async function siteChat(request: Request, services: SiteChatServices) {
   } finally {
     console.info("[site-chat] turn", { path, status, durationMs: Math.round(performance.now() - start) });
   }
+}
+
+function propertyReply(question: string, history: ChatTurn[], card: ChatCard, services: SiteChatServices, signal: AbortSignal) {
+  return stream(async writer => {
+    writer.write({ type: "start" });
+    if (services.modelEnabled) writer.write({ type: "data-status", id: "status", data: { key: "reading_property" }, transient: true });
+    const bundle = await services.loadPropertyContext(card.id);
+    if (!bundle) {
+      writer.write({ type: "data-context", id: "context", data: { propertyIds: [] } });
+      writeText(writer, "הנכס אינו זמין לצפייה.");
+    } else {
+      const previous = history.filter(turn => turn.role === "user").map(turn => turn.text).slice(-3);
+      writer.write({ type: "data-evidence", id: "evidence", data: { refs: sectionsToRefs(bundle.sections, [card.id]) } });
+      writer.write({ type: "data-cards", id: "cards", data: { items: [card] } });
+      writer.write({ type: "data-context", id: "context", data: { propertyIds: [card.id] } });
+      if (services.modelEnabled) {
+        writer.write({ type: "data-status", id: "status", data: { key: "writing" }, transient: true });
+        await streamPropertyAnswer(writer, question, history, previous, bundle,
+          { write: services.writeProperty, revise: services.reviseProperty }, signal);
+      } else {
+        writeText(writer, fallbackText(question, previous, bundle.facts, bundle.sections));
+      }
+    }
+    writer.write({ type: "finish" });
+  });
 }
 
 /** Streams the writer, then swaps in deterministic text if any number or marker fails validation. */

@@ -41,3 +41,9 @@ function subscribe(onChange: () => void) {
 export function useConversationList(): ConversationMeta[] {
   return useSyncExternalStore(subscribe, readList, () => EMPTY);
 }
+
+const subscribeToHydration = () => () => {};
+
+export function useChatHydrated() {
+  return useSyncExternalStore(subscribeToHydration, () => true, () => false);
+}
