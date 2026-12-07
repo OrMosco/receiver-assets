@@ -15,6 +15,7 @@ import { getConversationStore } from "@/components/conversation-store";
 import { ChatIcon, RefreshIcon } from "@/components/icons";
 import { formatShekel, formatShortDateTime, formatSqm } from "@/lib/format";
 import type { ChatTurn, EvidenceRef } from "@/lib/property-agent/chat-types";
+import { withoutFindingTags } from "@/lib/site-chat/findings";
 import { ChatProse } from "@/components/chat/chat-prose";
 import { stripMarkers } from "@/lib/property-agent/citations";
 import { chatPath, messagesEqual, NEW_CHAT_REQUEST, nextDraftConversationId, parseConversationId, titleFromMessages } from "@/lib/site-chat/conversations";
@@ -107,7 +108,7 @@ function SiteChatSession({ conversationId, attachToUrl }: { conversationId: stri
       const turns = messages.flatMap((message): ChatTurn[] => {
         if (message.role === "user") return [{ role: "user", text: userText(message).trim() }];
         if (message.role !== "assistant") return [];
-        const text = stripMarkers(answerOf(message).text);
+        const text = stripMarkers(withoutFindingTags(answerOf(message).text));
         return text ? [{ role: "assistant", text }] : [];
       }).filter((turn) => turn.text).map((turn) => ({ ...turn, text: turn.text.slice(0, maxChars) })).slice(-maxHistory);
       const lastAnswer = messages.findLast((message) => message.role === "assistant");
@@ -153,7 +154,7 @@ function SiteChatSession({ conversationId, attachToUrl }: { conversationId: stri
 
   async function copy(message: SiteChatMessage) {
     try {
-      await navigator.clipboard.writeText(stripMarkers(answerOf(message).text));
+      await navigator.clipboard.writeText(stripMarkers(withoutFindingTags(answerOf(message).text)));
       setCopied(message.id);
       setTimeout(() => setCopied((current) => (current === message.id ? null : current)), 1500);
     } catch {
