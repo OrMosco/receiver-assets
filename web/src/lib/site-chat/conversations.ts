@@ -1,3 +1,4 @@
+import { isPropertyHref } from "@/lib/site-chat/findings";
 import { z } from "zod";
 import type { EvidenceRef } from "@/lib/property-agent/chat-types";
 import type { ChatCard } from "@/lib/site-chat/inventory";
@@ -69,6 +70,7 @@ const uuidSchema = z.string().uuid();
 
 const evidenceRefSchema: z.ZodType<EvidenceRef> = z.object({
   ref: z.string().max(16),
+  href: z.string().refine(isPropertyHref).nullable().optional(),
   chip: z.string().max(80),
   id: z.string().max(120),
   text: z.string().max(4000),

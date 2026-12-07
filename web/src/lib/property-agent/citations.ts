@@ -1,3 +1,4 @@
+import { sourceHref } from "@/lib/site-chat/findings";
 import type { EvidenceFact } from "@/lib/property-agent/evidence";
 import type { EvidenceRef } from "@/lib/property-agent/chat-types";
 import { normalizeNumber } from "@/lib/property-agent/reply";
@@ -18,9 +19,10 @@ export function sourceKind(source: string) {
   return chipLabel(source).split(" · ")[0]!;
 }
 
-export function evidenceRefs(facts: readonly EvidenceFact[]): EvidenceRef[] {
+export function evidenceRefs(facts: readonly EvidenceFact[], propertyIds: readonly string[] = []): EvidenceRef[] {
   return facts.map((fact, index) => ({
     ref: `E${index + 1}`,
+    href: sourceHref(fact, propertyIds),
     chip: chipLabel(fact.source),
     id: fact.id,
     text: fact.text,

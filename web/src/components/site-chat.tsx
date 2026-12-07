@@ -21,7 +21,8 @@ import { getConversationStore } from "@/components/conversation-store";
 import { ResultsBlock } from "@/components/chat/results-block";
 import { ChevronDownIcon, RefreshIcon } from "@/components/icons";
 import type { ChatTurn, EvidenceRef } from "@/lib/property-agent/chat-types";
-import { splitCited, stripMarkers } from "@/lib/property-agent/citations";
+import { ChatProse } from "@/components/chat/chat-prose";
+import { stripMarkers } from "@/lib/property-agent/citations";
 import { chatPath, messagesEqual, NEW_CHAT_REQUEST, nextDraftConversationId, parseConversationId, titleFromMessages } from "@/lib/site-chat/conversations";
 import type { ChatCard } from "@/lib/site-chat/inventory";
 import { siteSuggestions } from "@/lib/site-chat/rules";
@@ -51,54 +52,6 @@ function answerOf(message: SiteChatMessage) {
     else if (part.type === "data-replace") replacement = part.data.text;
   }
   return { text: replacement ?? text, refs, cards, ids, suggestions };
-}
-
-function groupByChip(refs: string[], byRef: Map<string, EvidenceRef>) {
-  const groups = new Map<string, EvidenceRef[]>();
-  for (const ref of refs) {
-    const item = byRef.get(ref);
-    if (item) groups.set(item.chip, [...(groups.get(item.chip) ?? []), item]);
-  }
-  return [...groups].map(([chip, items]) => ({ chip, items }));
-}
-
-function Prose({ messageId, text, refs, streaming }: { messageId: string; text: string; refs: EvidenceRef[]; streaming: boolean }) {
-  const [open, setOpen] = useState<string | null>(null);
-  const byRef = new Map(refs.map((ref) => [ref.ref, ref]));
-  const parts = splitCited(text);
-  const opened = parts.flatMap((part, index) => (part.type === "cite" ? [{ key: `${messageId}:${index}`, part }] : []))
-    .find(({ key }) => key === open);
-  const detail = opened ? groupByChip(opened.part.refs, byRef) : [];
-  return (
-    <div className="space-y-2">
-      <p className="text-body-lg leading-7 whitespace-pre-line">
-        {parts.map((part, index) => {
-          if (part.type === "text") return <span key={index}>{part.text}</span>;
-          const key = `${messageId}:${index}`;
-          return groupByChip(part.refs, byRef).map(({ chip, items }) => (
-            <button
-              key={`${key}:${chip}`}
-              type="button"
-              aria-expanded={open === key}
-              onClick={() => setOpen(open === key ? null : key)}
-              className="mx-1 inline-flex items-center rounded-full border border-border bg-surface px-2 text-meta text-muted hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              title={items.map((item) => item.text).join("\n")}
-            >
-              {chip}
-            </button>
-          ));
-        })}
-        {streaming && <span aria-hidden="true" className="ms-1 inline-block h-4 w-0.5 animate-pulse bg-foreground align-middle" />}
-      </p>
-      {detail.length > 0 && (
-        <ul className="space-y-1 rounded-lg border border-border bg-surface px-3 py-2 text-meta text-muted">
-          {detail.flatMap(({ items }) => items).map((item) => (
-            <li key={item.ref}>{item.text} <span>({item.source})</span></li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
 }
 
 export function SiteChat() {
@@ -240,7 +193,7 @@ function SiteChatSession({ conversationId, attachToUrl }: { conversationId: stri
                   <ChatAvatar />
                   <div className="min-w-0 flex-1 space-y-3">
                     {!streaming && thinking.summaries[message.id] && <ThinkingChip summary={thinking.summaries[message.id]} />}
-                    <Prose messageId={message.id} text={text} refs={refs} streaming={streaming} />
+                    <ChatProse messageId={message.id} text={text} refs={refs} streaming={streaming} />
                     <ResultsBlock cards={cards} />
                     {!streaming && text.trim() && (
                       <MessageActions copied={copied === message.id} copy={() => void copy(message)} retry={isLast && !busy ? retry : undefined} />
