@@ -88,12 +88,10 @@ function SiteChatSession({ conversationId, attachToUrl, focus }: { conversationI
   const initialMessages = useMemo(() => getConversationStore().get(conversationId)?.messages ?? [], [conversationId]);
   const [dismissedId, setDismissedId] = useState<string | null>(null);
   const [initialFocus] = useState(focus);
-  const dismissedRef = useRef<string | null>(null);
-  useLayoutEffect(() => { dismissedRef.current = dismissedId; }, [dismissedId]);
   const transport = useMemo(() => new DefaultChatTransport<SiteChatMessage>({
     api: "/api/chat",
     fetch: chatFetch,
-    prepareSendMessagesRequest: ({ messages }) => {
+    prepareSendMessagesRequest: ({ messages, body }) => {
       const turns = messages.flatMap((message): ChatTurn[] => {
         if (message.role === "user") return [{ role: "user", text: userText(message).trim() }];
         if (message.role !== "assistant") return [];
@@ -103,7 +101,7 @@ function SiteChatSession({ conversationId, attachToUrl, focus }: { conversationI
       const lastAnswer = messages.findLast((message) => message.role === "assistant");
       const answer = lastAnswer ? answerOf(lastAnswer) : null;
       const subject = subjectOf(answer, initialFocus);
-      const dismissed = dismissedRef.current === (lastAnswer?.id ?? "initial");
+      const dismissed = body?.dismissedId === (lastAnswer?.id ?? "initial");
       const propertyIds = contextIds(subject, dismissed, answer?.ids ?? []);
       return { body: { messages: turns, context: { propertyIds } } };
     },
@@ -155,13 +153,13 @@ function SiteChatSession({ conversationId, attachToUrl, focus }: { conversationI
     clearError();
     setDraft("");
     thinking.begin();
-    void sendMessage({ text: question.slice(0, 1000) });
+    void sendMessage({ text: question.slice(0, 1000) }, { body: { dismissedId } });
   }
 
   function retry() {
     clearError();
     thinking.begin();
-    void regenerate();
+    void regenerate({ body: { dismissedId } });
   }
 
   async function copy(message: SiteChatMessage) {
