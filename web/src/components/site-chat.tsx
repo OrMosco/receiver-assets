@@ -1,12 +1,18 @@
 "use client";
 
+import { IconButton } from "@/components/chat/icon-button";
+import { ChatAvatar } from "@/components/chat/chat-avatar";
+import { ChatStatusLine } from "@/components/chat/chat-status-line";
+import { ChatComposer } from "@/components/chat/chat-composer";
+import { MessageActions } from "@/components/chat/message-actions";
+import { chatFetch, ChatRequestError } from "@/lib/site-chat/request";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, isTextUIPart } from "ai";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { getConversationStore } from "@/components/conversation-store";
-import { ArrowRightIcon, ChatIcon, CheckIcon, CopyIcon, RefreshIcon, StopIcon } from "@/components/icons";
+import { ChatIcon, RefreshIcon } from "@/components/icons";
 import { formatShekel, formatShortDateTime, formatSqm } from "@/lib/format";
 import type { ChatTurn, EvidenceRef } from "@/lib/property-agent/chat-types";
 import { splitCited, stripMarkers } from "@/lib/property-agent/citations";
@@ -16,34 +22,8 @@ import { siteSuggestions } from "@/lib/site-chat/rules";
 import type { SiteChatMessage } from "@/lib/site-chat/types";
 
 const pill = "min-h-11 rounded-full border border-border bg-surface px-4 text-chip text-foreground hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60";
-const iconButton = "inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-surface hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50";
 const maxHistory = 20;
 const maxChars = 1500;
-
-class ChatRequestError extends Error {
-  constructor(message: string, readonly status: number) { super(message); }
-}
-
-async function chatFetch(input: RequestInfo | URL, init?: RequestInit) {
-  const response = await fetch(input, init);
-  if (response.ok) return response;
-  let message = "לא הצלחנו לקבל תשובה כרגע.";
-  try {
-    const body = await response.json();
-    if (typeof body?.error === "string") message = body.error;
-  } catch {
-    // Keep the generic message.
-  }
-  throw new ChatRequestError(message, response.status);
-}
-
-function IconButton({ label, onClick, children, disabled }: { label: string; onClick: () => void; children: ReactNode; disabled?: boolean }) {
-  return (
-    <button type="button" aria-label={label} title={label} onClick={onClick} disabled={disabled} className={iconButton}>
-      {children}
-    </button>
-  );
-}
 
 function userText(message: SiteChatMessage) {
   return message.parts.filter(isTextUIPart).map((part) => part.text).join("");
@@ -65,27 +45,6 @@ function answerOf(message: SiteChatMessage) {
     else if (part.type === "data-replace") replacement = part.data.text;
   }
   return { text: replacement ?? text, refs, cards, ids, suggestions };
-}
-
-function Avatar() {
-  return (
-    <span aria-hidden="true" className="mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
-      <ChatIcon className="size-4" />
-    </span>
-  );
-}
-
-function Loader() {
-  return (
-    <div className="flex items-start gap-3" role="status" aria-label="מכינים תשובה">
-      <Avatar />
-      <span className="flex items-center gap-1 py-3" aria-hidden="true">
-        {[0, 150, 300].map((delay) => (
-          <span key={delay} className="size-2 animate-pulse rounded-full bg-muted" style={{ animationDelay: `${delay}ms` }} />
-        ))}
-      </span>
-    </div>
-  );
 }
 
 function groupByChip(refs: string[], byRef: Map<string, EvidenceRef>) {
@@ -148,7 +107,7 @@ function PropertyChatCard({ card }: { card: ChatCard }) {
   return (
     <Link
       href={card.url}
-      className="flex w-64 shrink-0 flex-col gap-1 rounded-xl border border-border bg-card p-3 text-start hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="flex w-64 shrink-0 flex-col gap-1 rounded-2xl border border-border bg-card p-3 text-start hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <span className="line-clamp-2 text-body font-semibold text-title">{card.title}</span>
       <span className="text-meta text-muted">{card.address}, {card.city}</span>
@@ -252,43 +211,7 @@ function SiteChatSession({ conversationId, attachToUrl }: { conversationId: stri
   const failure = error instanceof ChatRequestError ? error : null;
   const failureMessage = error ? (failure?.message ?? "לא הצלחנו לקבל תשובה כרגע.") : null;
 
-  const composer = (
-    <form
-      className="w-full space-y-2"
-      onSubmit={(event) => { event.preventDefault(); ask(draft); }}
-    >
-      <label htmlFor="site-chat-question" className="sr-only">השאלה שלך</label>
-      <div className="flex items-end gap-2 rounded-2xl border border-input bg-surface p-2 shadow-sm focus-within:ring-2 focus-within:ring-ring">
-        <textarea
-          id="site-chat-question"
-          rows={1}
-          maxLength={1000}
-          placeholder="שאלו על הנכסים באתר, למשל: אילו דירות פתוחות להגשה בחיפה?"
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-              event.preventDefault();
-              ask(draft);
-            }
-          }}
-          className="block max-h-40 min-h-11 w-full resize-none bg-transparent px-2 py-2 text-body focus-visible:outline-none"
-        />
-        {status === "streaming" || status === "submitted"
-          ? (
-            <button type="button" aria-label="עצירה" title="עצירה" onClick={() => void stop()} className={`${iconButton} size-11 border border-input bg-card`}>
-              <StopIcon className="size-4" />
-            </button>
-          )
-          : (
-            <button type="submit" aria-label="שליחה" title="שליחה" disabled={!draft.trim()} className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40">
-              <ArrowRightIcon className="size-5 -rotate-90" />
-            </button>
-          )}
-      </div>
-      <p className="text-center text-meta text-muted">התשובות מבוססות על הנתונים שמפורסמים באתר ואינן ייעוץ משפטי או שמאי. לפני הגשת הצעה יש לאמת מול הכונס ומסמכי המכר.</p>
-    </form>
-  );
+  const composer = <ChatComposer draft={draft} setDraft={setDraft} ask={ask} busy={busy} stop={stop} />;
 
   return (
     <div dir="rtl" className="mx-auto flex min-h-dvh w-full max-w-3xl flex-col px-4 sm:px-6">
@@ -326,7 +249,7 @@ function SiteChatSession({ conversationId, attachToUrl }: { conversationId: stri
               if (!text.trim() && streaming) return null;
               return (
                 <div key={message.id} className="flex items-start gap-3">
-                  <Avatar />
+                  <ChatAvatar />
                   <div className="min-w-0 flex-1 space-y-3">
                     <Prose messageId={message.id} text={text} refs={refs} streaming={streaming} />
                     {cards.length > 0 && (
@@ -335,22 +258,13 @@ function SiteChatSession({ conversationId, attachToUrl }: { conversationId: stri
                       </div>
                     )}
                     {!streaming && text.trim() && (
-                      <div className="flex items-center gap-1">
-                        <IconButton label={copied === message.id ? "הועתק" : "העתקה"} onClick={() => void copy(message)}>
-                          {copied === message.id ? <CheckIcon className="size-4" /> : <CopyIcon className="size-4" />}
-                        </IconButton>
-                        {isLast && !busy && (
-                          <IconButton label="תשובה חדשה" onClick={() => { clearError(); void regenerate(); }}>
-                            <RefreshIcon className="size-4" />
-                          </IconButton>
-                        )}
-                      </div>
+                      <MessageActions copied={copied === message.id} copy={() => void copy(message)} retry={isLast && !busy ? () => { clearError(); void regenerate(); } : undefined} />
                     )}
                   </div>
                 </div>
               );
             })}
-            {showLoader && <Loader />}
+            {showLoader && <ChatStatusLine />}
             {failureMessage && (
               <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-surface px-4 py-3">
                 <p className="text-body text-warning-text">{failureMessage}</p>
