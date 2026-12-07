@@ -1,5 +1,6 @@
 "use client";
 
+import { ChatEntryLink } from "@/components/chat/chat-entry-link";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState, type RefObject, type TransitionEvent } from "react";
@@ -66,15 +67,14 @@ export function FeedActionPill({ chatHref }: { chatHref?: string }) {
         >
           {alertButton}
           {chatHref ? (
-            <Link
-              href={chatHref}
+            <ChatEntryLink
               aria-label="צ׳אט"
               aria-current={pathname === "/chat" ? "page" : undefined}
               className="relative z-10 -mt-4 inline-flex size-16 shrink-0 flex-col items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg ring-4 ring-background hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
             >
               <ChatIcon className="size-5" />
               <span className="text-micro font-medium">צ׳אט</span>
-            </Link>
+            </ChatEntryLink>
           ) : (
             <span aria-hidden className="my-3 w-px shrink-0 self-stretch bg-primary" />
           )}

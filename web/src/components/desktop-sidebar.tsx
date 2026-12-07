@@ -1,5 +1,7 @@
 "use client";
 
+import { useConversationList } from "@/components/conversation-store";
+import { chatEntryHref } from "@/lib/site-chat/resume";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useSyncExternalStore, type ReactNode } from "react";
@@ -73,8 +75,10 @@ export function SiteSidebarFallback() {
 function Sidebar({ pathname, search }: { pathname: string | null; search: string }) {
   const expanded = useSidebarExpanded();
   const current = sidebarCurrent(pathname);
+  const conversations = useConversationList();
   const onChat = isChatPath(pathname);
   const activeChatId = currentConversationId(search);
+  const chatHref = onChat ? chatPath(activeChatId) : chatEntryHref(conversations);
 
   return (
     <aside
@@ -90,7 +94,7 @@ function Sidebar({ pathname, search }: { pathname: string | null; search: string
           {SIDEBAR_ITEMS.map((item) => (
             <li key={item.key}>
               <SidebarRow
-                href={item.key === "chat" && onChat ? chatPath(activeChatId) : item.href}
+                href={item.key === "chat" ? chatHref : item.href}
                 label={item.label}
                 icon={icons[item.key]}
                 current={current === item.key}

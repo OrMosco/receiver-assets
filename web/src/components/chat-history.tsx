@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { useConversationList, getConversationStore } from "@/components/conversation-store";
+import { groupConversations } from "@/lib/site-chat/history-groups";
 import { PencilIcon, SearchIcon, TrashIcon } from "@/components/icons";
 import {
   chatPath,
@@ -82,6 +83,7 @@ export function ChatHistoryList({
   onNavigate?: () => void;
 }) {
   const router = useRouter();
+  const headingId = useId();
   const list = useConversationList();
   const visible = useMemo(() => filterConversations(list, query), [list, query]);
   const [pending, setPending] = useState<string | null>(null);
@@ -104,56 +106,63 @@ export function ChatHistoryList({
   }
 
   return (
-    <ul aria-label="שיחות שמורות" className="flex flex-col">
-      {visible.map((item) => {
-        const current = item.id === currentId;
-        const confirming = pending === item.id;
-        return (
-          <li key={item.id} className="relative">
-            {confirming ? (
-              <div className="flex min-h-12 items-center gap-2 rounded-md bg-surface px-3 py-2" role="group" aria-label={`מחיקת השיחה ${item.title}`}>
-                <p className="min-w-0 flex-1 truncate text-meta text-foreground">למחוק את השיחה?</p>
-                <button
-                  type="button"
-                  className="rounded-lg bg-primary px-3 py-1 text-meta text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  onClick={() => confirmDelete(item)}
-                >
-                  מחיקה
-                </button>
-                <button
-                  type="button"
-                  className="rounded-lg px-3 py-1 text-meta text-foreground hover:bg-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  onClick={() => setPending(null)}
-                >
-                  ביטול
-                </button>
-              </div>
-            ) : (
-              <div className={`group flex min-h-12 items-center gap-1 rounded-md pe-1 ${current ? "bg-tint" : "hover:bg-tint"}`}>
-                <Link
-                  href={chatPath(item.id)}
-                  aria-current={current ? "page" : undefined}
-                  onClick={onNavigate}
-                  title={item.title}
-                  className={`flex min-h-12 min-w-0 flex-1 items-center rounded-md px-3 text-button focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${current ? "text-title" : "text-foreground"}`}
-                >
-                  <span className="truncate">{item.title}</span>
-                </Link>
-                <button
-                  type="button"
-                  aria-label={`מחיקת השיחה ${item.title}`}
-                  title="מחיקה"
-                  onClick={() => setPending(item.id)}
-                  className={iconButton}
-                >
-                  <TrashIcon className="size-4" />
-                </button>
-              </div>
-            )}
-          </li>
-        );
-      })}
-    </ul>
+    <div className="flex flex-col">
+      {groupConversations(visible).map((group) => (
+        <section key={group.key} aria-labelledby={`${headingId}-${group.key}`}>
+          <h3 id={`${headingId}-${group.key}`} className="px-3 pb-1 pt-3 text-label text-muted">{group.label}</h3>
+          <ul aria-label={group.label} className="flex flex-col">
+            {group.items.map((item) => {
+              const current = item.id === currentId;
+              const confirming = pending === item.id;
+              return (
+                <li key={item.id} className="relative">
+                  {confirming ? (
+                    <div className="flex min-h-12 items-center gap-2 rounded-md bg-surface px-3 py-2" role="group" aria-label={`מחיקת השיחה ${item.title}`}>
+                      <p className="min-w-0 flex-1 truncate text-meta text-foreground">למחוק את השיחה?</p>
+                      <button
+                        type="button"
+                        className="rounded-lg bg-primary px-3 py-1 text-meta text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        onClick={() => confirmDelete(item)}
+                      >
+                        מחיקה
+                      </button>
+                      <button
+                        type="button"
+                        className="rounded-lg px-3 py-1 text-meta text-foreground hover:bg-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        onClick={() => setPending(null)}
+                      >
+                        ביטול
+                      </button>
+                    </div>
+                  ) : (
+                    <div className={`group flex min-h-12 items-center gap-1 rounded-md pe-1 ${current ? "bg-tint" : "hover:bg-tint"}`}>
+                      <Link
+                        href={chatPath(item.id)}
+                        aria-current={current ? "page" : undefined}
+                        onClick={onNavigate}
+                        title={item.title}
+                        className={`flex min-h-12 min-w-0 flex-1 items-center rounded-md px-3 text-button focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${current ? "text-title" : "text-foreground"}`}
+                      >
+                        <span className="truncate">{item.title}</span>
+                      </Link>
+                      <button
+                        type="button"
+                        aria-label={`מחיקת השיחה ${item.title}`}
+                        title="מחיקה"
+                        onClick={() => setPending(item.id)}
+                        className={iconButton}
+                      >
+                        <TrashIcon className="size-4" />
+                      </button>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
+    </div>
   );
 }
 
