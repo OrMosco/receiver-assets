@@ -144,12 +144,12 @@ function SiteChatSession({ conversationId, attachToUrl, focus }: { conversationI
   const started = messages.length > 0 || error !== undefined;
 
   const { end, atBottom, scrollToEnd } = useStickToBottom(started, messages, status, error);
-  const composerMotion = useFlip(started);
+  const { ref: composerRef, capture } = useFlip(started);
 
   function ask(text: string) {
     const question = text.trim();
     if (!question || busy) return;
-    composerMotion.capture();
+    capture();
     if (started) scrollToEnd();
     clearError();
     setDraft("");
@@ -236,7 +236,7 @@ function SiteChatSession({ conversationId, attachToUrl, focus }: { conversationI
           </div>
         </>
       )}
-      <div ref={composerMotion.ref} className={started
+      <div ref={composerRef} className={started
         ? "sticky bottom-0 space-y-2 bg-linear-to-t from-background via-background to-transparent pb-sheet-safe pt-6"
         : "mb-auto space-y-4 pb-10 pt-6"}>
         {started && !atBottom && (
