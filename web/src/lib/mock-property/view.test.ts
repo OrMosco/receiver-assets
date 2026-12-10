@@ -98,16 +98,39 @@ describe("text helpers", () => {
     assert.equal(sameParcelNumbers("גוש 201045 חלקה 121, מגרש 334", "גוש 201045 חלקה 121"), true);
     assert.equal(sameParcelNumbers("גוש 1 חלקה 2", "גוש 1 חלקה 3"), false);
     assert.deepEqual(parcelNoteRemainder("גוש 201045 חלקה 121, מגרש 334"), { plot: "334", rest: null });
+    assert.deepEqual(parcelNoteRemainder("גוש 2251 חלקה 37, מגרש 134א'"), { plot: "134א", rest: null });
     assert.equal(rangeEndsFit(0, 0.67, "26,794 ₪", "32,201 ₪"), false);
     assert.equal(rangeEndsFit(0.15, 0.85, "1", "2"), true);
   });
 
-  it("replaces a generic file name or a surname with the document type", () => {
+  it("keeps a meaningful file name and replaces a generic name or a surname", () => {
+    const nir = { street: "ניר", city: "פתח תקווה" };
+    const kept = displayDocumentName("פטור מהיטל השבחה- ניר 17.pdf", "מסמך", nir);
+    assert.match(kept ?? "", /פטור מהיטל השבחה/);
+    assert.equal(kept?.includes("doc"), false);
+    assert.equal(displayDocumentName("שמאות פרטוש ללא מחיר.pdf", "שומת שמאי", { street: "רפאל סוויסה", city: "מזכרת בתיה" }), "שמאות");
     assert.equal(displayDocumentName("doc07380820261022111048.pdf", "מסמך"), "מסמך");
-    assert.equal(displayDocumentName("שמאות פרטוש ללא מחיר.pdf", "שומת שמאי"), "שמאות");
-    assert.equal(displayDocumentName("אברהם ניסן 10 הסכם מכר למכרז (1).pdf", "מסמך"), "מסמך");
+    assert.equal(displayDocumentName("scan_00421.pdf", "נסח טאבו"), "נסח טאבו");
+    assert.equal(displayDocumentName("untitled.pdf", "מסמך"), "מסמך");
+
+    const telAviv = { street: "צלילי חנינא", city: "תל אביב-יפו" };
+    assert.match(displayDocumentName("דף הנחיות והוראות למציע - צלילי חנינא תל אביב.pdf", "מסמך", telAviv) ?? "", /הנחיות/);
+    assert.match(displayDocumentName("הסכם מכר - צלילי חנינא תל אביב.pdf", "מסמך", telAviv) ?? "", /הסכם מכר/);
+    assert.match(displayDocumentName("נסח טאבו - צלילי חנינא.pdf", "נסח טאבו", telAviv) ?? "", /נסח טאבו/);
+    const glitzen = { street: "גליצנשטיין", city: "תל אביב-יפו" };
+    assert.match(displayDocumentName("הסכם מכר - גליצנשטיין.pdf", "מסמך", glitzen) ?? "", /הסכם מכר/);
+    assert.match(displayDocumentName("נסח טאבו - גליצנשטיין.pdf", "נסח טאבו", glitzen) ?? "", /נסח טאבו/);
+
+    const haifa = { street: "אורן", city: "חיפה" };
+    assert.match(displayDocumentName("דף הנחיות והוראות למציע - האורן חיפה.pdf", "מסמך", haifa) ?? "", /הנחיות/);
+    assert.match(displayDocumentName("הסכם מכר - האורן חיפה.pdf", "מסמך", haifa) ?? "", /הסכם מכר/);
+    assert.match(displayDocumentName("נסח טאבו - האורן חיפה.pdf", "נסח טאבו", haifa) ?? "", /נסח טאבו/);
+
+    const nisan = { street: "אברהם ניסן", city: "ירושלים" };
+    assert.match(displayDocumentName("אברהם ניסן 10 הסכם מכר למכרז (1).pdf", "מסמך", nisan) ?? "", /הסכם מכר/);
+    assert.match(displayDocumentName("אברהם ניסן 10 הערכת שמאי ללא מחיר.pdf", "שומת שמאי", nisan) ?? "", /הערכת שמאי/);
+    assert.match(displayDocumentName("נסח טאבו אברהם ניסן - 12.10.26.pdf", "נסח טאבו", nisan) ?? "", /נסח טאבו/);
     assert.equal(displayDocumentName("שמאות.pdf", "שומת שמאי"), "שמאות");
-    assert.equal(displayDocumentName("נסח טאבו כפר ורדים.pdf", "נסח טאבו"), "נסח טאבו כפר ורדים");
   });
 });
 
@@ -244,6 +267,8 @@ describe("mock property view", () => {
     assert.equal(view.deals.estimate.state, "hidden");
     assert.equal(view.deals.similarListTitle, "עסקאות קרובות");
     assert.equal(view.deals.similarComps.some((row) => row.area === "1\u00A0מ״ר"), false);
+    assert.equal(view.headingNote, null);
+    assert.ok(view.keyFacts.some((fact) => fact.label === "מגרש" && fact.value === "134א"));
     assert.equal(keepDisplayComp({ asset_area: 1, deal_amount: 1000 }, "plot"), false);
     assert.equal(keepDisplayComp({ asset_area: 80, deal_amount: 141_000_000 }, "apartment"), false);
     assert.equal(keepDisplayComp({ asset_area: 80, deal_amount: 141_000_000 }, "plot"), true);

@@ -239,7 +239,7 @@ export function buildMockPropertyView(input: {
   const location = locationView(property, parcel, address);
   const deals = dealsView(property, comps, plotSized);
   const auction = auctionView(property, details);
-  const documents = documentsView(details);
+  const documents = documentsView(property, details);
 
   const hasOverview = keyFacts.length > 0 || featureCells.length > 0 || extras.length > 0 || stats.length >= 2;
   const tabs: MockTab[] = [];
@@ -744,9 +744,10 @@ function receiverFields(details: MockPropertyDetails | null): ReceiverField[] | 
   return fields.length > 0 ? fields : null;
 }
 
-function documentsView(details: MockPropertyDetails | null): MockPropertyView["documents"] {
+function documentsView(property: MockProperty, details: MockPropertyDetails | null): MockPropertyView["documents"] {
+  const place = { street: streetName(property.address), city: property.city, address: property.address };
   const names = (details?.documents ?? [])
-    .map((document) => displayDocumentName(document.title, document.doc_type_he))
+    .map((document) => displayDocumentName(document.title, document.doc_type_he, place))
     .filter((name): name is string => Boolean(name));
   if (names.length === 0) return null;
   return { names };

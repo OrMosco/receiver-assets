@@ -133,17 +133,29 @@ export function sameParcelNumbers(left: string, right: string): boolean {
   return a.sub == null || b.sub == null || a.sub === b.sub;
 }
 
+const PARCEL_SUFFIX = String.raw`\s*[א-ת]?(?:['׳'])?(?![\u0590-\u05FF])`;
+
+/** A plot or parcel number plus a one-letter suffix, without the geresh: "134א". */
+function parcelToken(match: RegExpMatchArray | null): string | null {
+  if (!match?.[1]) return null;
+  return `${match[1]}${match[2]?.replace(/\s/g, "") ?? ""}`;
+}
+
+function meaningfulChars(text: string): number {
+  return (text.match(/[\p{L}\p{N}]/gu) ?? []).length;
+}
+
 /** Drop the parcel identity from a title note and keep anything else, such as a plot number. */
 export function parcelNoteRemainder(note: string): { plot: string | null; rest: string | null } {
-  const plot = /מגרש\s*(\d+)/.exec(note);
+  const plot = parcelToken(note.match(new RegExp(String.raw`מגרש\s*(\d+)(\s*[א-ת])?${PARCEL_SUFFIX}`)));
   const rest = note
-    .replace(/גוש\s*\d+/g, "")
-    .replace(/תת[-\s]?חלקה\s*\d+/g, "")
-    .replace(/(?<!תת[-\s]?)חלקה\s*\d+(?:\s*\/\s*\d+)?/g, "")
-    .replace(/מגרש\s*\d+/g, "")
-    .replace(/[\s,،\-–—:]+/g, " ")
+    .replace(new RegExp(String.raw`גוש\s*\d+${PARCEL_SUFFIX}`, "g"), "")
+    .replace(new RegExp(String.raw`תת[-\s]?חלקה\s*\d+${PARCEL_SUFFIX}`, "g"), "")
+    .replace(new RegExp(String.raw`(?<!תת[-\s]?)חלקה\s*\d+(?:\s*\/\s*\d+)?${PARCEL_SUFFIX}`, "g"), "")
+    .replace(new RegExp(String.raw`מגרש\s*\d+${PARCEL_SUFFIX}`, "g"), "")
+    .replace(/[\s,،\-–—:'׳]+/g, " ")
     .trim();
-  return { plot: plot?.[1] ?? null, rest: rest || null };
+  return { plot, rest: rest && meaningfulChars(rest) >= 3 ? rest : null };
 }
 
 /**
@@ -344,28 +356,83 @@ const DOCUMENT_WORDS = new Set([
   "והסכם",
 ]);
 
-/** A scan id, a `doc` plus digits, or a name with no Hebrew. */
+/** Words that name a kind of document. A following unknown word may be a person's name. */
+const DOC_TYPE_WORDS = new Set([
+  "דף",
+  "הזמנה",
+  "המכרז",
+  "הסכם",
+  "הערכת",
+  "הצעה",
+  "הצעות",
+  "הצעת",
+  "ההצעה",
+  "חוברת",
+  "טאבו",
+  "טופס",
+  "מכר",
+  "מכרז",
+  "נסח",
+  "צו",
+  "שמאי",
+  "שמאות",
+  "שומה",
+  "שומת",
+  "תקנון",
+  "ותקנון",
+  "תשריט",
+]);
+
+/** A scan id, `doc` plus digits, `file`/`untitled`, or a name with no Hebrew. */
 export function isGenericDocumentName(name: string): boolean {
-  const compact = name.replace(/\s+/g, "");
-  if (/^doc\d/i.test(compact)) return true;
+  const compact = name.replace(/[\s._-]+/g, "");
+  if (/^(?:doc|scan|file|untitled|img|image|document)\d*$/i.test(compact)) return true;
   if (!/[\u0590-\u05FF]/.test(name)) return true;
+  if (/^[a-f0-9]{8,}$/i.test(compact)) return true;
   const digits = name.replace(/\D/g, "");
-  return digits.length >= 10 && digits.length >= compact.length * 0.5;
+  const letters = name.replace(/[^\u0590-\u05FFa-zA-Z]/g, "");
+  return digits.length >= 8 && letters.length <= 2;
+}
+
+export type DocumentPlace = { street?: string | null; city?: string | null; address?: string | null };
+
+function placeWords(place?: DocumentPlace): Set<string> {
+  const text = [place?.street, place?.city, place?.address].filter(Boolean).join(" ");
+  const words = text.match(/[\u0590-\u05FF]{2,}/g) ?? [];
+  const set = new Set<string>();
+  for (const word of words) {
+    set.add(word);
+    if (word.startsWith("ה") && word.length > 3) set.add(word.slice(1));
+    else set.add(`ה${word}`);
+  }
+  return set;
 }
 
 /**
- * Prefer the document type when the file name is generic or may include a person's name.
- * An appraisal file that adds a surname is shown as שמאות.
+ * Keep a file name that still says what the document is.
+ * A generic name, or a personal name after a document-type word, becomes the document type.
+ * An appraisal with a surname is shown as שמאות.
  */
-export function displayDocumentName(title: string, docTypeHe: string | null): string | null {
-  const cleaned = cleanDocumentName(title);
+export function displayDocumentName(title: string, docTypeHe: string | null, place?: DocumentPlace): string | null {
+  const cleaned = cleanDocumentName(title)?.replace(/\s*\(\d+\)\s*$/g, "").trim() || null;
   const typeLabel = docTypeHe?.trim() || null;
   if (!cleaned) return typeLabel;
   if (isGenericDocumentName(cleaned)) return typeLabel;
   const words = cleaned.match(/[\u0590-\u05FF]{2,}/g) ?? [];
-  const unknown = words.filter((word) => !DOCUMENT_WORDS.has(word));
-  if (unknown.length === 0) return cleaned;
-  if (words.some((word) => word === "שמאות" || word === "שמאי" || word === "הערכת")) return "שמאות";
+  const places = placeWords(place);
+  let seenType = false;
+  let person = false;
+  for (const word of words) {
+    if (DOC_TYPE_WORDS.has(word)) {
+      seenType = true;
+      continue;
+    }
+    if (seenType && !DOCUMENT_WORDS.has(word) && !places.has(word)) person = true;
+  }
+  if (!person) return cleaned;
+  if (words.some((word) => word === "שמאות" || word === "שמאי" || word === "הערכת" || word === "שומה" || word === "שומת")) {
+    return "שמאות";
+  }
   return typeLabel;
 }
 
