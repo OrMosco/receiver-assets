@@ -5,7 +5,7 @@ import { PropertyDetailMap } from "@/components/map/map-clients";
 import { AuctionCountdownBadge } from "@/components/days-left-badge";
 import { mailtoHref, telHref } from "@/lib/format";
 import { mapboxPublicToken } from "@/lib/map/token";
-import { MOCK_PROPERTY_BASEMAP } from "@/lib/mock-property/basemap";
+import { MOCK_PROPERTY_LAYERS, mockMapNeedsToken } from "@/lib/mock-property/basemap";
 import type { CompRow, DealsBody, Fact, MockPropertyView, ReceiverField, Stat } from "@/lib/mock-property/view";
 import { PurchaseButtons } from "@/components/mock-property/unlock";
 
@@ -104,15 +104,13 @@ export function LocationPanel({ view }: { view: MockPropertyView }) {
         </CardTitle>
       </div>
       {map ? (
-        token ? (
+        token || !mockMapNeedsToken(MOCK_PROPERTY_LAYERS) ? (
           <PropertyDetailMap
-            token={token}
+            token={token ?? ""}
             listing={{ id: view.id, lat: map.lat, lng: map.lng, address: map.address }}
             parcel={map.parcel}
             markerLabel={map.markerLabel}
-            initialBasemap={MOCK_PROPERTY_BASEMAP.initial}
-            satelliteStyle={MOCK_PROPERTY_BASEMAP.satelliteStyle}
-            mapStyle={MOCK_PROPERTY_BASEMAP.mapStyle}
+            layers={MOCK_PROPERTY_LAYERS}
             parcelOutline="amber"
             frameClassName="rounded-2xl"
           />

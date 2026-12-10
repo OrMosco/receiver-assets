@@ -6,6 +6,7 @@ import { MapPlaceholder, type MapPlaceholderReason } from "@/components/map/map-
 import type { MapListing } from "@/lib/map/listings";
 import type { MapParcelGeometry } from "@/lib/map/parcel";
 import type { DetailMapListing } from "@/components/map/detail-mini-map";
+import type { MockMapLayer } from "@/lib/mock-property/basemap";
 
 const PropertyMap = dynamic(
   () => import("@/components/map/property-map").then((mod) => mod.PropertyMap),
@@ -52,6 +53,7 @@ export function PropertyDetailMap({
   initialBasemap = "map",
   satelliteStyle,
   mapStyle,
+  layers = null,
   parcelOutline = "brand",
   frameClassName = "",
 }: {
@@ -62,6 +64,7 @@ export function PropertyDetailMap({
   initialBasemap?: "map" | "satellite";
   satelliteStyle?: string;
   mapStyle?: string;
+  layers?: readonly MockMapLayer[] | null;
   parcelOutline?: "brand" | "amber";
   frameClassName?: string;
 }) {
@@ -75,6 +78,7 @@ export function PropertyDetailMap({
         initialBasemap={initialBasemap}
         satelliteStyle={satelliteStyle}
         mapStyle={mapStyle}
+        layers={layers}
         parcelOutline={parcelOutline}
         frameClassName={frameClassName}
       />
