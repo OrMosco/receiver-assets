@@ -13,7 +13,7 @@ function Wordmark() {
   return <BrandLogo />;
 }
 
-export function SiteHeader() {
+export function SiteHeader({ chatEnabled = false }: { chatEnabled?: boolean }) {
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-background/95 pt-safe backdrop-blur">
       {/* Desktop sidebar toggle. Anchored to the viewport edge, not the centered column, so it shares
@@ -24,8 +24,8 @@ export function SiteHeader() {
       <div className="relative mx-auto h-16 w-full max-w-350">
         {/* RTL start (right): the phone menu. Below md only. */}
         <div className="absolute inset-y-0 start-0 z-20 flex items-center ps-4 sm:ps-6">
-          <Suspense fallback={<MobileMenu pathname={null} search="" />}>
-            <SiteMobileMenu />
+          <Suspense fallback={<MobileMenu pathname={null} search="" chatEnabled={chatEnabled} />}>
+            <SiteMobileMenu chatEnabled={chatEnabled} />
           </Suspense>
         </div>
         <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">

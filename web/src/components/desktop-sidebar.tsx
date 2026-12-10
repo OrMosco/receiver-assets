@@ -60,22 +60,30 @@ export function DesktopSidebarToggle() {
   );
 }
 
-export function SiteSidebar() {
+export function SiteSidebar({ chatEnabled = false }: { chatEnabled?: boolean }) {
   const pathname = usePathname();
   const search = useSearchParams().toString();
   const hydrated = useChatHydrated();
-  return <Sidebar pathname={hydrated ? pathname : null} search={hydrated ? search : ""} />;
+  return <Sidebar pathname={hydrated ? pathname : null} search={hydrated ? search : ""} chatEnabled={chatEnabled} />;
 }
 
-export function SiteSidebarFallback() {
-  return <Sidebar pathname={null} search="" />;
+export function SiteSidebarFallback({ chatEnabled = false }: { chatEnabled?: boolean }) {
+  return <Sidebar pathname={null} search="" chatEnabled={chatEnabled} />;
 }
 
 /**
  * Desktop-only sidebar on the right. It sits in the page flow, so opening it pushes the content
  * instead of covering it. Collapsed it is an icon rail with tooltips; expanded it shows labels.
  */
-function Sidebar({ pathname, search }: { pathname: string | null; search: string }) {
+function Sidebar({
+  pathname,
+  search,
+  chatEnabled,
+}: {
+  pathname: string | null;
+  search: string;
+  chatEnabled: boolean;
+}) {
   const expanded = useSidebarExpanded();
   const current = sidebarCurrent(pathname);
   const conversations = useConversationList();
@@ -97,7 +105,8 @@ function Sidebar({ pathname, search }: { pathname: string | null; search: string
           {SIDEBAR_ITEMS.map((item) => (
             <li key={item.key}>
               <SidebarRow
-                href={item.key === "chat" ? chatHref : item.href}
+                // While chat is off the row has no href, so it reads בקרוב as it did before.
+                href={item.key === "chat" ? (chatEnabled ? chatHref : undefined) : item.href}
                 label={item.label}
                 icon={icons[item.key]}
                 current={current === item.key}

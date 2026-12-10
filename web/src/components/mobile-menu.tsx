@@ -74,13 +74,22 @@ function measureAnchor(button: HTMLButtonElement): Anchor {
 }
 
 /** Header menu. A full-screen drawer below md, and a card under the button from md up. */
-export function SiteMobileMenu() {
+export function SiteMobileMenu({ chatEnabled = false }: { chatEnabled?: boolean }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  return <MobileMenu pathname={pathname} search={searchParams.toString()} />;
+  return <MobileMenu pathname={pathname} search={searchParams.toString()} chatEnabled={chatEnabled} />;
 }
 
-export function MobileMenu({ pathname, search }: { pathname: string | null; search: string }) {
+/** `chatEnabled` comes from the server (siteChatEnabled()); the chat row is left out while it is off. */
+export function MobileMenu({
+  pathname,
+  search,
+  chatEnabled = false,
+}: {
+  pathname: string | null;
+  search: string;
+  chatEnabled?: boolean;
+}) {
   const wide = useWideScreen();
   const [open, setOpen] = useState(false);
   const panelId = useId();
@@ -134,6 +143,7 @@ export function MobileMenu({ pathname, search }: { pathname: string | null; sear
           opener={buttonRef}
           pathname={pathname}
           search={search}
+          chatEnabled={chatEnabled}
           onClose={close}
         />
       ) : null}
@@ -147,6 +157,7 @@ function MenuDialog({
   opener,
   pathname,
   search,
+  chatEnabled,
   onClose,
 }: {
   panelId: string;
@@ -154,6 +165,7 @@ function MenuDialog({
   opener: RefObject<HTMLButtonElement | null>;
   pathname: string | null;
   search: string;
+  chatEnabled: boolean;
   onClose: () => void;
 }) {
   const titleId = useId();
@@ -364,13 +376,15 @@ function MenuDialog({
               icon={<BuildingIcon className={iconClass} />}
               onClose={onClose}
             />
-            <MenuLink
-              href={onChat ? chatPath(activeChatId) : chatEntryHref(conversations)}
-              current={current.chat}
-              label="צ'אט"
-              icon={<ChatIcon className={iconClass} />}
-              onClose={onClose}
-            />
+            {chatEnabled ? (
+              <MenuLink
+                href={onChat ? chatPath(activeChatId) : chatEntryHref(conversations)}
+                current={current.chat}
+                label="צ'אט"
+                icon={<ChatIcon className={iconClass} />}
+                onClose={onClose}
+              />
+            ) : null}
             <SoonRow icon={<ClockIcon className={iconClass} />} label="היסטוריית התראות" />
             <MenuLink
               href={user ? "/account" : "/login"}

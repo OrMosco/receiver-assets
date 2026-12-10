@@ -257,15 +257,16 @@ function PropertyArticle({
                     )}
                   </div>
                 ) : null}
-                <div className="space-y-2 px-5 pt-4 pb-5 sm:px-6">
-                  {point && parcel ? <p className="text-meta text-muted">מיקום לפי מרכז החלקה · {parcel}</p> : null}
-                  {planning ? (
+                {planning ? (
+                  <div className="space-y-2 px-5 pt-4 pb-5 sm:px-6">
                     <p className="text-meta text-muted">
                       <span className="font-medium text-foreground">פוטנציאל: </span>
                       {planning.value}
                     </p>
-                  ) : null}
-                </div>
+                  </div>
+                ) : (
+                  <div className="pb-1" />
+                )}
               </section>
             ) : null}
           </div>
