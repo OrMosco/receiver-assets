@@ -24,6 +24,7 @@ import {
   plotOffersFromNotes,
   redactPersonal,
   sizeIsPlot,
+  glueUnits,
   splitParcelTitle,
   streetName,
   violationLabel,
@@ -67,7 +68,15 @@ export type DealsBody = {
   summary: string | null;
   medianAmount: string | null;
   avgAmount: string | null;
-  ppsqm: { median: string; low: string | null; high: string | null; marker: number | null } | null;
+  ppsqm: {
+    median: string;
+    low: string | null;
+    high: string | null;
+    /** 0–1 on the track, from the scale minimum. */
+    bandStart: number | null;
+    bandEnd: number | null;
+    marker: number | null;
+  } | null;
   similar: { countLabel: string; ppsqm: string | null; amount: string | null } | null;
   estimate: EstimateBlock;
   sameParcel:
@@ -89,7 +98,7 @@ export type MapBlock = {
 
 export type ReceiverField = { key: "office" | "name" | "phone" | "email"; label: string; value: string | null };
 
-export type MockTab = { id: MockTabId; label: string };
+export type MockTab = { id: MockTabId; label: string; shortLabel: string };
 
 export type MockPropertyView = {
   id: string;
@@ -126,6 +135,19 @@ const TAB_LABELS: Record<MockTabId, string> = {
   auction: "פרטי המכרז",
   documents: "מסמכים",
 };
+
+const TAB_SHORT_LABELS: Record<MockTabId, string> = {
+  overview: "סקירה",
+  legal: "משפטי",
+  location: "מיקום",
+  deals: "עסקאות",
+  auction: "מכרז",
+  documents: "מסמכים",
+};
+
+function tab(id: MockTabId): MockTab {
+  return { id, label: TAB_LABELS[id], shortLabel: TAB_SHORT_LABELS[id] };
+}
 
 const STATUSES = new Set<PropertyStatus>(["new", "pending_approval", "active", "closed", "not_relevant"]);
 
@@ -174,7 +196,7 @@ export function buildMockPropertyView(input: {
     typeLabel,
     city: property.city,
     street: streetName(property.address),
-    size: sizeStat ? `${formatQuantity(sizeStat.value)} ${sizeStat.label}` : null,
+    size: sizeStat ? glueUnits(`${formatQuantity(sizeStat.value)} ${sizeStat.label}`) : null,
     rooms: rooms != null ? formatQuantity(rooms) : null,
     auction: auctionLine,
   };
@@ -207,12 +229,12 @@ export function buildMockPropertyView(input: {
 
   const hasOverview = keyFacts.length > 0 || featureCells.length > 0 || extras.length > 0 || stats.length >= 2;
   const tabs: MockTab[] = [];
-  if (hasOverview) tabs.push({ id: "overview", label: TAB_LABELS.overview });
-  if (legal.state !== "hidden") tabs.push({ id: "legal", label: TAB_LABELS.legal });
-  if (location) tabs.push({ id: "location", label: TAB_LABELS.location });
-  if (deals) tabs.push({ id: "deals", label: TAB_LABELS.deals });
-  if (auction) tabs.push({ id: "auction", label: TAB_LABELS.auction });
-  if (documents) tabs.push({ id: "documents", label: TAB_LABELS.documents });
+  if (hasOverview) tabs.push(tab("overview"));
+  if (legal.state !== "hidden") tabs.push(tab("legal"));
+  if (location) tabs.push(tab("location"));
+  if (deals) tabs.push(tab("deals"));
+  if (auction) tabs.push(tab("auction"));
+  if (documents) tabs.push(tab("documents"));
 
   const fallback = tabs[0]?.id ?? "overview";
   const requested = tabs.some((tab) => tab.id === input.requestedTab) ? (input.requestedTab as MockTabId) : fallback;
@@ -222,7 +244,7 @@ export function buildMockPropertyView(input: {
     id: property.id,
     heading,
     headingMain: titleParts.main,
-    headingNote: titleParts.parcelNote,
+    headingNote: parcelNoteBesideFacts(titleParts.parcelNote, keyFacts),
     documentTitle,
     badge: `מכירה בכינוס נכסים · ${typeLabel}`,
     keyFacts,
@@ -240,6 +262,14 @@ export function buildMockPropertyView(input: {
     tabs,
     activeTab,
   };
+}
+
+function parcelNoteBesideFacts(note: string | null, facts: readonly Fact[]): string | null {
+  if (!note) return null;
+  const parcel = facts.find((fact) => fact.label.startsWith("גוש"));
+  if (!parcel) return note;
+  const compact = (value: string) => value.replace(/[^\p{L}\p{N}]/gu, "");
+  return compact(note) === compact(parcel.value) ? null : note;
 }
 
 function overviewFacts(input: {
@@ -318,11 +348,14 @@ function priceRows(
   offers: ReturnType<typeof plotOffersFromNotes>,
 ): PriceRow[] {
   if (offers && offers.length >= 2) {
-    return offers.map((offer) => formatPlotOffer(offer));
+    return offers.map((offer) => {
+      const row = formatPlotOffer(offer);
+      return { label: glueUnits(row.label), value: glueUnits(row.value) };
+    });
   }
   const min = finite(details?.min_price) ?? (details ? null : finite(property.min_price));
   if (min == null) return [];
-  return [{ label: "מחיר מינימום", value: formatShekel(min) }];
+  return [{ label: "מחיר מינימום", value: glueUnits(formatShekel(min)) }];
 }
 
 function featureTable(features: MockPropertyDetails["features"] | null): Fact[] {
@@ -491,7 +524,7 @@ function dealsBody(
     summary: dealsSummary(property),
     medianAmount: money(property.median_amount),
     avgAmount: money(property.avg_amount),
-    ppsqm: ppsqmBlock(property),
+    ppsqm: ppsqmBlock(property, [...similar, ...same]),
     similar: similarBlock(property),
     estimate: estimateBlock(property, plotSized),
     sameParcel: sameParcelBlock(property),
@@ -516,21 +549,44 @@ function dealsSummary(property: MockProperty): string | null {
 }
 
 function money(value: number | null): string | null {
-  return finite(value) == null ? null : formatShekel(value as number);
+  return finite(value) == null ? null : glueUnits(formatShekel(value as number));
 }
 
-function ppsqmBlock(property: MockProperty): DealsBody["ppsqm"] {
+function ppsqmBlock(property: MockProperty, comps: readonly MockComp[]): DealsBody["ppsqm"] {
   const median = finite(property.median_ppsqm);
   if (median == null) return null;
   const low = finite(property.p25_ppsqm);
   const high = finite(property.p75_ppsqm);
-  const marker = low != null && high != null && high > low ? Math.min(1, Math.max(0, (median - low) / (high - low))) : null;
+  const placed = low != null && high != null ? ppsqmPlacement(median, low, high, comps) : null;
   return {
-    median: formatShekelPerSqm(median),
-    low: low == null ? null : formatShekelPerSqm(low),
-    high: high == null ? null : formatShekelPerSqm(high),
-    marker,
+    median: glueUnits(formatShekelPerSqm(median)),
+    low: low == null ? null : glueUnits(formatShekelPerSqm(low)),
+    high: high == null ? null : glueUnits(formatShekelPerSqm(high)),
+    bandStart: placed?.bandStart ?? null,
+    bandEnd: placed?.bandEnd ?? null,
+    marker: placed?.marker ?? null,
   };
+}
+
+/**
+ * Track is the comps' ₪/m² min–max when those exist, otherwise a quarter of the
+ * interquartile range past each end. The scale always includes p25, p75, and the median.
+ */
+function ppsqmPlacement(
+  median: number,
+  low: number,
+  high: number,
+  comps: readonly MockComp[],
+): { bandStart: number; bandEnd: number; marker: number } | null {
+  const samples = comps.map((comp) => finite(comp.price_per_sqm)).filter((value): value is number => value != null && value > 0);
+  const iqr = high - low;
+  let scaleMin = samples.length > 0 ? Math.min(...samples) : low - 0.25 * iqr;
+  let scaleMax = samples.length > 0 ? Math.max(...samples) : high + 0.25 * iqr;
+  scaleMin = Math.min(scaleMin, low, median);
+  scaleMax = Math.max(scaleMax, high, median);
+  if (!(scaleMax > scaleMin)) return null;
+  const place = (value: number) => Math.min(1, Math.max(0, (value - scaleMin) / (scaleMax - scaleMin)));
+  return { bandStart: place(low), bandEnd: place(high), marker: place(median) };
 }
 
 function similarBlock(property: MockProperty): DealsBody["similar"] {
@@ -544,7 +600,7 @@ function similarBlock(property: MockProperty): DealsBody["similar"] {
 }
 
 function moneyPerSqm(value: number | null): string | null {
-  return finite(value) == null ? null : formatShekelPerSqm(value as number);
+  return finite(value) == null ? null : glueUnits(formatShekelPerSqm(value as number));
 }
 
 function estimateBlock(property: MockProperty, plotSized: boolean): EstimateBlock {
@@ -556,7 +612,7 @@ function estimateBlock(property: MockProperty, plotSized: boolean): EstimateBloc
     ratio != null && finite(property.min_price) != null
       ? `מחיר המינימום הוא ${new Intl.NumberFormat("he-IL", { style: "percent", maximumFractionDigits: 0 }).format(ratio)} מההערכה הגסה.`
       : null;
-  return { state: "open", label: ESTIMATE_LABEL, amount: formatShekel(amount), note: ESTIMATE_NOTE, gap };
+  return { state: "open", label: ESTIMATE_LABEL, amount: glueUnits(formatShekel(amount)), note: ESTIMATE_NOTE, gap };
 }
 
 function sameParcelBlock(property: MockProperty): DealsBody["sameParcel"] {
@@ -578,10 +634,10 @@ function compRow(comp: MockComp): CompRow {
   return {
     key: `${comp.comp_type}-${comp.rank}`,
     date: formatDotDate(comp.deal_date) ?? comp.deal_date,
-    amount: formatShekel(comp.deal_amount),
-    area: area != null && area > 0 ? formatSqm(area) : null,
+    amount: glueUnits(formatShekel(comp.deal_amount)),
+    area: area != null && area > 0 ? glueUnits(formatSqm(area)) : null,
     rooms: rooms != null && rooms > 0 ? `${formatQuantity(rooms)} חדרים` : null,
-    ppsqm: formatShekelPerSqm(comp.price_per_sqm),
+    ppsqm: glueUnits(formatShekelPerSqm(comp.price_per_sqm)),
     nature: textOrNull(comp.deal_nature),
     distance: distance != null && distance > 0 ? `${formatCount(distance)} מ׳` : null,
   };

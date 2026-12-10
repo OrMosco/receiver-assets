@@ -104,14 +104,26 @@ export function normalizedTimestamp(iso: string): string | null {
 /** Pull a גוש/חלקה parenthesis onto its own line so a closing paren cannot wrap alone. */
 export function splitParcelTitle(title: string): { main: string; parcelNote: string | null } {
   const match = title.match(/\(([^)]*(?:גוש|חלקה)[^)]*)\)/);
-  if (!match || match.index == null) return { main: title.trim(), parcelNote: null };
+  if (!match || match.index == null) return { main: glueUnits(title.trim()), parcelNote: null };
   const parcelNote = match[1]?.trim() || null;
-  const main = `${title.slice(0, match.index)}${title.slice(match.index + match[0].length)}`
-    .replace(/\s{2,}/g, " ")
-    .replace(/[,\s]+$/g, "")
-    .replace(/^[,\s]+/g, "")
-    .trim();
-  return { main: main || title.trim(), parcelNote };
+  const before = title.slice(0, match.index).replace(/[\s]*[-–—,:]+\s*$/u, "").trim();
+  const after = title.slice(match.index + match[0].length).replace(/^\s*[-–—,:]+\s*/u, "").trim();
+  const main = glueUnits(
+    [before, after].filter(Boolean).join(" ").replace(/\s{2,}/g, " ").replace(/[\s]*[-–—,:]+\s*$/u, "").trim(),
+  );
+  return { main: main || glueUnits(title.trim()), parcelNote };
+}
+
+const NBSP = "\u00A0";
+
+/** Keep a number with כ-, ₪, or מ״ר so the unit does not wrap onto the next line. */
+export function glueUnits(text: string): string {
+  return text
+    .replace(/(\d[\d.,]*)\s+(מ["״׳']?ר)/g, `$1${NBSP}$2`)
+    .replace(/\s+(למ["״׳']?ר)/g, `${NBSP}$1`)
+    .replace(/(₪)\s+(\d)/g, `$1${NBSP}$2`)
+    .replace(/(\d[\d.,]*)\s+(₪)/g, `$1${NBSP}$2`)
+    .replace(/(כ-)\s+(\d)/g, `$1${NBSP}$2`);
 }
 
 export function genericTitle(input: {
@@ -133,7 +145,7 @@ export function genericTitle(input: {
     const unit = input.area.kind === "plot" ? "מ״ר מגרש" : "מ״ר";
     head = `${head}, ${formatQuantity(input.area.value)} ${unit}`;
   }
-  return input.city ? `${head} · ${input.city}` : head;
+  return glueUnits(input.city ? `${head} · ${input.city}` : head);
 }
 
 /** Street only, without a house number or the city. */

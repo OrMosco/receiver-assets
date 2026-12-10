@@ -4,7 +4,7 @@ import { describe, it } from "node:test";
 import type { MockPropertyDetails } from "../../mocks/property-page/details.ts";
 import { DEMO_LISTING_IDS, type MockComp, type MockProperty } from "../../mocks/property-page/types.ts";
 import { parseAccessMode, MOCK_PAGE_LOCKED_BY_DEFAULT } from "./locks.ts";
-import { redactPersonal, formatDotDate, publicAddress, splitParcelTitle, streetName, floorIsAmbiguous, sizeIsPlot } from "./text.ts";
+import { redactPersonal, formatDotDate, glueUnits, publicAddress, splitParcelTitle, streetName, floorIsAmbiguous, sizeIsPlot } from "./text.ts";
 import { buildMockPropertyView } from "./view.ts";
 
 const dir = new URL("../../mocks/property-page/", import.meta.url);
@@ -80,6 +80,17 @@ describe("text helpers", () => {
     const holon = splitParcelTitle('דירת 5 חדרים, מכרז 7/2026 (גוש 6874 חלקה 99)');
     assert.equal(holon.parcelNote, "גוש 6874 חלקה 99");
     assert.equal(holon.main.includes(")"), false);
+    const nir = splitParcelTitle("דירה בקומה א' (גוש 6712 חלקה 254/4) - מכירה ע\"י ב\"כ הבעלים");
+    assert.equal(nir.main.endsWith("-"), false);
+    assert.equal(nir.main.includes(" -"), false);
+    assert.match(nir.main, /דירה בקומה א'/);
+    assert.match(nir.main, /מכירה/);
+  });
+
+  it("glues a number to מ״ר and ₪", () => {
+    assert.equal(glueUnits('כ-118 מ"ר').includes("118 מ"), false);
+    assert.equal(glueUnits('כ-118 מ"ר').includes("118\u00A0מ"), true);
+    assert.equal(glueUnits("3,245,000 ₪").includes("000 ₪"), false);
   });
 });
 
@@ -96,6 +107,9 @@ describe("mock property view", () => {
     assert.equal(opened.legal.state, "hidden");
     assert.equal(opened.documents, null);
     assert.equal(opened.tabs.some((tab) => tab.id === "documents"), false);
+    assert.equal(opened.headingNote, null);
+    assert.equal(opened.headingMain.includes("גוש"), false);
+    assert.equal(opened.tabs.find((tab) => tab.id === "deals")?.shortLabel, "עסקאות");
     assert.equal(opened.features.some((cell) => cell.label === "חניה"), true);
     assert.equal(opened.features.some((cell) => cell.label === "מרפסת"), false);
     assert.equal(JSON.stringify(opened.tabs).includes("קרדיט"), false);
@@ -113,6 +127,12 @@ describe("mock property view", () => {
     if (opened.deals.estimate.state !== "open") return;
     assert.equal(opened.deals.estimate.label, "הערכה גסה לפי עסקאות באזור");
     assert.match(opened.deals.estimate.note, /אינה שומת שמאי/);
+    assert.ok(opened.deals.ppsqm);
+    if (opened.deals.ppsqm?.bandStart != null && opened.deals.ppsqm.bandEnd != null && opened.deals.ppsqm.marker != null) {
+      assert.ok(opened.deals.ppsqm.bandStart <= opened.deals.ppsqm.marker);
+      assert.ok(opened.deals.ppsqm.marker <= opened.deals.ppsqm.bandEnd);
+      assert.ok(opened.deals.ppsqm.bandEnd <= 1);
+    }
     assert.equal(opened.deals.similarComps.length, 5);
     assert.equal(opened.deals.sameParcel.state, "none");
     assert.equal(opened.deals.similarComps[0]?.rooms, "5 חדרים");

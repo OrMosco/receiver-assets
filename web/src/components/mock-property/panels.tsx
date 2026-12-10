@@ -157,7 +157,15 @@ function DealsBody({ body }: { body: DealsBody }) {
       {body.ppsqm ? (
         <div>
           <Metric label="חציון מחיר למ״ר" value={body.ppsqm.median} />
-          {body.ppsqm.low && body.ppsqm.high ? <RangeBar low={body.ppsqm.low} high={body.ppsqm.high} marker={body.ppsqm.marker} /> : null}
+          {body.ppsqm.low && body.ppsqm.high ? (
+            <RangeBar
+              low={body.ppsqm.low}
+              high={body.ppsqm.high}
+              bandStart={body.ppsqm.bandStart}
+              bandEnd={body.ppsqm.bandEnd}
+              marker={body.ppsqm.marker}
+            />
+          ) : null}
         </div>
       ) : null}
       {body.similar ? (
@@ -184,30 +192,40 @@ function Metric({ label, value }: { label: string; value: string }) {
   );
 }
 
-function RangeBar({ low, high, marker }: { low: string; high: string; marker: number | null }) {
-  const segmentStart = 16;
-  const segmentWidth = 68;
-  const t = marker == null ? 0.5 : Math.min(1, Math.max(0, marker));
-  const mark = segmentStart + t * segmentWidth;
+function RangeBar({
+  low,
+  high,
+  bandStart,
+  bandEnd,
+  marker,
+}: {
+  low: string;
+  high: string;
+  bandStart: number | null;
+  bandEnd: number | null;
+  marker: number | null;
+}) {
+  if (bandStart == null || bandEnd == null || !(bandEnd > bandStart)) return null;
+  const start = bandStart * 100;
+  const width = (bandEnd - bandStart) * 100;
+  const mark = (marker ?? (bandStart + bandEnd) / 2) * 100;
   return (
     <div className="mt-3 w-full max-w-90">
       <div className="relative h-3" role="img" aria-label={`טווח ${low} עד ${high}`}>
         <div className="absolute inset-x-0 top-1 h-2 rounded-full border border-border bg-secondary" />
-        <div
-          className="absolute top-1 h-2 rounded-full bg-primary/35"
-          style={{ insetInlineStart: `${segmentStart}%`, width: `${segmentWidth}%` }}
-        />
+        <div className="absolute top-1 h-2 rounded-full bg-primary/35" style={{ insetInlineStart: `${start}%`, width: `${width}%` }} />
         <div
           className="absolute top-0 size-3 rounded-full border-2 border-surface bg-primary ltr:-translate-x-1/2 rtl:translate-x-1/2"
           style={{ insetInlineStart: `${mark}%` }}
         />
       </div>
-      <div
-        className="mt-1 flex justify-between text-caption tabular-nums text-muted"
-        style={{ paddingInlineStart: `${segmentStart}%`, paddingInlineEnd: `${100 - segmentStart - segmentWidth}%` }}
-      >
-        <span dir="ltr">{low}</span>
-        <span dir="ltr">{high}</span>
+      <div className="relative mt-1 h-5 text-caption tabular-nums text-muted">
+        <span className="absolute" dir="ltr" style={{ insetInlineStart: `${start}%` }}>
+          {low}
+        </span>
+        <span className="absolute" dir="ltr" style={{ insetInlineEnd: `${100 - start - width}%` }}>
+          {high}
+        </span>
       </div>
     </div>
   );

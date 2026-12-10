@@ -25,7 +25,9 @@ export function PropertyTabs({
   useEffect(() => {
     const scroller = scrollerRef.current;
     const tab = document.getElementById(`mock-tab-${active}`);
-    if (scroller && tab) {
+    if (!scroller || !tab) return;
+    const desktop = window.matchMedia("(min-width: 40rem)").matches;
+    if (desktop) {
       const tabBox = tab.getBoundingClientRect();
       const box = scroller.getBoundingClientRect();
       const fullyVisible = tabBox.left >= box.left + 12 && tabBox.right <= box.right - 12;
@@ -35,7 +37,7 @@ export function PropertyTabs({
     }
     if (!fromKeys.current) return;
     fromKeys.current = false;
-    tab?.focus();
+    tab.focus();
   }, [active]);
 
   function select(tab: MockTabId, keyboard: boolean) {
@@ -61,12 +63,12 @@ export function PropertyTabs({
   return (
     <div>
       <div className="sticky top-header z-30 min-w-0">
-        <div className="relative -mx-4 min-w-0 sm:-mx-6">
+        <div className="relative min-w-0 sm:-mx-6">
           <div
             ref={scrollerRef}
             role="tablist"
             aria-label="כרטיסיות הנכס"
-            className="flex w-full min-w-0 snap-x snap-mandatory gap-1 overflow-x-auto overscroll-x-contain scroll-px-6 px-4 no-scrollbar sm:px-6"
+            className="flex w-full min-w-0 flex-wrap gap-2 sm:flex-nowrap sm:gap-1 sm:overflow-x-auto sm:overscroll-x-contain sm:snap-x sm:snap-mandatory sm:scroll-px-6 sm:px-6 no-scrollbar"
             onKeyDown={onKeyDown}
           >
             {tabs.map((tab) => {
@@ -81,17 +83,20 @@ export function PropertyTabs({
                   aria-controls={`mock-panel-${tab.id}`}
                   tabIndex={selected ? 0 : -1}
                   onClick={() => select(tab.id, false)}
-                  className={`inline-flex shrink-0 snap-start items-center whitespace-nowrap border-b-2 px-3 py-3 text-button focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                    selected ? "border-primary text-primary" : "border-transparent text-muted hover:text-title"
+                  className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-lg border px-3 py-2 text-button focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:snap-start sm:rounded-none sm:border-x-0 sm:border-t-0 sm:px-3 sm:py-3 ${
+                    selected
+                      ? "border-primary bg-primary text-primary-foreground sm:border-b-2 sm:bg-transparent sm:text-primary"
+                      : "border-border bg-card text-foreground sm:border-b-2 sm:border-transparent sm:bg-transparent sm:text-muted sm:hover:text-title"
                   }`}
                 >
-                  {tab.label}
+                  <span className="sm:hidden">{tab.shortLabel}</span>
+                  <span className="hidden sm:inline">{tab.label}</span>
                 </button>
               );
             })}
           </div>
-          <div aria-hidden className="pointer-events-none absolute inset-y-0 left-0 w-6 bg-gradient-to-r from-surface to-transparent" />
-          <div aria-hidden className="pointer-events-none absolute inset-y-0 right-0 w-6 bg-gradient-to-l from-surface to-transparent" />
+          <div aria-hidden className="pointer-events-none absolute inset-y-0 left-0 hidden w-6 bg-gradient-to-r from-surface to-transparent sm:block" />
+          <div aria-hidden className="pointer-events-none absolute inset-y-0 right-0 hidden w-6 bg-gradient-to-l from-surface to-transparent sm:block" />
         </div>
       </div>
       <div role="tabpanel" id={`mock-panel-${active}`} aria-labelledby={`mock-tab-${active}`} className="pt-5" tabIndex={0}>
