@@ -169,12 +169,18 @@ export interface ParcelFeatureCollection {
   features: ParcelFeature[];
 }
 
-/** Demo cases for the mock (see data-notes.md). */
+/** Demo cases for the mock (see data-notes.md and property-details-coverage.md). */
 export const DEMO_LISTING_IDS = {
-  /** Holon, Moshe Rinat 14: polygon + full area stats + similar comps. */
+  /** Petah Tikva, Nir 17: fullest appraisal — features, legal, documents, floor, parcel. */
+  rich: "9a64b132-7d79-4fe2-b029-5bb1b69ef625",
+  /** Holon, Moshe Rinat 14: sparse sheet, polygon, area stats, rough estimate. */
   full: "0b2dc1f8-3af9-4116-b3f5-1cd76b3c1dbc",
   /** Petah Tikva, Leon Blum 2: no polygon, no coordinates, no deals. */
   noPolygon: "ae56410d-e1fa-4016-b4af-8b765d7dcdb0",
   /** Had Nes: has polygon, no area deals and no same-parcel deals. */
   noDeals: "435695de-d205-4ad0-9ce4-d1edd0ccf56d",
+  /** Mazkeret Batya: same-parcel deals, plus an appraisal. */
+  sameParcel: "09999c49-ccf5-4ed2-946b-25a0d7269cfa",
+  /** Modiin: parcel polygon is a point match, so the shown gush/helka is the parcel's. */
+  approximate: "6e71e826-f877-4db1-8bdc-2094981956c8",
 } as const;

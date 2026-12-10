@@ -1,4 +1,10 @@
-import type { CircleLayerSpecification, ExpressionSpecification, SymbolLayerSpecification } from "mapbox-gl";
+import type {
+  CircleLayerSpecification,
+  ExpressionSpecification,
+  FillLayerSpecification,
+  LineLayerSpecification,
+  SymbolLayerSpecification,
+} from "mapbox-gl";
 import { HEBREW_FONT } from "@/lib/map/hebrew-labels";
 
 /** Screen pixels. Not a zoom expression, so the dot stays the same size at every zoom. */
@@ -25,6 +31,23 @@ export type MapColors = {
   surface: string;
   onPrimary: string;
 };
+
+/** Parcel fill on the property-page mock. Low enough that the basemap stays readable. */
+export const PARCEL_FILL_OPACITY = 0.18;
+
+export function parcelFillPaint(colors: MapColors): FillLayerSpecification["paint"] {
+  return {
+    "fill-color": colors.primary,
+    "fill-opacity": PARCEL_FILL_OPACITY,
+  };
+}
+
+export function parcelLinePaint(colors: MapColors): LineLayerSpecification["paint"] {
+  return {
+    "line-color": colors.primary,
+    "line-width": 2,
+  };
+}
 
 export function pointCirclePaint(colors: MapColors, selectedId: string | null): CircleLayerSpecification["paint"] {
   const strokeWidth = [
