@@ -114,6 +114,53 @@ export function splitParcelTitle(title: string): { main: string; parcelNote: str
   return { main: main || glueUnits(title.trim()), parcelNote };
 }
 
+export type ParcelNumbers = { gush: string; helka: string; sub: string | null };
+
+/** גוש, חלקה, and תת-חלקה, including the "254/4" form. */
+export function parseParcelNumbers(text: string): ParcelNumbers | null {
+  const gush = /גוש\s*(\d+)/.exec(text);
+  const helka = /(?<!תת[-\s]?)חלקה\s*(\d+)(?:\s*\/\s*(\d+))?/.exec(text);
+  if (!gush?.[1] || !helka?.[1]) return null;
+  const subWord = /תת[-\s]?חלקה\s*(\d+)/.exec(text);
+  return { gush: gush[1], helka: helka[1], sub: subWord?.[1] ?? helka[2] ?? null };
+}
+
+/** Same גוש and חלקה. A missing תת-חלקה on one side still counts as the same parcel. */
+export function sameParcelNumbers(left: string, right: string): boolean {
+  const a = parseParcelNumbers(left);
+  const b = parseParcelNumbers(right);
+  if (!a || !b || a.gush !== b.gush || a.helka !== b.helka) return false;
+  return a.sub == null || b.sub == null || a.sub === b.sub;
+}
+
+/** Drop the parcel identity from a title note and keep anything else, such as a plot number. */
+export function parcelNoteRemainder(note: string): { plot: string | null; rest: string | null } {
+  const plot = /מגרש\s*(\d+)/.exec(note);
+  const rest = note
+    .replace(/גוש\s*\d+/g, "")
+    .replace(/תת[-\s]?חלקה\s*\d+/g, "")
+    .replace(/(?<!תת[-\s]?)חלקה\s*\d+(?:\s*\/\s*\d+)?/g, "")
+    .replace(/מגרש\s*\d+/g, "")
+    .replace(/[\s,،\-–—:]+/g, " ")
+    .trim();
+  return { plot: plot?.[1] ?? null, rest: rest || null };
+}
+
+/**
+ * Endpoint captions are centered on the band. They fit when that does not
+ * push them off a narrow track or into each other.
+ */
+export function rangeEndsFit(bandStart: number, bandEnd: number, low: string, high: string): boolean {
+  const track = 300;
+  const char = 11.5 * 0.65;
+  const lowWidth = low.length * char;
+  const highWidth = high.length * char;
+  const gap = (bandEnd - bandStart) * track;
+  if (bandStart * track < lowWidth / 2) return false;
+  if ((1 - bandEnd) * track < highWidth / 2) return false;
+  return gap >= (lowWidth + highWidth) / 2 + 8;
+}
+
 const NBSP = "\u00A0";
 
 /** Keep a number with כ-, ₪, or מ״ר so the unit does not wrap onto the next line. */

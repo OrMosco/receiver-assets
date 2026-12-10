@@ -60,6 +60,8 @@ export function PropertyTabs({
     if (tab) select(tab.id, true);
   }
 
+  const columns = tabs.length === 4 || tabs.length === 2 ? "grid-cols-2" : tabs.length <= 1 ? "grid-cols-1" : "grid-cols-3";
+
   return (
     <div>
       <div className="sticky top-header z-30 min-w-0">
@@ -68,7 +70,7 @@ export function PropertyTabs({
             ref={scrollerRef}
             role="tablist"
             aria-label="כרטיסיות הנכס"
-            className="flex w-full min-w-0 flex-wrap gap-2 sm:flex-nowrap sm:gap-1 sm:overflow-x-auto sm:overscroll-x-contain sm:snap-x sm:snap-mandatory sm:scroll-px-6 sm:px-6 no-scrollbar"
+            className={`grid w-full min-w-0 gap-2 sm:flex sm:flex-nowrap sm:gap-1 sm:overflow-x-auto sm:overscroll-x-contain sm:snap-x sm:snap-mandatory sm:scroll-px-6 sm:px-6 no-scrollbar ${columns}`}
             onKeyDown={onKeyDown}
           >
             {tabs.map((tab) => {
@@ -83,7 +85,7 @@ export function PropertyTabs({
                   aria-controls={`mock-panel-${tab.id}`}
                   tabIndex={selected ? 0 : -1}
                   onClick={() => select(tab.id, false)}
-                  className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-lg border px-3 py-2 text-button focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:snap-start sm:rounded-none sm:border-x-0 sm:border-t-0 sm:px-3 sm:py-3 ${
+                  className={`inline-flex w-full min-w-0 items-center justify-center whitespace-nowrap rounded-lg border px-2 py-2 text-button focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-auto sm:shrink-0 sm:snap-start sm:justify-start sm:rounded-none sm:border-x-0 sm:border-t-0 sm:px-3 sm:py-3 ${
                     selected
                       ? "border-primary bg-primary text-primary-foreground sm:border-b-2 sm:bg-transparent sm:text-primary"
                       : "border-border bg-card text-foreground sm:border-b-2 sm:border-transparent sm:bg-transparent sm:text-muted sm:hover:text-title"

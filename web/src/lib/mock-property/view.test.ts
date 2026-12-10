@@ -4,7 +4,7 @@ import { describe, it } from "node:test";
 import type { MockPropertyDetails } from "../../mocks/property-page/details.ts";
 import { DEMO_LISTING_IDS, type MockComp, type MockProperty } from "../../mocks/property-page/types.ts";
 import { parseAccessMode, MOCK_PAGE_LOCKED_BY_DEFAULT } from "./locks.ts";
-import { redactPersonal, formatDotDate, glueUnits, publicAddress, splitParcelTitle, streetName, floorIsAmbiguous, sizeIsPlot } from "./text.ts";
+import { redactPersonal, formatDotDate, glueUnits, parcelNoteRemainder, publicAddress, rangeEndsFit, sameParcelNumbers, splitParcelTitle, streetName, floorIsAmbiguous, sizeIsPlot } from "./text.ts";
 import { buildMockPropertyView } from "./view.ts";
 
 const dir = new URL("../../mocks/property-page/", import.meta.url);
@@ -92,6 +92,15 @@ describe("text helpers", () => {
     assert.equal(glueUnits('כ-118 מ"ר').includes("118\u00A0מ"), true);
     assert.equal(glueUnits("3,245,000 ₪").includes("000 ₪"), false);
   });
+
+  it("treats 254/4 and תת-חלקה 4 as the same parcel and keeps a plot number", () => {
+    assert.equal(sameParcelNumbers("גוש 6712 חלקה 254/4", "גוש 6712 חלקה 254 תת-חלקה 4"), true);
+    assert.equal(sameParcelNumbers("גוש 201045 חלקה 121, מגרש 334", "גוש 201045 חלקה 121"), true);
+    assert.equal(sameParcelNumbers("גוש 1 חלקה 2", "גוש 1 חלקה 3"), false);
+    assert.deepEqual(parcelNoteRemainder("גוש 201045 חלקה 121, מגרש 334"), { plot: "334", rest: null });
+    assert.equal(rangeEndsFit(0, 0.67, "26,794 ₪", "32,201 ₪"), false);
+    assert.equal(rangeEndsFit(0.15, 0.85, "1", "2"), true);
+  });
 });
 
 describe("mock property view", () => {
@@ -132,6 +141,8 @@ describe("mock property view", () => {
       assert.ok(opened.deals.ppsqm.bandStart <= opened.deals.ppsqm.marker);
       assert.ok(opened.deals.ppsqm.marker <= opened.deals.ppsqm.bandEnd);
       assert.ok(opened.deals.ppsqm.bandEnd <= 1);
+      assert.match(opened.deals.ppsqm.rangeLine ?? "", /26,794–32,201/);
+      assert.match(opened.deals.ppsqm.medianMark ?? "", /29,336/);
     }
     assert.equal(opened.deals.similarComps.length, 5);
     assert.equal(opened.deals.sameParcel.state, "none");
@@ -159,7 +170,8 @@ describe("mock property view", () => {
     assert.equal(view.tabs[0]?.id, "overview");
     assert.ok(view.keyFacts.some((fact) => fact.label === "עיר" && fact.value === "חד נס"));
     assert.ok(view.keyFacts.some((fact) => fact.value.includes("גוש 201045")));
-    assert.equal(view.headingNote?.includes(")"), false);
+    assert.equal(view.headingNote, null);
+    assert.ok(view.keyFacts.some((fact) => fact.label === "מגרש" && fact.value === "334"));
   });
 
   it("uses the parcel gush for a point match", () => {
@@ -180,6 +192,9 @@ describe("mock property view", () => {
     assert.ok(opened.documents && opened.documents.names.length > 1);
     assert.equal(JSON.stringify(opened.documents).includes("http"), false);
     assert.match(JSON.stringify(opened.auction?.receiver), /073-7505404/);
+    assert.equal(opened.headingNote, null);
+    assert.ok(opened.keyFacts.some((fact) => fact.value.includes("תת-חלקה 4")));
+    assert.equal(JSON.stringify(opened.keyFacts).includes("254/4"), false);
   });
 
   it("lists Mazkeret Batya same-parcel comps separately", () => {

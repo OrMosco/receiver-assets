@@ -25,6 +25,9 @@ import {
   redactPersonal,
   sizeIsPlot,
   glueUnits,
+  parcelNoteRemainder,
+  rangeEndsFit,
+  sameParcelNumbers,
   splitParcelTitle,
   streetName,
   violationLabel,
@@ -72,6 +75,13 @@ export type DealsBody = {
     median: string;
     low: string | null;
     high: string | null;
+    /** Compact ₪ figures for the captions on the bar. */
+    medianMark: string | null;
+    lowMark: string | null;
+    highMark: string | null;
+    /** "25,029–31,320 ₪ למ״ר" when the endpoint captions would collide. */
+    rangeLine: string | null;
+    endsFit: boolean;
     /** 0–1 on the track, from the scale minimum. */
     bandStart: number | null;
     bandEnd: number | null;
@@ -219,6 +229,7 @@ export function buildMockPropertyView(input: {
     auction: auctionLine,
     prices,
   });
+  const noted = notedParcel(titleParts.parcelNote, keyFacts);
   const featureCells = featureTable(features);
   const extras = featureExtras(features);
   const legal = legalView(details);
@@ -244,10 +255,10 @@ export function buildMockPropertyView(input: {
     id: property.id,
     heading,
     headingMain: titleParts.main,
-    headingNote: parcelNoteBesideFacts(titleParts.parcelNote, keyFacts),
+    headingNote: noted.note,
     documentTitle,
     badge: `מכירה בכינוס נכסים · ${typeLabel}`,
-    keyFacts,
+    keyFacts: noted.facts,
     basic,
     address,
     stats,
@@ -264,12 +275,17 @@ export function buildMockPropertyView(input: {
   };
 }
 
-function parcelNoteBesideFacts(note: string | null, facts: readonly Fact[]): string | null {
-  if (!note) return null;
+function notedParcel(note: string | null, facts: readonly Fact[]): { note: string | null; facts: Fact[] } {
+  if (!note) return { note: null, facts: [...facts] };
   const parcel = facts.find((fact) => fact.label.startsWith("גוש"));
-  if (!parcel) return note;
-  const compact = (value: string) => value.replace(/[^\p{L}\p{N}]/gu, "");
-  return compact(note) === compact(parcel.value) ? null : note;
+  if (!parcel || !sameParcelNumbers(note, parcel.value)) return { note, facts: [...facts] };
+  const extra = parcelNoteRemainder(note);
+  const next = [...facts];
+  if (extra.plot && !next.some((fact) => fact.label === "מגרש" || fact.value.includes(extra.plot as string))) {
+    const index = next.findIndex((fact) => fact.label.startsWith("גוש"));
+    next.splice(index + 1, 0, { label: "מגרש", value: extra.plot });
+  }
+  return { note: extra.rest, facts: next };
 }
 
 function overviewFacts(input: {
@@ -558,14 +574,28 @@ function ppsqmBlock(property: MockProperty, comps: readonly MockComp[]): DealsBo
   const low = finite(property.p25_ppsqm);
   const high = finite(property.p75_ppsqm);
   const placed = low != null && high != null ? ppsqmPlacement(median, low, high, comps) : null;
+  const lowMark = low == null ? null : shekelFigure(low);
+  const highMark = high == null ? null : shekelFigure(high);
+  const medianMark = shekelFigure(median);
   return {
     median: glueUnits(formatShekelPerSqm(median)),
     low: low == null ? null : glueUnits(formatShekelPerSqm(low)),
     high: high == null ? null : glueUnits(formatShekelPerSqm(high)),
+    medianMark: placed ? medianMark : null,
+    lowMark,
+    highMark,
+    rangeLine: low != null && high != null ? glueUnits(`${figureFormat.format(low)}–${figureFormat.format(high)} ₪ למ״ר`) : null,
+    endsFit: placed != null && lowMark != null && highMark != null ? rangeEndsFit(placed.bandStart, placed.bandEnd, lowMark, highMark) : false,
     bandStart: placed?.bandStart ?? null,
     bandEnd: placed?.bandEnd ?? null,
     marker: placed?.marker ?? null,
   };
+}
+
+const figureFormat = new Intl.NumberFormat("he-IL", { maximumFractionDigits: 0 });
+
+function shekelFigure(value: number): string {
+  return glueUnits(`${figureFormat.format(value)} ₪`);
 }
 
 /**

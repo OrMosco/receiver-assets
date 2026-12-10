@@ -161,6 +161,11 @@ function DealsBody({ body }: { body: DealsBody }) {
             <RangeBar
               low={body.ppsqm.low}
               high={body.ppsqm.high}
+              lowMark={body.ppsqm.lowMark}
+              highMark={body.ppsqm.highMark}
+              medianMark={body.ppsqm.medianMark}
+              rangeLine={body.ppsqm.rangeLine}
+              endsFit={body.ppsqm.endsFit}
               bandStart={body.ppsqm.bandStart}
               bandEnd={body.ppsqm.bandEnd}
               marker={body.ppsqm.marker}
@@ -195,12 +200,22 @@ function Metric({ label, value }: { label: string; value: string }) {
 function RangeBar({
   low,
   high,
+  lowMark,
+  highMark,
+  medianMark,
+  rangeLine,
+  endsFit,
   bandStart,
   bandEnd,
   marker,
 }: {
   low: string;
   high: string;
+  lowMark: string | null;
+  highMark: string | null;
+  medianMark: string | null;
+  rangeLine: string | null;
+  endsFit: boolean;
   bandStart: number | null;
   bandEnd: number | null;
   marker: number | null;
@@ -208,26 +223,56 @@ function RangeBar({
   if (bandStart == null || bandEnd == null || !(bandEnd > bandStart)) return null;
   const start = bandStart * 100;
   const width = (bandEnd - bandStart) * 100;
-  const mark = (marker ?? (bandStart + bandEnd) / 2) * 100;
+  const mark = marker ?? (bandStart + bandEnd) / 2;
+  const separate = endsFit && lowMark && highMark;
   return (
     <div className="mt-3 w-full max-w-90">
+      <div className="relative h-5 text-caption tabular-nums text-muted">
+        {medianMark ? <TrackCaption at={mark}>{medianMark}</TrackCaption> : null}
+      </div>
       <div className="relative h-3" role="img" aria-label={`טווח ${low} עד ${high}`}>
         <div className="absolute inset-x-0 top-1 h-2 rounded-full border border-border bg-secondary" />
         <div className="absolute top-1 h-2 rounded-full bg-primary/35" style={{ insetInlineStart: `${start}%`, width: `${width}%` }} />
         <div
           className="absolute top-0 size-3 rounded-full border-2 border-surface bg-primary ltr:-translate-x-1/2 rtl:translate-x-1/2"
-          style={{ insetInlineStart: `${mark}%` }}
+          style={{ insetInlineStart: `${mark * 100}%` }}
         />
       </div>
-      <div className="relative mt-1 h-5 text-caption tabular-nums text-muted">
-        <span className="absolute" dir="ltr" style={{ insetInlineStart: `${start}%` }}>
-          {low}
-        </span>
-        <span className="absolute" dir="ltr" style={{ insetInlineEnd: `${100 - start - width}%` }}>
-          {high}
-        </span>
-      </div>
+      {separate ? (
+        <div className="relative mt-1 h-5 text-caption tabular-nums text-muted">
+          <TrackCaption at={bandStart}>{lowMark}</TrackCaption>
+          <TrackCaption at={bandEnd}>{highMark}</TrackCaption>
+        </div>
+      ) : rangeLine ? (
+        <p className="mt-1 text-caption tabular-nums text-muted">
+          <bdi dir="ltr">{rangeLine}</bdi>
+        </p>
+      ) : null}
     </div>
+  );
+}
+
+/** A caption on the same inline-start scale as the band. dir=ltr stays inside the text. */
+function TrackCaption({ at, children }: { at: number; children: string }) {
+  const pct = Math.min(100, Math.max(0, at * 100));
+  if (pct <= 20) {
+    return (
+      <span className="absolute" style={{ insetInlineStart: `${pct}%` }}>
+        <bdi dir="ltr">{children}</bdi>
+      </span>
+    );
+  }
+  if (pct >= 80) {
+    return (
+      <span className="absolute" style={{ insetInlineEnd: `${100 - pct}%` }}>
+        <bdi dir="ltr">{children}</bdi>
+      </span>
+    );
+  }
+  return (
+    <span className="absolute ltr:-translate-x-1/2 rtl:translate-x-1/2" style={{ insetInlineStart: `${pct}%` }}>
+      <bdi dir="ltr">{children}</bdi>
+    </span>
   );
 }
 
