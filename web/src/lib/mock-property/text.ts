@@ -101,6 +101,19 @@ export function normalizedTimestamp(iso: string): string | null {
   return date ? date.toISOString() : null;
 }
 
+/** Pull a גוש/חלקה parenthesis onto its own line so a closing paren cannot wrap alone. */
+export function splitParcelTitle(title: string): { main: string; parcelNote: string | null } {
+  const match = title.match(/\(([^)]*(?:גוש|חלקה)[^)]*)\)/);
+  if (!match || match.index == null) return { main: title.trim(), parcelNote: null };
+  const parcelNote = match[1]?.trim() || null;
+  const main = `${title.slice(0, match.index)}${title.slice(match.index + match[0].length)}`
+    .replace(/\s{2,}/g, " ")
+    .replace(/[,\s]+$/g, "")
+    .replace(/^[,\s]+/g, "")
+    .trim();
+  return { main: main || title.trim(), parcelNote };
+}
+
 export function genericTitle(input: {
   propertyType: PropertyType;
   typeLabel: string;

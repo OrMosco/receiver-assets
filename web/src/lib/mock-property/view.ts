@@ -24,6 +24,7 @@ import {
   plotOffersFromNotes,
   redactPersonal,
   sizeIsPlot,
+  splitParcelTitle,
   streetName,
   violationLabel,
   yesNo,
@@ -95,6 +96,10 @@ export type MockPropertyView = {
   heading: string;
   documentTitle: string;
   badge: string;
+  headingMain: string;
+  headingNote: string | null;
+  /** Basics for the overview card. Present whenever the property has any of them. */
+  keyFacts: Fact[];
   basic: BasicCard;
   address: string | null;
   stats: Stat[];
@@ -161,6 +166,7 @@ export function buildMockPropertyView(input: {
   const documentTitle = mockDocumentTitle(property, details);
   const published = textOrNull(property.title);
   const heading = published ?? documentTitle;
+  const titleParts = splitParcelTitle(heading);
   const address = textOrNull(property.address) ?? property.city;
   const auctionLine = property.auction_at ? (auctionDateBlock(property.auction_at)?.dateLine ?? null) : null;
   const sizeStat = areas[0];
@@ -174,6 +180,23 @@ export function buildMockPropertyView(input: {
   };
 
   const prices = priceRows(details, property, offers);
+  const stats: Stat[] = [
+    ...(rooms != null ? [{ label: "חדרים", value: formatQuantity(rooms), suffix: null }] : []),
+    ...areas.map((area) => ({ label: area.label, value: formatQuantity(area.value), suffix: null })),
+    ...(floor ? [floor] : []),
+  ];
+  const parcelIdentity = shownParcel(property);
+  const keyFacts = overviewFacts({
+    typeLabel,
+    city: property.city,
+    street: basic.street,
+    size: basic.size,
+    roomsLabel: basic.rooms,
+    showSizeAndRoomsInFacts: stats.length < 2,
+    parcel: parcelIdentity,
+    auction: auctionLine,
+    prices,
+  });
   const featureCells = featureTable(features);
   const extras = featureExtras(features);
   const legal = legalView(details);
@@ -182,28 +205,30 @@ export function buildMockPropertyView(input: {
   const auction = auctionView(property, details);
   const documents = documentsView(details);
 
-  const tabs: MockTab[] = [{ id: "overview", label: TAB_LABELS.overview }];
+  const hasOverview = keyFacts.length > 0 || featureCells.length > 0 || extras.length > 0 || stats.length >= 2;
+  const tabs: MockTab[] = [];
+  if (hasOverview) tabs.push({ id: "overview", label: TAB_LABELS.overview });
   if (legal.state !== "hidden") tabs.push({ id: "legal", label: TAB_LABELS.legal });
   if (location) tabs.push({ id: "location", label: TAB_LABELS.location });
   if (deals) tabs.push({ id: "deals", label: TAB_LABELS.deals });
   if (auction) tabs.push({ id: "auction", label: TAB_LABELS.auction });
   if (documents) tabs.push({ id: "documents", label: TAB_LABELS.documents });
 
-  const requested = tabs.some((tab) => tab.id === input.requestedTab) ? (input.requestedTab as MockTabId) : "overview";
-  const activeTab = tabs.some((tab) => tab.id === requested) ? requested : tabs[0].id;
+  const fallback = tabs[0]?.id ?? "overview";
+  const requested = tabs.some((tab) => tab.id === input.requestedTab) ? (input.requestedTab as MockTabId) : fallback;
+  const activeTab = tabs.some((tab) => tab.id === requested) ? requested : fallback;
 
   return {
     id: property.id,
     heading,
+    headingMain: titleParts.main,
+    headingNote: titleParts.parcelNote,
     documentTitle,
     badge: `מכירה בכינוס נכסים · ${typeLabel}`,
+    keyFacts,
     basic,
     address,
-    stats: [
-      ...(rooms != null ? [{ label: "חדרים", value: formatQuantity(rooms), suffix: null }] : []),
-      ...areas.map((area) => ({ label: area.label, value: formatQuantity(area.value), suffix: null })),
-      ...(floor ? [floor] : []),
-    ],
+    stats,
     prices,
     features: featureCells,
     featureExtras: extras,
@@ -215,6 +240,34 @@ export function buildMockPropertyView(input: {
     tabs,
     activeTab,
   };
+}
+
+function overviewFacts(input: {
+  typeLabel: string;
+  city: string | null;
+  street: string | null;
+  size: string | null;
+  roomsLabel: string | null;
+  showSizeAndRoomsInFacts: boolean;
+  parcel: { line: string; approximate: boolean } | null;
+  auction: string | null;
+  prices: readonly PriceRow[];
+}): Fact[] {
+  const facts: Fact[] = [];
+  if (input.typeLabel) facts.push({ label: "סוג", value: input.typeLabel });
+  if (input.city) facts.push({ label: "עיר", value: input.city });
+  if (input.street && input.street !== input.city) facts.push({ label: "רחוב", value: input.street });
+  if (input.showSizeAndRoomsInFacts && input.size) facts.push({ label: "שטח", value: input.size });
+  if (input.showSizeAndRoomsInFacts && input.roomsLabel) facts.push({ label: "חדרים", value: input.roomsLabel });
+  if (input.parcel) {
+    facts.push({
+      label: input.parcel.approximate ? "גוש וחלקה, משוער" : "גוש וחלקה",
+      value: input.parcel.line,
+    });
+  }
+  if (input.auction) facts.push({ label: "מועד המכרז", value: input.auction });
+  for (const price of input.prices) facts.push(price);
+  return facts;
 }
 
 type AreaStat = { label: string; value: number; kind: "unit" | "plot" };

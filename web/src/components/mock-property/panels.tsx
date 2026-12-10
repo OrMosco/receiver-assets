@@ -22,22 +22,15 @@ function CardTitle({ id, icon, children }: { id: string; icon?: ReactNode; child
 
 export function OverviewPanel({ view }: { view: MockPropertyView }) {
   const showFeatures = view.features.length > 0 || view.featureExtras.length > 0;
+  const showHeadline = view.stats.length >= 2;
+  if (!showHeadline && view.keyFacts.length === 0 && !showFeatures) return null;
   return (
     <div className="space-y-6">
-      {view.stats.length > 0 || view.prices.length > 0 ? (
+      {showHeadline || view.keyFacts.length > 0 ? (
         <section className={card} aria-labelledby="facts-heading">
           <CardTitle id="facts-heading">נתונים מרכזיים</CardTitle>
-          {view.stats.length > 0 ? <StatRow stats={view.stats} /> : null}
-          {view.prices.length > 0 ? (
-            <div className="mt-5 space-y-4 border-t border-border pt-5">
-              {view.prices.map((price) => (
-                <div key={price.label}>
-                  <p className="text-meta text-muted">{price.label}</p>
-                  <p className="text-h1 tabular-nums text-title">{price.value}</p>
-                </div>
-              ))}
-            </div>
-          ) : null}
+          {showHeadline ? <StatRow stats={view.stats} /> : null}
+          {view.keyFacts.length > 0 ? <FactList rows={view.keyFacts} dividedFromAbove={showHeadline} /> : null}
         </section>
       ) : null}
       {showFeatures ? (
@@ -176,7 +169,7 @@ function DealsBody({ body }: { body: DealsBody }) {
       ) : null}
       <Estimate estimate={body.estimate} />
       <SameParcel block={body.sameParcel} />
-      {body.sameParcelComps.length > 0 ? <CompList title="עסקאות באותה חלקה" rows={body.sameParcelComps} /> : null}
+      {body.sameParcelComps.length > 0 ? <CompList rows={body.sameParcelComps} /> : null}
       {body.similarComps.length > 0 ? <CompList title="עסקאות דומות" rows={body.similarComps} /> : null}
     </>
   );
@@ -192,17 +185,30 @@ function Metric({ label, value }: { label: string; value: string }) {
 }
 
 function RangeBar({ low, high, marker }: { low: string; high: string; marker: number | null }) {
-  const x = marker == null ? null : Math.round(marker * 100);
+  const segmentStart = 16;
+  const segmentWidth = 68;
+  const t = marker == null ? 0.5 : Math.min(1, Math.max(0, marker));
+  const mark = segmentStart + t * segmentWidth;
   return (
-    <div className="mt-3">
-      <svg viewBox="0 0 100 8" className="h-2 w-full" role="img" aria-label={`טווח ${low} עד ${high}`}>
-        <rect x="0" y="1" width="100" height="6" rx="3" className="fill-secondary" />
-        {x != null ? <circle cx={x} cy="4" r="3.5" className="fill-primary" /> : null}
-      </svg>
-      <p className="mt-1 flex justify-between text-caption text-muted">
-        <span>{low}</span>
-        <span>{high}</span>
-      </p>
+    <div className="mt-3 w-full max-w-90">
+      <div className="relative h-3" role="img" aria-label={`טווח ${low} עד ${high}`}>
+        <div className="absolute inset-x-0 top-1 h-2 rounded-full border border-border bg-secondary" />
+        <div
+          className="absolute top-1 h-2 rounded-full bg-primary/35"
+          style={{ insetInlineStart: `${segmentStart}%`, width: `${segmentWidth}%` }}
+        />
+        <div
+          className="absolute top-0 size-3 rounded-full border-2 border-surface bg-primary ltr:-translate-x-1/2 rtl:translate-x-1/2"
+          style={{ insetInlineStart: `${mark}%` }}
+        />
+      </div>
+      <div
+        className="mt-1 flex justify-between text-caption tabular-nums text-muted"
+        style={{ paddingInlineStart: `${segmentStart}%`, paddingInlineEnd: `${100 - segmentStart - segmentWidth}%` }}
+      >
+        <span dir="ltr">{low}</span>
+        <span dir="ltr">{high}</span>
+      </div>
     </div>
   );
 }
@@ -232,10 +238,10 @@ function SameParcel({ block }: { block: DealsBody["sameParcel"] }) {
   );
 }
 
-function CompList({ title, rows }: { title: string; rows: readonly CompRow[] }) {
+function CompList({ title, rows }: { title?: string; rows: readonly CompRow[] }) {
   return (
     <div>
-      <h3 className="mb-2 text-h3 text-foreground">{title}</h3>
+      {title ? <h3 className="mb-2 text-h3 text-foreground">{title}</h3> : null}
       <ul className="divide-y divide-border">
         {rows.map((row) => (
           <li key={row.key} className="py-3">
@@ -251,13 +257,18 @@ function CompList({ title, rows }: { title: string; rows: readonly CompRow[] }) 
   );
 }
 
-function FactList({ rows }: { rows: readonly Fact[] }) {
+function FactList({ rows, dividedFromAbove = false }: { rows: readonly Fact[]; dividedFromAbove?: boolean }) {
   return (
     <dl>
-      {rows.map((row) => (
-        <div key={row.label} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-t border-border py-3 first:border-t-0">
+      {rows.map((row, index) => (
+        <div
+          key={row.label}
+          className={`flex flex-wrap items-baseline gap-x-3 gap-y-1 border-border py-3 ${index === 0 && !dividedFromAbove ? "" : "border-t"}`}
+        >
           <dt className="text-meta text-muted">{row.label}</dt>
-          <dd className="text-body font-medium text-foreground">{row.value}</dd>
+          <dd className="text-body font-medium text-foreground" dir={/^\d{2}\.\d{2}\.\d{4}/.test(row.value) ? "ltr" : undefined}>
+            {row.value}
+          </dd>
         </div>
       ))}
     </dl>

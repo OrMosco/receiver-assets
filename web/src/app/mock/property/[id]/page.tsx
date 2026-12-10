@@ -71,7 +71,8 @@ async function MockPropertyBody(props: { params: Promise<{ id: string }>; search
           <p>
             <span className="inline-flex h-6 items-center rounded-full bg-tint px-2.5 text-badge text-title">{view.badge}</span>
           </p>
-          <h1 className="text-display tracking-tight text-title">{view.heading}</h1>
+          <h1 className="text-balance text-display tracking-tight text-title">{view.headingMain}</h1>
+          {view.headingNote ? <p className="text-meta text-muted">{view.headingNote}</p> : null}
           {view.address ? (
             <p className="flex items-start gap-2 text-meta leading-6 text-muted">
               <MapPinIcon className="mt-1 h-4 w-4 shrink-0 text-primary" />

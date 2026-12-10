@@ -4,7 +4,7 @@ import { describe, it } from "node:test";
 import type { MockPropertyDetails } from "../../mocks/property-page/details.ts";
 import { DEMO_LISTING_IDS, type MockComp, type MockProperty } from "../../mocks/property-page/types.ts";
 import { parseAccessMode, MOCK_PAGE_LOCKED_BY_DEFAULT } from "./locks.ts";
-import { redactPersonal, formatDotDate, publicAddress, streetName, floorIsAmbiguous, sizeIsPlot } from "./text.ts";
+import { redactPersonal, formatDotDate, publicAddress, splitParcelTitle, streetName, floorIsAmbiguous, sizeIsPlot } from "./text.ts";
 import { buildMockPropertyView } from "./view.ts";
 
 const dir = new URL("../../mocks/property-page/", import.meta.url);
@@ -72,6 +72,15 @@ describe("text helpers", () => {
     assert.equal(publicAddress("כינור דויד, חד נס", "חד נס"), "כינור דויד, חד נס");
     assert.equal(publicAddress("שאול אביגור 27/4, ירושלים", "ירושלים"), "שאול אביגור, ירושלים");
   });
+
+  it("moves a gush parenthesis off the title so the closing paren cannot wrap alone", () => {
+    const hadNes = splitParcelTitle("נכס במושב חד נס (גוש 201045 חלקה 121, מגרש 334)");
+    assert.equal(hadNes.main, "נכס במושב חד נס");
+    assert.equal(hadNes.parcelNote, "גוש 201045 חלקה 121, מגרש 334");
+    const holon = splitParcelTitle('דירת 5 חדרים, מכרז 7/2026 (גוש 6874 חלקה 99)');
+    assert.equal(holon.parcelNote, "גוש 6874 חלקה 99");
+    assert.equal(holon.main.includes(")"), false);
+  });
 });
 
 describe("mock property view", () => {
@@ -116,15 +125,21 @@ describe("mock property view", () => {
     assert.equal(view.location, null);
     assert.equal(view.deals, null);
     assert.equal(view.activeTab, "overview");
-    assert.equal(JSON.stringify(view).includes("מפה"), false);
+    assert.ok(view.keyFacts.some((fact) => fact.label === "חדרים"));
+    assert.equal(view.stats.length < 2, true);
+    assert.equal(JSON.stringify(view.tabs).includes("מפה"), false);
   });
 
-  it("keeps Had Nes on the map and hides deals", () => {
+  it("keeps Had Nes on the map and gives the overview its known facts", () => {
     const view = viewOf(DEMO_LISTING_IDS.noDeals);
     assert.ok(view.location?.map?.parcel);
     assert.equal(view.deals, null);
     assert.equal(view.tabs.some((tab) => tab.id === "deals"), false);
     assert.equal(view.tabs.some((tab) => tab.id === "location"), true);
+    assert.equal(view.tabs[0]?.id, "overview");
+    assert.ok(view.keyFacts.some((fact) => fact.label === "עיר" && fact.value === "חד נס"));
+    assert.ok(view.keyFacts.some((fact) => fact.value.includes("גוש 201045")));
+    assert.equal(view.headingNote?.includes(")"), false);
   });
 
   it("uses the parcel gush for a point match", () => {
