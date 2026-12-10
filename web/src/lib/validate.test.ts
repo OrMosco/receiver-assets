@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   CONSENT_VERSION,
+  countAlertTargets,
   isConfirmToken,
   isLikelyBot,
   MAX_AREAS,
@@ -17,6 +18,9 @@ function raw(overrides: Partial<RawSubscribeInput> = {}): RawSubscribeInput {
     name: "",
     email: "Buyer@Example.com ",
     areaIds: [HAIFA],
+    regionIds: [],
+    municipalityIds: [],
+    municipalityRegions: [],
     propertyType: "",
     minPrice: "",
     maxPrice: "",
@@ -36,6 +40,8 @@ describe("alert signup input", () => {
       name: null,
       email: "buyer@example.com",
       areaIds: [HAIFA, ACRE],
+      regionIds: [],
+      municipalityIds: [],
       propertyType: null,
       minPrice: null,
       maxPrice: null,
@@ -88,6 +94,60 @@ describe("alert signup input", () => {
       `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
     );
     assert.equal(parseSubscribeInput(raw({ areaIds: many })).ok, false);
+  });
+
+  it("accepts a region or a municipality without a city, and caps the combined targets at 30", () => {
+    const regionOnly = parseSubscribeInput(raw({ areaIds: [], regionIds: ["haifa"] }));
+    assert.equal(regionOnly.ok, true);
+    if (regionOnly.ok) assert.deepEqual(regionOnly.value.regionIds, ["haifa"]);
+
+    const municipalityOnly = parseSubscribeInput(raw({ areaIds: [], municipalityIds: [HAIFA] }));
+    assert.equal(municipalityOnly.ok, true);
+    if (municipalityOnly.ok) assert.deepEqual(municipalityOnly.value.municipalityIds, [HAIFA]);
+
+    const mixed = parseSubscribeInput(
+      raw({ areaIds: [HAIFA], regionIds: ["tel_aviv"], municipalityIds: [ACRE] }),
+    );
+    assert.equal(mixed.ok, true);
+
+    const none = parseSubscribeInput(raw({ areaIds: [], regionIds: [], municipalityIds: [] }));
+    assert.equal(none.ok, false);
+    if (!none.ok) assert.equal(none.fieldErrors.areaIds, "יש לבחור לפחות עיר, אזור או רשות.");
+
+    const tooMany = parseSubscribeInput(
+      raw({
+        areaIds: Array.from({ length: 20 }, (_, index) => `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`),
+        regionIds: Array.from({ length: 11 }, (_, index) => `region_${index}`),
+      }),
+    );
+    assert.equal(tooMany.ok, false);
+    if (!tooMany.ok) assert.equal(tooMany.fieldErrors.areaIds, `אפשר לבחור עד ${MAX_AREAS} יעדים.`);
+
+    const narrowed = parseSubscribeInput(
+      raw({
+        areaIds: [],
+        regionIds: ["haifa", "tel_aviv"],
+        municipalityIds: [HAIFA],
+        municipalityRegions: [`${HAIFA}:haifa`],
+      }),
+    );
+    assert.equal(narrowed.ok, true);
+    if (narrowed.ok) {
+      assert.equal(
+        countAlertTargets(narrowed.value.areaIds, narrowed.value.regionIds, narrowed.value.municipalityIds, {
+          [HAIFA]: "haifa",
+        }),
+        2,
+      );
+    }
+
+    const badRegion = parseSubscribeInput(raw({ areaIds: [], regionIds: ["תל אביב"] }));
+    assert.equal(badRegion.ok, false);
+    if (!badRegion.ok) assert.equal(badRegion.fieldErrors.regionIds, "אחד האזורים שנבחרו אינו מוכר.");
+
+    const badMunicipality = parseSubscribeInput(raw({ areaIds: [], municipalityIds: ["not-a-uuid"] }));
+    assert.equal(badMunicipality.ok, false);
+    if (!badMunicipality.ok) assert.equal(badMunicipality.fieldErrors.municipalityIds, "אחת הרשויות שנבחרו אינה מוכרת.");
   });
 
   it("does not collect a phone number", () => {

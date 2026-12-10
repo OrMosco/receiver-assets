@@ -1,4 +1,4 @@
-import { markAlerts, parseAlertIds } from '../src/alerts/outbox.ts';
+import { markAlerts, markFollows, parseAlertIds, parseFollowMark } from '../src/alerts/outbox.ts';
 import { databaseUrl } from '../src/env.ts';
 
 /**
@@ -6,6 +6,7 @@ import { databaseUrl } from '../src/env.ts';
  *
  *   npm run alerts:mark -- --sent <alert id>[,<alert id>...]
  *   npm run alerts:mark -- --failed <alert id>[,...] --error "bounced"
+ *   npm run alerts:mark -- --follow <user_id>:<up_to_update_id>   # a follow email was sent
  *
  * Use the alert_ids of the email from `npm run alerts:outbox`. A third failure
  * marks an alert failed for good.
@@ -24,6 +25,14 @@ function valuesAfter(flag: string): string[] {
 }
 
 try {
+  if (argv.includes('--follow')) {
+    const marks = valuesAfter('--follow').map(parseFollowMark);
+    if (marks.length === 0) throw new Error('--follow needs <user_id>:<up_to_update_id>');
+    let total = 0;
+    for (const mark of marks) total += await markFollows(databaseUrl(), mark);
+    console.log(`${total} follow(s) moved past the sent updates.`);
+    process.exit(0);
+  }
   const sent = argv.includes('--sent');
   const failed = argv.includes('--failed');
   if (sent === failed) throw new Error('use exactly one of --sent or --failed');

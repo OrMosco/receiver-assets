@@ -8,6 +8,7 @@ describe("menuCurrent", () => {
       favorites: false,
       alerts: false,
       assets: false,
+      chat: false,
     });
   });
 
@@ -29,5 +30,12 @@ describe("menuCurrent", () => {
     assert.equal(menuCurrent("/alerts", "").alerts, true);
     assert.equal(menuCurrent("/alerts/new", "").alerts, true);
     assert.equal(menuCurrent("/map", "").alerts, false);
+  });
+
+  it("marks chat only on /chat", () => {
+    assert.equal(menuCurrent("/chat", "").chat, true);
+    assert.equal(menuCurrent("/chat", "c=11111111-1111-4111-8111-111111111111").chat, true);
+    assert.equal(menuCurrent("/", "").chat, false);
+    assert.equal(menuCurrent("/chat", "").assets, false);
   });
 });

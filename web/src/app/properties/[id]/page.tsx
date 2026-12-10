@@ -16,6 +16,8 @@ import {
   PricesCard,
   SimilarListingsSection,
 } from "@/components/property-detail-cards";
+import { PropertyChatCta } from "@/components/chat/property-chat-cta";
+import { siteChatEnabled } from "@/lib/site-chat/config";
 import { PropertyGallery } from "@/components/property-gallery";
 import { PropertyMedia } from "@/components/property-media";
 import { SaveHeart } from "@/components/save-heart";
@@ -234,6 +236,7 @@ function PropertyArticle({
               <p className="border-t border-border pt-5 text-meta text-muted">{publishedLabel(property.scanned_at)}</p>
             </section>
 
+            {siteChatEnabled() && <PropertyChatCta propertyId={property.id} title={property.name ?? property.address} />}
             <LegalCard facts={facts} />
             <AuctionCard property={property} />
             <DocumentsCard chips={chips} propertyId={property.id} />
@@ -254,15 +257,16 @@ function PropertyArticle({
                     )}
                   </div>
                 ) : null}
-                <div className="space-y-2 px-5 pt-4 pb-5 sm:px-6">
-                  {point && parcel ? <p className="text-meta text-muted">מיקום לפי מרכז החלקה · {parcel}</p> : null}
-                  {planning ? (
+                {planning ? (
+                  <div className="space-y-2 px-5 pt-4 pb-5 sm:px-6">
                     <p className="text-meta text-muted">
                       <span className="font-medium text-foreground">פוטנציאל: </span>
                       {planning.value}
                     </p>
-                  ) : null}
-                </div>
+                  </div>
+                ) : (
+                  <div className="pb-1" />
+                )}
               </section>
             ) : null}
           </div>

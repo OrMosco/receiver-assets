@@ -41,10 +41,16 @@ The site collects every property put up for sale by a court-appointed receiver (
 | File | Contents |
 |---|---|
 | [agent-architecture.md](agent-architecture.md) | Agent architecture decided on 29/10/2026 (Hebrew): Collec, בובו, Personal Fronti, שלום, CPO, and Or. The property pipeline, infra, and planned chatbot and map |
+| [smart-agent-product-spec.md](smart-agent-product-spec.md) | Smart agent product spec (Hebrew, draft 26/11/2026): problem, personas, user jobs, chat UX, sources & source cards, rules, phased scope (v1/v2/v3/admin), evaluation, and open product decisions |
+| [smart-agent-technical-prd.md](smart-agent-technical-prd.md) | **Smart agent technical PRD** (Hebrew, draft 01/12/2026, main technical doc): AI SDK 7 two-stage design (planner + deterministic validator → tool evidence → writer without tools + post-check), tool catalog with zod schemas, migrations 028/029/030, RAG ingestion and redaction, security, prompts, citations and UI contract, model routing and cost cap, eval in CI, milestones, and open questions for Or |
+| [smart-agent-spec.md](smart-agent-spec.md) | Smart agent technical draft (Hebrew, 25/11/2026). **Superseded** by the technical PRD; kept for history |
+| [knowledge-base.md](knowledge-base.md) | Domain knowledge base for the smart agent (Hebrew, draft 25/11/2026): receivership concepts, reading appraisals, comparable sales rules, red flags, checklist, and house rules |
 | [photo-extraction.md](photo-extraction.md) | Technical design (Hebrew, draft 29/10/2026): property photos from law-firm replies (direct images and appraisal/tender PDFs). Bobo extracts and classifies by hand for now; Gemini on the AI Gateway free tier (`PHOTO_VISION_MODEL`) later. Or's approval queue, publishing to `property-images`, migration 017 (written, not applied), cost |
 | [document-processing-protocol.md](document-processing-protocol.md) | Protocol for the bots (Hebrew, 8/11/2026): from a law firm's reply to data on the property page. Roles (Shalom, Bobo), document types, ingest and extraction commands, field-by-field extraction rules, what may be published, post-publish checks, failure handling, per-document checklist |
 | [appraisal-facts.md](appraisal-facts.md) | Design (8/11/2026): structured facts from appraisals and tender documents. Typed columns plus `checks` and `extras` jsonb lists, one model (Claude Opus 5.5) extracts and publishes automatically, no admin step, public view, property page sections. Migration 019 (written and tested, not applied). All 3 steps built; extraction not yet run on a real document |
+| [regions.md](regions.md) | Regions and municipalities PostGIS model, static map GeoJSON files, and migration 026 (Hebrew, 25/11/2026) |
 | [repo-status.md](repo-status.md) | What is in the repo vs. what runs in production, per migration (Hebrew, 10/11/2026). Start here |
+| [user-accounts.md](user-accounts.md) | Website accounts (Hebrew, 12/11/2026): Google or email-code sign-in, account alerts, synced favorites, property follows, migration 025, and the one-time Supabase and Google setup |
 | [alerts-plan.md](alerts-plan.md) | Email alerts by city: what is built (signup, migration 020) and the build plan for sending (Hebrew, 10/11/2026) |
 | [analytics.md](analytics.md) | Vercel Web Analytics and first-party per-listing events, migration 021 (Hebrew, 10/11/2026) |
 | [roadmap.md](roadmap.md) | Vision, 6-phase roadmap, progress updates (11/10, 17/10), open decisions per phase |
@@ -54,7 +60,7 @@ The site collects every property put up for sale by a court-appointed receiver (
 | [lawyer-outreach-agent.md](lawyer-outreach-agent.md) | Priority 2 spec (draft): outreach agent to receivers' lawyers |
 | [property-cards-spec.md](property-cards-spec.md) | Spec for the listings feed and the property card (13/10) |
 | [market-research.md](market-research.md) | Market and competitor research, UX conclusions, design guidelines, WizBid as a model, transaction data sources |
-| [design-system.md](design-system.md) | UX and Design hub, font options, Heebo decision, typography scale |
+| [design-system.md](design-system.md) | Historical (Notion export, 26/10/2026): font options and the Heebo decision. Superseded by [`web/DESIGN.md`](../web/DESIGN.md) |
 | [sources/israel-hayom-2026-10-16.md](sources/israel-hayom-2026-10-16.md) | First batch: 14 receivership listings from Israel Hayom, 16/10/2026 |
 | [sources/manual-tracking-database.md](sources/manual-tracking-database.md) | The older manual Notion tracking database (12 records) |
 

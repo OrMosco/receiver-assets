@@ -109,15 +109,20 @@ describe("sidebarCurrent", () => {
     assert.equal(sidebarCurrent("/mapping"), null);
     assert.equal(sidebarCurrent("/mock/map"), null);
   });
+
+  it("marks צ'אט on /chat", () => {
+    assert.equal(sidebarCurrent("/chat"), "chat");
+    assert.equal(sidebarCurrent("/chats"), null);
+  });
 });
 
 describe("SIDEBAR_ITEMS", () => {
-  it("lists בית, התראות, מפה, צ'אט in order, with chat not linked yet", () => {
+  it("lists בית, התראות, מפה, צ'אט in order, with chat linked to /chat", () => {
     assert.deepEqual(
       SIDEBAR_ITEMS.map((item) => item.label),
       ["בית", "התראות", "מפה", "צ'אט"],
     );
     assert.equal(SIDEBAR_ITEMS.find((item) => item.key === "alerts")?.href, "/alerts");
-    assert.equal(SIDEBAR_ITEMS.find((item) => item.key === "chat")?.href, undefined);
+    assert.equal(SIDEBAR_ITEMS.find((item) => item.key === "chat")?.href, "/chat");
   });
 });

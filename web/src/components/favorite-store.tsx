@@ -35,6 +35,11 @@ function writeFavoriteIds(ids: readonly string[]) {
   window.dispatchEvent(new Event(FAVORITES_CHANGE));
 }
 
+/** Replaces the whole list, for the account sync after sign-in. */
+export function replaceFavoriteIds(ids: readonly string[]) {
+  writeFavoriteIds(ids);
+}
+
 export function toggleFavorite(id: string) {
   writeFavoriteIds(nextFavoriteIds(readFavoriteIds(), id));
 }

@@ -10,11 +10,13 @@ import { getRepository, readRequestData } from "@/lib/data";
 import { filtersFromSearchParams, hasFeedFilters, viewFromSearchParams } from "@/lib/filters";
 import { nearestDeadlineListings } from "@/lib/hero";
 import { applyActiveFilters, feedFacets } from "@/lib/query";
+import { siteChatEnabled } from "@/lib/site-chat/config";
 
 export default function HomePage(props: PageProps<"/">) {
+  const chatHref = siteChatEnabled() ? "/chat" : undefined;
   return (
     <>
-      <DesktopHomeBanner />
+      <DesktopHomeBanner chatHref={chatHref} />
       <div className="mx-auto w-full max-w-350 px-4 pt-2 sm:px-6 md:pt-0">
         <Suspense fallback={null}>
           <FeedViewMemory />
@@ -24,7 +26,7 @@ export default function HomePage(props: PageProps<"/">) {
         </Suspense>
       </div>
       <Suspense fallback={null}>
-        <FeedActionPill />
+        <FeedActionPill chatHref={chatHref} />
       </Suspense>
     </>
   );

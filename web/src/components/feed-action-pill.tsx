@@ -1,54 +1,85 @@
 "use client";
 
+import { ChatEntryLink } from "@/components/chat/chat-entry-link";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState, type RefObject, type TransitionEvent } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/button";
-import { BellIcon, CloseIcon, MapIcon } from "@/components/icons";
+import { BellIcon, ChatIcon, CloseIcon, MapIcon } from "@/components/icons";
 import { mapHref } from "@/lib/filters";
 
 const MD_QUERY = "(min-width: 48rem)";
 const SHEET_MS = 300;
 
-const halfClass =
-  "inline-flex h-full min-w-0 flex-1 items-center justify-center gap-2 px-3 text-button text-primary transition-colors hover:bg-tint focus-visible:bg-tint focus-visible:outline-none motion-reduce:transition-none";
+const sideClass =
+  "inline-flex h-full min-w-0 flex-1 items-center justify-center gap-2 px-3 text-button text-primary transition-colors hover:bg-tint focus-visible:bg-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset motion-reduce:transition-none";
 
 const fieldClass =
   "h-9 w-full rounded-lg border border-input bg-surface px-3 text-body text-foreground outline-none focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
-export function FeedActionPill() {
+/**
+ * Mobile floating action bar. Stays fixed to the viewport bottom while the
+ * page scrolls (no hide-on-scroll). Hidden from `md` up, and not mounted on
+ * /chat so it cannot cover the composer.
+ */
+export function FeedActionPill({ chatHref }: { chatHref?: string }) {
+  const pathname = usePathname();
   const searchParams = useSearchParams();
   const alertRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const closeSheet = useCallback(() => setOpen(false), []);
+  if (pathname === "/chat") return null;
+
+  const alertButton = (
+    <button
+      ref={alertRef}
+      type="button"
+      aria-haspopup="dialog"
+      aria-expanded={open}
+      onClick={() => {
+        if (window.matchMedia(MD_QUERY).matches) return;
+        setOpen(true);
+      }}
+      className={sideClass}
+    >
+      <BellIcon className="h-5 w-5" />
+      התראה
+    </button>
+  );
+  const mapLink = (
+    <Link
+      href={mapHref(searchParams.toString())}
+      aria-current={pathname === "/map" ? "page" : undefined}
+      className={sideClass}
+    >
+      <MapIcon className="h-5 w-5" />
+      מפה
+    </Link>
+  );
 
   return (
     <>
       <div className="pointer-events-none fixed inset-x-0 bottom-feed-pill z-30 flex justify-center px-4 md:hidden">
-        <div className="pointer-events-auto w-64 max-w-full rounded-full shadow-lg focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-surface">
-          <div className="flex h-14 overflow-hidden rounded-full bg-surface text-primary shadow-lg" role="group" aria-label="פעולות חיפוש">
-            <button
-              ref={alertRef}
-              type="button"
-              aria-haspopup="dialog"
-              aria-expanded={open}
-              onClick={() => {
-                if (window.matchMedia(MD_QUERY).matches) return;
-                setOpen(true);
-              }}
-              className={halfClass}
+        <nav
+          aria-label="פעולות חיפוש"
+          className="pointer-events-auto flex h-14 w-full max-w-sm items-center rounded-full border border-border bg-surface/80 text-primary shadow-lg backdrop-blur-md"
+        >
+          {alertButton}
+          {chatHref ? (
+            <ChatEntryLink
+              aria-label="צ׳אט"
+              aria-current={pathname === "/chat" ? "page" : undefined}
+              className="relative z-10 -mt-4 inline-flex size-16 shrink-0 flex-col items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg ring-4 ring-background hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
             >
-              <BellIcon className="h-5 w-5" />
-              התראה
-            </button>
+              <ChatIcon className="size-5" />
+              <span className="text-micro font-medium">צ׳אט</span>
+            </ChatEntryLink>
+          ) : (
             <span aria-hidden className="my-3 w-px shrink-0 self-stretch bg-primary" />
-            <Link href={mapHref(searchParams.toString())} className={halfClass}>
-              <MapIcon className="h-5 w-5" />
-              מפה
-            </Link>
-          </div>
-        </div>
+          )}
+          {mapLink}
+        </nav>
       </div>
       {open ? <AlertSheet opener={alertRef} onClose={closeSheet} /> : null}
     </>

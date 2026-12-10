@@ -1,3 +1,8 @@
+> **Historical document. Do not build from it.**
+> This is the Notion export of 26/10/2026. It is superseded by [`web/DESIGN.md`](../web/DESIGN.md) and the tokens in `web/src/app/globals.css`, which are the source of truth.
+> Known differences from the code: the code's H1 is 24px (not 36/28), body text is 14px (not 16), and three fonts are loaded (Heebo, Assistant, Rubik), not Heebo only.
+> The font research and the Heebo decision below are kept as a record.
+
 # UX and Design / Design System
 
 ## UX and Design (hub)

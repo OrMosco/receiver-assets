@@ -192,9 +192,37 @@ async function insertProperty(options: {
   return row.id;
 }
 
+/**
+ * Hosted Supabase has auth.users; the bare test database does not. The account
+ * tests need it, because request_user_email() trusts only a confirmed email in
+ * auth.users. The stub is created after the migrations ran (so 010 and 025 add
+ * no foreign keys to it) and dropped afterwards. Only a schema carrying this
+ * marker is ever dropped.
+ */
+const AUTH_STUB_MARKER = 'receiver-assets test stub';
+
+async function dropAuthStub(connectionString: string): Promise<void> {
+  const client = new pg.Client(pgConfig(connectionString));
+  await client.connect();
+  try {
+    await client.query(`
+      DO $$
+      BEGIN
+        IF obj_description(to_regnamespace('auth'), 'pg_namespace') = '${AUTH_STUB_MARKER}' THEN
+          DROP SCHEMA auth CASCADE;
+        END IF;
+      END $$;
+    `);
+  } finally {
+    await client.end();
+  }
+}
+
 before(async () => {
   url = testDatabaseUrl();
   await resetPublicSchema(url);
+  // A stub left by an interrupted run would give 010 and 025 foreign keys to it.
+  await dropAuthStub(url);
   await ensureStorageStub(url);
   await ensureSupabaseDefaultPrivileges(url);
   const first = await migrate(url);
@@ -222,10 +250,13 @@ before(async () => {
     '022_alert_frequency.sql',
     '023_revoke_sender_functions.sql',
     '024_stop_expiry_archive.sql',
+    '025_user_accounts.sql',
+    '026_regions.sql',
+    '027_alert_regions.sql',
   ]);
   const second = await migrate(url);
   assert.deepEqual(second.applied, []);
-  assert.equal(second.skipped.length, 23);
+  assert.equal(second.skipped.length, 26);
   pool = new pg.Pool({
     ...pgConfig(url),
     options: '-c search_path=public',
@@ -3311,3 +3342,684 @@ describe('alert frequency and outbox (022)', { concurrency: 1 }, () => {
     assert.equal(confirmed.rows[0]?.ok, true);
   });
 });
+
+describe('user accounts (025)', { concurrency: 1 }, () => {
+  const DANA = 'aaaaaaaa-0000-4000-8000-000000000001';
+  const YOSSI = 'bbbbbbbb-0000-4000-8000-000000000002';
+  const MALLORY = 'cccccccc-0000-4000-8000-000000000003';
+
+  before(async () => {
+    await pool.query(`
+      DO $$
+      BEGIN
+        IF to_regclass('auth.users') IS NOT NULL THEN
+          RETURN;
+        END IF;
+        CREATE SCHEMA auth;
+        COMMENT ON SCHEMA auth IS '${AUTH_STUB_MARKER}';
+        CREATE TABLE auth.users (
+          id uuid PRIMARY KEY,
+          email text,
+          email_confirmed_at timestamptz
+        );
+        -- As on Supabase: the API roles may use the schema, but cannot read auth.users.
+        GRANT USAGE ON SCHEMA auth TO anon, authenticated, service_role;
+      END $$;
+    `);
+  });
+
+  after(async () => {
+    await dropAuthStub(url);
+  });
+
+  beforeEach(async () => {
+    await pool.query(`
+      TRUNCATE property_follows, property_updates, user_favorites, profiles, alerts,
+        subscriber_preferences, properties, subscribers, receivers, areas
+      RESTART IDENTITY CASCADE
+    `);
+    await pool.query('DELETE FROM auth.users WHERE id = ANY ($1::uuid[])', [[DANA, YOSSI, MALLORY]]);
+  });
+
+  /**
+   * A signed-in website user: the auth.users row (email confirmed unless
+   * `confirmed: false`), then role authenticated with the uid as sub and the
+   * email claim. `claimEmail` overrides the JWT email claim. Commits.
+   */
+  async function asAccount<T>(
+    userId: string,
+    email: string,
+    run: (client: pg.PoolClient) => Promise<T>,
+    options: { confirmed?: boolean; claimEmail?: string } = {},
+  ): Promise<T> {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        `INSERT INTO auth.users (id, email, email_confirmed_at)
+         VALUES ($1, $2, CASE WHEN $3 THEN now() END)
+         ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email, email_confirmed_at = EXCLUDED.email_confirmed_at`,
+        [userId, email, options.confirmed ?? true],
+      );
+      const claimEmail = options.claimEmail ?? email;
+      await client.query(`SELECT set_config('request.jwt.claims', $1, true)`, [
+        JSON.stringify({ role: 'authenticated', sub: userId, email: claimEmail }),
+      ]);
+      await client.query(`SELECT set_config('request.jwt.claim.sub', $1, true)`, [userId]);
+      await client.query('SET LOCAL ROLE authenticated');
+      const result = await run(client);
+      await client.query('COMMIT');
+      return result;
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  const SAVE_ALERTS = `SELECT save_my_alerts($1::uuid[], $2::alert_frequency, 'alerts-v1')`;
+
+  it('keeps a profile per user, written only through the functions, with no phone', async () => {
+    await asAccount(DANA, 'Dana@Example.com', (c) => c.query(`SELECT save_my_profile('דנה')`));
+    await asAccount(YOSSI, 'yossi@example.com', (c) => c.query('SELECT ensure_my_profile()'));
+
+    const own = await asAccount(DANA, 'dana@example.com', (c) => c.query('SELECT user_id, email, full_name FROM profiles'));
+    assert.deepEqual(own.rows, [{ user_id: DANA, email: 'dana@example.com', full_name: 'דנה' }]);
+
+    // Policy: no phone numbers. Neither the table nor the function takes one.
+    const phoneColumns = await pool.query(
+      `SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'profiles' AND column_name ILIKE '%phone%'`,
+    );
+    assert.equal(phoneColumns.rowCount, 0);
+    assert.equal((await one<{ p: string | null }>(`SELECT to_regprocedure('save_my_profile(text, text)')::text AS p`)).p, null);
+
+    await asAccount(DANA, 'dana@example.com', (c) =>
+      expectPgCode(() => c.query(`SELECT save_my_profile(repeat('x', 201))`), '22023'),
+    );
+    await asAccount(DANA, 'dana@example.com', (c) =>
+      expectPgCode(() => c.query(`UPDATE profiles SET full_name = 'x'`), '42501'),
+    );
+    await expectRoleDenied('anon', 'SELECT * FROM profiles');
+    await expectRoleDenied('anon', 'SELECT ensure_my_profile()');
+  });
+
+  it('saves account alerts confirmed at once and claims an anonymous signup with the same email', async () => {
+    const haifa = await insertArea('חיפה');
+    const acre = await insertArea('עכו');
+    await committedAs('anon', (c) =>
+      c.query(`SELECT subscribe_to_alerts('dana@example.com', ARRAY[$1]::uuid[], 'alerts-v1')`, [haifa]),
+    );
+
+    const before = await asAccount(DANA, 'dana@example.com', (c) => c.query('SELECT * FROM my_alerts()'));
+    assert.equal(before.rows[0]?.confirmed, false);
+    assert.deepEqual(before.rows[0]?.area_ids, [haifa]);
+
+    await asAccount(DANA, 'dana@example.com', (c) => c.query(SAVE_ALERTS, [[acre], 'daily']));
+    const row = await one<{ user_id: string; confirmed: boolean; alert_frequency: string; n: string }>(
+      `SELECT user_id, email_confirmed_at IS NOT NULL AS confirmed, alert_frequency::text AS alert_frequency,
+              (SELECT count(*) FROM subscribers) AS n
+       FROM subscribers`,
+    );
+    assert.deepEqual(row, { user_id: DANA, confirmed: true, alert_frequency: 'daily', n: '1' });
+    const after = await asAccount(DANA, 'dana@example.com', (c) => c.query('SELECT * FROM my_alerts()'));
+    assert.deepEqual(after.rows[0]?.area_ids, [acre]);
+
+    // A listing in Acre now alerts Dana without any confirmation email.
+    await insertProperty({ address: 'העצמאות 1', city: 'עכו', areaId: acre, status: 'active' });
+    assert.equal((await pool.query('SELECT 1 FROM alerts')).rowCount, 1);
+
+    await asAccount(DANA, 'dana@example.com', (c) => c.query('SELECT stop_my_alerts()'));
+    assert.equal((await one<{ s: string }>('SELECT subscription_status::text AS s FROM subscribers')).s, 'cancelled');
+
+    // Another account cannot take over Dana's subscription by email.
+    await asAccount(YOSSI, 'yossi@example.com', async (c) => {
+      assert.equal((await c.query('SELECT * FROM my_alerts()')).rowCount, 0);
+    });
+    await expectRoleDenied('anon', 'SELECT * FROM my_alerts()');
+  });
+
+  it('refuses account alerts without a city, consent, or sign-in', async () => {
+    await asAccount(DANA, 'dana@example.com', (c) =>
+      expectPgCode(() => c.query(SAVE_ALERTS, [[], 'immediate']), '22023'),
+    );
+    await asAccount(DANA, 'dana@example.com', (c) =>
+      expectPgCode(() => c.query(`SELECT save_my_alerts(ARRAY[gen_random_uuid()], 'weekly', 'alerts-v1')`), '22023'),
+    );
+    await withRole('authenticated', async (c) => {
+      await expectPgCode(() => c.query(`SELECT stop_my_alerts()`), '42501');
+    });
+  });
+
+  it('trusts only a confirmed email: an unconfirmed signup cannot read, claim, or cancel a subscription by email', async () => {
+    const haifa = await insertArea('חיפה');
+    const acre = await insertArea('עכו');
+    await committedAs('anon', (c) =>
+      c.query(`SELECT subscribe_to_alerts('dana@example.com', ARRAY[$1]::uuid[], 'alerts-v1')`, [haifa]),
+    );
+    const unconfirmed = { confirmed: false };
+
+    // Mallory signs up with Dana's address and never confirms it.
+    await asAccount(MALLORY, 'dana@example.com', async (c) => {
+      assert.equal((await c.query('SELECT request_user_email() AS e')).rows[0]?.e, null);
+      assert.equal((await c.query('SELECT * FROM my_alerts()')).rowCount, 0);
+    }, unconfirmed);
+    await asAccount(MALLORY, 'dana@example.com', (c) => expectPgCode(() => c.query(SAVE_ALERTS, [[acre], 'daily']), '42501'), unconfirmed);
+    await asAccount(MALLORY, 'dana@example.com', (c) => expectPgCode(() => c.query('SELECT ensure_my_profile()'), '42501'), unconfirmed);
+    await asAccount(MALLORY, 'dana@example.com', (c) => c.query('SELECT stop_my_alerts()'), unconfirmed);
+
+    // A confirmed account cannot borrow Dana's address through the JWT claim either.
+    await asAccount(MALLORY, 'mallory@example.com', async (c) => {
+      assert.equal((await c.query('SELECT request_user_email() AS e')).rows[0]?.e, 'mallory@example.com');
+      assert.equal((await c.query('SELECT * FROM my_alerts()')).rowCount, 0);
+      await c.query('SELECT stop_my_alerts()');
+    }, { claimEmail: 'dana@example.com' });
+
+    const row = await one<{ user_id: string | null; status: string; confirmed: boolean; areas: string[] }>(
+      `SELECT s.user_id, s.subscription_status::text AS status, s.email_confirmed_at IS NOT NULL AS confirmed,
+              array(SELECT area_id::text FROM subscriber_preferences WHERE subscriber_id = s.id) AS areas
+       FROM subscribers s`,
+    );
+    assert.deepEqual(row, { user_id: null, status: 'active', confirmed: false, areas: [haifa] });
+    assert.equal((await pool.query('SELECT 1 FROM profiles')).rowCount, 0);
+
+    // Dana, with her address confirmed, sees and claims her own signup.
+    const mine = await asAccount(DANA, 'dana@example.com', (c) => c.query('SELECT * FROM my_alerts()'));
+    assert.deepEqual(mine.rows[0]?.area_ids, [haifa]);
+    await asAccount(DANA, 'dana@example.com', (c) => c.query(SAVE_ALERTS, [[acre], 'daily']));
+    assert.equal((await one<{ user_id: string }>('SELECT user_id FROM subscribers')).user_id, DANA);
+  });
+
+  it('returns no email without a sign-in and keeps the property_updates sequence closed', async () => {
+    await withRole('authenticated', async (c) => {
+      assert.equal((await c.query('SELECT request_user_email() AS e')).rows[0]?.e, null);
+    });
+    for (const role of ['anon', 'authenticated']) {
+      const privileges = await one<{ usage: boolean; sel: boolean; upd: boolean }>(
+        `SELECT has_sequence_privilege($1, 'property_updates_id_seq', 'USAGE') AS usage,
+                has_sequence_privilege($1, 'property_updates_id_seq', 'SELECT') AS sel,
+                has_sequence_privilege($1, 'property_updates_id_seq', 'UPDATE') AS upd`,
+        [role],
+      );
+      assert.deepEqual(privileges, { usage: false, sel: false, upd: false }, role);
+    }
+  });
+
+  it('keeps favorites private to their owner', async () => {
+    const listing = await insertProperty({ address: 'Fav 1', status: 'active' });
+    await asAccount(DANA, 'dana@example.com', (c) =>
+      c.query('INSERT INTO user_favorites (user_id, property_id) VALUES ($1, $2)', [DANA, listing]),
+    );
+    await asAccount(YOSSI, 'yossi@example.com', async (c) => {
+      assert.equal((await c.query('SELECT 1 FROM user_favorites')).rowCount, 0);
+    });
+    await asAccount(YOSSI, 'yossi@example.com', (c) =>
+      expectPgCode(
+        () => c.query('INSERT INTO user_favorites (user_id, property_id) VALUES ($1, $2)', [DANA, listing]),
+        '42501',
+      ),
+    );
+    const mine = await asAccount(DANA, 'dana@example.com', (c) => c.query('SELECT property_id FROM user_favorites'));
+    assert.deepEqual(mine.rows, [{ property_id: listing }]);
+    await asAccount(DANA, 'dana@example.com', (c) => c.query('DELETE FROM user_favorites WHERE property_id = $1', [listing]));
+    assert.equal((await pool.query('SELECT 1 FROM user_favorites')).rowCount, 0);
+    await expectRoleDenied('anon', 'SELECT * FROM user_favorites');
+  });
+
+  it('logs changes on followed public listings and sends each one once', async () => {
+    const listing = await insertProperty({ address: 'Follow 1', status: 'active', minPrice: 1_000_000, auctionAt: '2026-12-01T10:00:00Z' });
+    const hidden = await insertProperty({ address: 'Hidden 2', status: 'pending_approval' });
+
+    // A change before anyone follows is logged but is not sent to a later follower.
+    await pool.query('UPDATE properties SET min_price = 990000 WHERE id = $1', [listing]);
+    await asAccount(DANA, 'dana@example.com', async (c) => {
+      await c.query('SELECT ensure_my_profile()');
+      await c.query('INSERT INTO property_follows (user_id, property_id) VALUES ($1, $2)', [DANA, listing]);
+    });
+    await asAccount(DANA, 'dana@example.com', (c) =>
+      expectPgCode(() => c.query('UPDATE property_follows SET last_sent_update_id = 0'), '42501'),
+    );
+    assert.equal((await pool.query('SELECT * FROM follow_outbox()')).rowCount, 0);
+
+    await pool.query(`UPDATE properties SET auction_at = '2026-12-15T10:00:00Z', min_price = 900000 WHERE id = $1`, [listing]);
+    await pool.query(`UPDATE properties SET min_price = 1 WHERE id = $1`, [hidden]);
+    const due = await one<{ email: string; up_to_update_id: string; items: Array<{ changes: Record<string, { old: unknown; new: unknown }> }> }>(
+      'SELECT email, up_to_update_id, items FROM follow_outbox()',
+    );
+    assert.equal(due.email, 'dana@example.com');
+    assert.equal(due.items.length, 1);
+    assert.deepEqual(Object.keys(due.items[0]?.changes ?? {}).sort(), ['auction_at', 'min_price']);
+    assert.equal(Number(due.items[0]?.changes.min_price?.new), 900000);
+
+    for (const role of ['anon', 'authenticated'] as const) {
+      await expectRoleDenied(role, 'SELECT * FROM follow_outbox()');
+      await expectRoleDenied(role, 'SELECT mark_follows_sent($1, 1)', [DANA]);
+      await expectRoleDenied(role, 'SELECT * FROM property_updates');
+    }
+    await committedAs('service_role', (c) => c.query('SELECT mark_follows_sent($1, $2)', [DANA, due.up_to_update_id]));
+    assert.equal((await pool.query('SELECT * FROM follow_outbox()')).rowCount, 0);
+
+    // Closing the listing is one more update, and the bots' outbox turns it into an email.
+    await pool.query(`UPDATE properties SET status = 'closed' WHERE id = $1`, [listing]);
+    const closed = await one<{ items: Array<{ changes: Record<string, unknown> }> }>('SELECT items FROM follow_outbox()');
+    assert.deepEqual(Object.keys(closed.items[0]?.changes ?? {}), ['status']);
+    const outbox = await buildOutbox(url, { site: 'https://example.org', dryRun: true, limit: 10 });
+    assert.equal(outbox.follows.length, 1);
+    assert.equal(outbox.follows[0]?.user_id, DANA);
+    assert.match(outbox.follows[0]?.email.body ?? '', /סטטוס: נסגר/);
+  });
+});
+
+describe('regions and municipalities (026)', { concurrency: 1 }, () => {
+  const TEL_AVIV_MUNI_ID = '11111111-1111-4111-8111-111111111111';
+  const HERZLIYA_MUNI_ID = '22222222-2222-4222-8222-222222222222';
+
+  beforeEach(async () => {
+    await pool.query(`
+      TRUNCATE alerts, subscriber_preferences, properties, subscribers, receivers, areas,
+               municipalities, regions
+      RESTART IDENTITY CASCADE
+    `);
+  });
+
+  async function seedTestRegions(): Promise<void> {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('SET LOCAL search_path = public, extensions');
+      await client.query(`
+        INSERT INTO regions (id, name_he, sort_order, label_lat, label_lng, bbox)
+        VALUES
+          ('tel_aviv', 'תל אביב - יפו', 5, 32.08, 34.78, ARRAY[34.74, 32.03, 34.85, 32.14]::double precision[]),
+          ('herzliya_ramat_hasharon', 'הרצליה + רמת השרון', 4, 32.16, 34.84, ARRAY[34.79, 32.11, 34.87, 32.20]::double precision[])
+      `);
+      // Two adjacent squares in WGS84:
+      // Tel Aviv box: lng [34.75, 34.82], lat [32.04, 32.12]
+      // Herzliya box: lng [34.79, 34.86], lat [32.13, 32.19]
+      await client.query(
+        `INSERT INTO municipalities (id, name_he, region_id, region_basis, geom, label_lat, label_lng)
+         VALUES
+           ($1, 'תל אביב - יפו', 'tel_aviv', 'split_below_municipal_level',
+            ST_Multi(ST_GeomFromText('POLYGON((34.75 32.04, 34.82 32.04, 34.82 32.12, 34.75 32.12, 34.75 32.04))', 4326)),
+            32.08, 34.78),
+           ($2, 'הרצליה', 'herzliya_ramat_hasharon', 'region_mapping',
+            ST_Multi(ST_GeomFromText('POLYGON((34.79 32.13, 34.86 32.13, 34.86 32.19, 34.79 32.19, 34.79 32.13))', 4326)),
+            32.16, 34.82)`,
+        [TEL_AVIV_MUNI_ID, HERZLIYA_MUNI_ID],
+      );
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  it('creates PostGIS GiST index, public read RLS, and denies public writes', async () => {
+    await seedTestRegions();
+
+    const index = await one<{ indexdef: string }>(
+      `SELECT indexdef FROM pg_indexes WHERE schemaname = 'public' AND indexname = 'municipalities_geom_gist_idx'`,
+    );
+    assert.match(index.indexdef, /gist/i);
+
+    for (const role of ['anon', 'authenticated'] as const) {
+      await withRole(role, async (client) => {
+        const reg = await client.query<{ id: string }>('SELECT id FROM regions ORDER BY sort_order');
+        assert.deepEqual(
+          reg.rows.map((r) => r.id),
+          ['herzliya_ramat_hasharon', 'tel_aviv'],
+        );
+        const munis = await client.query<{ id: string }>('SELECT id FROM municipalities ORDER BY name_he');
+        assert.equal(munis.rowCount, 2);
+      });
+      await expectRoleDenied(role, `INSERT INTO regions (id, name_he) VALUES ('x', 'x')`);
+      await expectRoleDenied(role, `DELETE FROM regions WHERE id = 'tel_aviv'`);
+      await expectRoleDenied(role, `DELETE FROM municipalities WHERE id = $1`, [TEL_AVIV_MUNI_ID]);
+    }
+  });
+
+  it('assigns region_id and municipality_id via ST_Covers and 2 km coastal fallback, and clears when null', async () => {
+    await seedTestRegions();
+
+    const propId = await insertProperty({ address: 'Rothschild 1', city: 'תל אביב-יפו', status: 'active' });
+
+    // Inside Tel Aviv polygon
+    await pool.query(`UPDATE properties SET lat = 32.08, lng = 34.78 WHERE id = $1`, [propId]);
+    let assigned = await one<{ region_id: string | null; municipality_id: string | null }>(
+      `SELECT region_id, municipality_id FROM properties_with_days_left WHERE id = $1`,
+      [propId],
+    );
+    assert.deepEqual(assigned, { region_id: 'tel_aviv', municipality_id: TEL_AVIV_MUNI_ID });
+
+    // Coastal/offshore point ~940m west of Tel Aviv boundary (34.75 -> 34.74 at lat 32.08)
+    await pool.query(`UPDATE properties SET lat = 32.08, lng = 34.74 WHERE id = $1`, [propId]);
+    assigned = await one<{ region_id: string | null; municipality_id: string | null }>(
+      `SELECT region_id, municipality_id FROM properties WHERE id = $1`,
+      [propId],
+    );
+    assert.deepEqual(assigned, { region_id: 'tel_aviv', municipality_id: TEL_AVIV_MUNI_ID });
+
+    // Far point (>2km away) stays unassigned
+    await pool.query(`UPDATE properties SET lat = 32.08, lng = 34.50 WHERE id = $1`, [propId]);
+    assigned = await one<{ region_id: string | null; municipality_id: string | null }>(
+      `SELECT region_id, municipality_id FROM properties WHERE id = $1`,
+      [propId],
+    );
+    assert.deepEqual(assigned, { region_id: null, municipality_id: null });
+
+    // Move to Herzliya, verify anon can read region_id/municipality_id on view and table
+    await pool.query(`UPDATE properties SET lat = 32.16, lng = 34.82 WHERE id = $1`, [propId]);
+    await withRole('anon', async (client) => {
+      const fromView = await client.query<{ region_id: string; municipality_id: string }>(
+        `SELECT region_id, municipality_id FROM properties_with_days_left WHERE id = $1`,
+        [propId],
+      );
+      assert.deepEqual(fromView.rows[0], { region_id: 'herzliya_ramat_hasharon', municipality_id: HERZLIYA_MUNI_ID });
+      const fromTable = await client.query<{ region_id: string; municipality_id: string }>(
+        `SELECT region_id, municipality_id FROM properties WHERE id = $1`,
+        [propId],
+      );
+      assert.deepEqual(fromTable.rows[0], { region_id: 'herzliya_ramat_hasharon', municipality_id: HERZLIYA_MUNI_ID });
+    });
+
+    // Clearing coordinates clears region_id and municipality_id
+    await pool.query(`UPDATE properties SET lat = NULL, lng = NULL WHERE id = $1`, [propId]);
+    assigned = await one<{ region_id: string | null; municipality_id: string | null }>(
+      `SELECT region_id, municipality_id FROM properties WHERE id = $1`,
+      [propId],
+    );
+    assert.deepEqual(assigned, { region_id: null, municipality_id: null });
+  });
+
+  it('pins region_id and municipality_id on reviewed listings against service_role updates', async () => {
+    await seedTestRegions();
+    const reviewedId = await insertProperty({ address: 'Reviewed 1', city: 'תל אביב-יפו', status: 'active' });
+    await pool.query(
+      `UPDATE properties SET lat = 32.08, lng = 34.78, reviewed_at = now(), reviewed_by = gen_random_uuid() WHERE id = $1`,
+      [reviewedId],
+    );
+
+    await committedAs('service_role', (client) =>
+      client.query(`UPDATE properties SET lat = 32.16, lng = 34.82 WHERE id = $1`, [reviewedId]),
+    );
+    const after = await one<{ lat: number; region_id: string; municipality_id: string }>(
+      `SELECT lat, region_id, municipality_id FROM properties WHERE id = $1`,
+      [reviewedId],
+    );
+    assert.deepEqual(after, { lat: 32.08, region_id: 'tel_aviv', municipality_id: TEL_AVIV_MUNI_ID });
+  });
+
+  it('allows subscriber_preferences with region_id only while still rejecting all-null target', async () => {
+    await seedTestRegions();
+    const subId = await insertSubscriber({ name: 'Dana', email: 'dana-region@example.com' });
+
+    await pool.query(
+      `INSERT INTO subscriber_preferences (subscriber_id, region_id) VALUES ($1, 'tel_aviv')`,
+      [subId],
+    );
+    const pref = await one<{ area_id: string | null; address: string | null; region_id: string | null }>(
+      `SELECT area_id, address, region_id FROM subscriber_preferences WHERE subscriber_id = $1`,
+      [subId],
+    );
+    assert.deepEqual(pref, { area_id: null, address: null, region_id: 'tel_aviv' });
+
+    await expectPgCode(
+      () => pool.query(`INSERT INTO subscriber_preferences (subscriber_id) VALUES ($1)`, [subId]),
+      '23514',
+    );
+  });
+});
+
+
+describe('alert regions (027)', { concurrency: 1 }, () => {
+  const TEL_AVIV_MUNI_ID = '11111111-1111-4111-8111-111111111111';
+  const HERZLIYA_MUNI_ID = '22222222-2222-4222-8222-222222222222';
+
+  beforeEach(async () => {
+    await pool.query(`
+      TRUNCATE alerts, subscriber_preferences, properties, subscribers, receivers, areas,
+               municipalities, regions
+      RESTART IDENTITY CASCADE
+    `);
+  });
+
+  async function seedTestRegions(): Promise<void> {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('SET LOCAL search_path = public, extensions');
+      await client.query(`
+        INSERT INTO regions (id, name_he, sort_order, label_lat, label_lng, bbox)
+        VALUES
+          ('tel_aviv', 'תל אביב - יפו', 5, 32.08, 34.78, ARRAY[34.74, 32.03, 34.85, 32.14]::double precision[]),
+          ('herzliya_ramat_hasharon', 'הרצליה + רמת השרון', 4, 32.16, 34.84, ARRAY[34.79, 32.11, 34.87, 32.20]::double precision[])
+      `);
+      await client.query(
+        `INSERT INTO municipalities (id, name_he, region_id, region_basis, geom, label_lat, label_lng)
+         VALUES
+           ($1, 'תל אביב - יפו', 'tel_aviv', 'split_below_municipal_level',
+            ST_Multi(ST_GeomFromText('POLYGON((34.75 32.04, 34.82 32.04, 34.82 32.12, 34.75 32.12, 34.75 32.04))', 4326)),
+            32.08, 34.78),
+           ($2, 'הרצליה', 'herzliya_ramat_hasharon', 'region_mapping',
+            ST_Multi(ST_GeomFromText('POLYGON((34.79 32.13, 34.86 32.13, 34.86 32.19, 34.79 32.19, 34.79 32.13))', 4326)),
+            32.16, 34.82)`,
+        [TEL_AVIV_MUNI_ID, HERZLIYA_MUNI_ID],
+      );
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async function placedProperty(options: {
+    address: string;
+    city: string;
+    lat: number;
+    lng: number;
+    minPrice?: number | null;
+    propertyType?: string;
+  }): Promise<string> {
+    // Coordinates must be set before status becomes active, otherwise
+    // properties_alert_on_active runs with a still-null region_id.
+    const id = await insertProperty({
+      address: options.address,
+      city: options.city,
+      status: 'new',
+      minPrice: options.minPrice,
+      propertyType: options.propertyType,
+    });
+    await pool.query(`UPDATE properties SET lat = $2, lng = $3 WHERE id = $1`, [id, options.lat, options.lng]);
+    await pool.query(`UPDATE properties SET status = 'active' WHERE id = $1`, [id]);
+    return id;
+  }
+
+  it('accepts a region-only signup and keeps the previous area-only call working', async () => {
+    await seedTestRegions();
+    const haifa = await insertArea('חיפה');
+
+    await committedAs('anon', (client) =>
+      client.query(`SELECT subscribe_to_alerts('city@example.com', ARRAY[$1]::uuid[], 'alerts-v1')`, [haifa]),
+    );
+    const cityPref = await one<{ area_id: string; region_id: string | null; municipality_id: string | null }>(
+      `SELECT area_id, region_id, municipality_id FROM subscriber_preferences
+       WHERE subscriber_id = (SELECT id FROM subscribers WHERE email = 'city@example.com')`,
+    );
+    assert.deepEqual(cityPref, { area_id: haifa, region_id: null, municipality_id: null });
+
+    await committedAs('anon', (client) =>
+      client.query(
+        `SELECT subscribe_to_alerts(
+           p_email => 'region@example.com',
+           p_consent_version => 'alerts-v1',
+           p_region_ids => ARRAY['tel_aviv']::text[]
+         )`,
+      ),
+    );
+    const regionPref = await one<{ area_id: string | null; region_id: string; municipality_id: string | null }>(
+      `SELECT area_id, region_id, municipality_id FROM subscriber_preferences
+       WHERE subscriber_id = (SELECT id FROM subscribers WHERE email = 'region@example.com')`,
+    );
+    assert.deepEqual(regionPref, { area_id: null, region_id: 'tel_aviv', municipality_id: null });
+  });
+
+  it('narrows a selected region to its municipalities and implies the region when omitted', async () => {
+    await seedTestRegions();
+
+    await committedAs('anon', (client) =>
+      client.query(
+        `SELECT subscribe_to_alerts(
+           p_email => 'narrow@example.com',
+           p_consent_version => 'alerts-v1',
+           p_region_ids => ARRAY['tel_aviv', 'herzliya_ramat_hasharon']::text[],
+           p_municipality_ids => ARRAY[$1]::uuid[]
+         )`,
+        [TEL_AVIV_MUNI_ID],
+      ),
+    );
+    const narrowed = await pool.query<{ region_id: string; municipality_id: string | null }>(
+      `SELECT region_id, municipality_id FROM subscriber_preferences
+       WHERE subscriber_id = (SELECT id FROM subscribers WHERE email = 'narrow@example.com')
+       ORDER BY region_id`,
+    );
+    assert.deepEqual(narrowed.rows, [
+      { region_id: 'herzliya_ramat_hasharon', municipality_id: null },
+      { region_id: 'tel_aviv', municipality_id: TEL_AVIV_MUNI_ID },
+    ]);
+
+    await committedAs('anon', (client) =>
+      client.query(
+        `SELECT subscribe_to_alerts(
+           p_email => 'implied@example.com',
+           p_consent_version => 'alerts-v1',
+           p_municipality_ids => ARRAY[$1]::uuid[]
+         )`,
+        [HERZLIYA_MUNI_ID],
+      ),
+    );
+    const implied = await one<{ region_id: string; municipality_id: string }>(
+      `SELECT region_id, municipality_id FROM subscriber_preferences
+       WHERE subscriber_id = (SELECT id FROM subscribers WHERE email = 'implied@example.com')`,
+    );
+    assert.deepEqual(implied, { region_id: 'herzliya_ramat_hasharon', municipality_id: HERZLIYA_MUNI_ID });
+  });
+
+  it('rejects unknown ids, an empty signup, and more than 30 targets', async () => {
+    await seedTestRegions();
+    await expectPgCode(
+      () =>
+        pool.query(
+          `SELECT subscribe_to_alerts(p_email => 'a@b.co', p_consent_version => 'v1', p_region_ids => ARRAY['no_such']::text[])`,
+        ),
+      '22023',
+    );
+    await expectPgCode(
+      () =>
+        pool.query(
+          `SELECT subscribe_to_alerts(
+             p_email => 'a@b.co', p_consent_version => 'v1',
+             p_municipality_ids => ARRAY['00000000-0000-4000-8000-000000000099']::uuid[]
+           )`,
+        ),
+      '22023',
+    );
+    await expectPgCode(
+      () => pool.query(`SELECT subscribe_to_alerts(p_email => 'a@b.co', p_consent_version => 'v1')`),
+      '22023',
+    );
+    await withRole('anon', async (client) => {
+      await expectPgCode(
+        () =>
+          client.query(
+            `SELECT subscribe_to_alerts(p_email => 'a@b.co', p_consent_version => 'v1', p_region_ids => ARRAY['no_such']::text[])`,
+          ),
+        '22023',
+      );
+    });
+
+    const areaIds: string[] = [];
+    for (let i = 0; i < 30; i += 1) {
+      areaIds.push(await insertArea(`עיר ${i}`));
+    }
+    await expectPgCode(
+      () =>
+        pool.query(
+          `SELECT subscribe_to_alerts(
+             p_email => 'cap@example.com',
+             p_consent_version => 'alerts-v1',
+             p_area_ids => $1::uuid[],
+             p_region_ids => ARRAY['tel_aviv']::text[]
+           )`,
+          [areaIds],
+        ),
+      '22023',
+    );
+  });
+
+  it('matches region and municipality preferences when a listing becomes active', async () => {
+    await seedTestRegions();
+    await committedAs('anon', (client) =>
+      client.query(
+        `SELECT subscribe_to_alerts(
+           p_email => 'tlv@example.com', p_consent_version => 'alerts-v1',
+           p_region_ids => ARRAY['tel_aviv']::text[]
+         )`,
+      ),
+    );
+    await committedAs('anon', (client) =>
+      client.query(
+        `SELECT subscribe_to_alerts(
+           p_email => 'herz@example.com', p_consent_version => 'alerts-v1',
+           p_municipality_ids => ARRAY[$1]::uuid[]
+         )`,
+        [HERZLIYA_MUNI_ID],
+      ),
+    );
+    await pool.query(`UPDATE subscribers SET email_confirmed_at = now() WHERE email IN ('tlv@example.com', 'herz@example.com')`);
+
+    const telAvivProperty = await placedProperty({
+      address: 'Rothschild 1',
+      city: 'תל אביב-יפו',
+      lat: 32.08,
+      lng: 34.78,
+    });
+    const herzliyaProperty = await placedProperty({
+      address: 'Sokolov 1',
+      city: 'הרצליה',
+      lat: 32.16,
+      lng: 34.82,
+    });
+
+    const tlvAlerts = await pool.query<{ email: string }>(
+      `SELECT s.email FROM alerts a JOIN subscribers s ON s.id = a.subscriber_id
+       WHERE a.property_id = $1 ORDER BY s.email`,
+      [telAvivProperty],
+    );
+    assert.deepEqual(tlvAlerts.rows.map((row) => row.email), ['tlv@example.com']);
+
+    const herzAlerts = await pool.query<{ email: string }>(
+      `SELECT s.email FROM alerts a JOIN subscribers s ON s.id = a.subscriber_id
+       WHERE a.property_id = $1 ORDER BY s.email`,
+      [herzliyaProperty],
+    );
+    assert.deepEqual(herzAlerts.rows.map((row) => row.email), ['herz@example.com']);
+  });
+
+  it('allows a municipality-only preference row and still rejects an empty target', async () => {
+    await seedTestRegions();
+    const subId = await insertSubscriber({ name: 'Muni', email: 'muni-only@example.com' });
+    await pool.query(
+      `INSERT INTO subscriber_preferences (subscriber_id, region_id, municipality_id) VALUES ($1, 'tel_aviv', $2)`,
+      [subId, TEL_AVIV_MUNI_ID],
+    );
+    await expectPgCode(
+      () => pool.query(`INSERT INTO subscriber_preferences (subscriber_id) VALUES ($1)`, [subId]),
+      '23514',
+    );
+  });
+});
+

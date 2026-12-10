@@ -1,5 +1,7 @@
 "use client";
 
+import { useConversationList } from "@/components/conversation-store";
+import { chatEntryHref } from "@/lib/site-chat/resume";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import {
@@ -16,17 +18,22 @@ import {
 import { createPortal } from "react-dom";
 import { buttonClass } from "@/components/button";
 import { useFavoriteIds } from "@/components/favorite-store";
+import { useSessionUser } from "@/components/use-session-user";
+import { ChatHistorySection, ChatSearchField, NewChatButton } from "@/components/chat-history";
 import {
   BellIcon,
   BuildingIcon,
+  ChatIcon,
   ChevronIcon,
   ClockIcon,
   CloseIcon,
   HeartIcon,
   MenuIcon,
+  SearchIcon,
   SettingsIcon,
 } from "@/components/icons";
 import { BrandLogo } from "@/components/brand-logo";
+import { chatPath, currentConversationId } from "@/lib/site-chat/conversations";
 import { menuCurrent } from "@/lib/menu";
 
 const MD_QUERY = "(min-width: 48rem)";
@@ -67,13 +74,22 @@ function measureAnchor(button: HTMLButtonElement): Anchor {
 }
 
 /** Header menu. A full-screen drawer below md, and a card under the button from md up. */
-export function SiteMobileMenu() {
+export function SiteMobileMenu({ chatEnabled = false }: { chatEnabled?: boolean }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  return <MobileMenu pathname={pathname} search={searchParams.toString()} />;
+  return <MobileMenu pathname={pathname} search={searchParams.toString()} chatEnabled={chatEnabled} />;
 }
 
-export function MobileMenu({ pathname, search }: { pathname: string | null; search: string }) {
+/** `chatEnabled` comes from the server (siteChatEnabled()); the chat row is left out while it is off. */
+export function MobileMenu({
+  pathname,
+  search,
+  chatEnabled = false,
+}: {
+  pathname: string | null;
+  search: string;
+  chatEnabled?: boolean;
+}) {
   const wide = useWideScreen();
   const [open, setOpen] = useState(false);
   const panelId = useId();
@@ -127,6 +143,7 @@ export function MobileMenu({ pathname, search }: { pathname: string | null; sear
           opener={buttonRef}
           pathname={pathname}
           search={search}
+          chatEnabled={chatEnabled}
           onClose={close}
         />
       ) : null}
@@ -140,6 +157,7 @@ function MenuDialog({
   opener,
   pathname,
   search,
+  chatEnabled,
   onClose,
 }: {
   panelId: string;
@@ -147,13 +165,22 @@ function MenuDialog({
   opener: RefObject<HTMLButtonElement | null>;
   pathname: string | null;
   search: string;
+  chatEnabled: boolean;
   onClose: () => void;
 }) {
   const titleId = useId();
   const portalRef = useRef<HTMLDivElement>(null);
   const wide = useWideScreen();
   const favoriteCount = useFavoriteIds().length;
+  const user = useSessionUser();
+  // Signed in: the part of the email before @. Signed out: the guest label.
+  const displayName = user?.email ? user.email.split("@")[0] ?? GUEST_NAME : GUEST_NAME;
   const current = menuCurrent(pathname, search);
+  const conversations = useConversationList();
+  const onChat = current.chat;
+  const activeChatId = currentConversationId(search);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [chatQuery, setChatQuery] = useState("");
 
   useLayoutEffect(() => {
     const button = opener.current;
@@ -242,15 +269,15 @@ function MenuDialog({
         aria-labelledby={titleId}
         className={
           wide
-            ? "absolute z-50 mt-2 flex w-96 flex-col overflow-y-auto rounded-2xl border border-border bg-card text-card-foreground shadow-lg"
-            : "fixed inset-0 z-50 flex flex-col overflow-y-auto bg-background text-foreground"
+            ? "absolute z-50 mt-2 flex w-96 flex-col overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-lg"
+            : "fixed inset-0 z-50 flex flex-col overflow-hidden bg-background text-foreground"
         }
       >
         <h2 id={titleId} className="sr-only">
           תפריט
         </h2>
-        <div className={wide ? undefined : "pt-safe"}>
-          <div className="flex h-16 items-center gap-3 px-4">
+        <div className={`shrink-0 ${wide ? "" : "pt-safe"}`}>
+          <div className="flex h-16 items-center gap-2 px-4">
             <Link
               href="/"
               onClick={onClose}
@@ -258,31 +285,70 @@ function MenuDialog({
             >
               <BrandLogo className="logo-h-9" />
             </Link>
+            {onChat ? (
+              <>
+                <button
+                  type="button"
+                  aria-label={searchOpen ? "סגירת החיפוש" : "חיפוש שיחות"}
+                  aria-expanded={searchOpen}
+                  aria-controls={searchOpen ? "chat-history-search" : undefined}
+                  title="חיפוש שיחות"
+                  onClick={() => setSearchOpen((value) => {
+                    if (value) setChatQuery("");
+                    return !value;
+                  })}
+                  className={`${buttonClass("secondary", "ms-auto w-9 px-0")}`}
+                >
+                  <SearchIcon className="h-5 w-5" />
+                </button>
+                <Link
+                  href={user ? "/account" : "/login"}
+                  onClick={onClose}
+                  aria-label="הגדרות"
+                  title="הגדרות"
+                  className={buttonClass("secondary", "w-9 px-0")}
+                >
+                  <SettingsIcon className="h-5 w-5" />
+                </Link>
+              </>
+            ) : null}
             <button
               type="button"
               data-menu-close=""
               aria-label="סגירה"
               onClick={onClose}
-              className={buttonClass("secondary", "ms-auto w-9 px-0")}
+              className={buttonClass("secondary", onChat ? "w-9 px-0" : "ms-auto w-9 px-0")}
             >
               <CloseIcon className="h-5 w-5" />
             </button>
           </div>
+          {onChat && searchOpen ? (
+            <div className="px-4 pb-3">
+              <ChatSearchField id="chat-history-search" value={chatQuery} onChange={setChatQuery} />
+            </div>
+          ) : null}
         </div>
-        <div className={`flex flex-col ${wide ? "px-3 pb-4" : "px-3 pb-sheet-safe"}`}>
-          <div className="flex items-center gap-3 px-3 py-4">
+        <div className={`flex min-h-0 flex-1 flex-col ${onChat ? "" : "overflow-y-auto"} ${wide ? "px-3 pb-4" : "px-3"} ${onChat || wide ? "" : "pb-sheet-safe"}`}>
+          <div className={onChat ? "shrink-0" : ""}>
+          <Link
+            href={user ? "/account" : "/login"}
+            onClick={onClose}
+            className="flex items-center gap-3 rounded-lg px-3 py-4 hover:bg-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
             <span
               className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-tint text-type-title text-title"
               aria-hidden
             >
-              {GUEST_NAME.slice(0, 1)}
+              {displayName.slice(0, 1).toUpperCase()}
             </span>
             <span className="flex min-w-0 flex-col">
-              <span className="text-type-title text-title">{GUEST_NAME}</span>
-              <span className="text-meta text-muted">הפרופיל שלי</span>
+              <span className="truncate text-type-title text-title" dir="auto">
+                {displayName}
+              </span>
+              <span className="text-meta text-muted">{user ? "החשבון שלי" : "התחברות או הרשמה חינם"}</span>
             </span>
             <ChevronIcon className={`${iconClass} ms-auto rotate-180 text-muted`} />
-          </div>
+          </Link>
           <ul className="flex flex-col">
             <MenuLink
               href="/?saved=1"
@@ -310,9 +376,40 @@ function MenuDialog({
               icon={<BuildingIcon className={iconClass} />}
               onClose={onClose}
             />
+            {chatEnabled ? (
+              <MenuLink
+                href={onChat ? chatPath(activeChatId) : chatEntryHref(conversations)}
+                current={current.chat}
+                label="צ'אט"
+                icon={<ChatIcon className={iconClass} />}
+                onClose={onClose}
+              />
+            ) : null}
             <SoonRow icon={<ClockIcon className={iconClass} />} label="היסטוריית התראות" />
-            <SoonRow icon={<SettingsIcon className={iconClass} />} label="הגדרות מעקב" />
+            <MenuLink
+              href={user ? "/account" : "/login"}
+              current={false}
+              label="הגדרות מעקב"
+              icon={<SettingsIcon className={iconClass} />}
+              onClose={onClose}
+            />
           </ul>
+          </div>
+          {onChat ? (
+            <>
+              <div role="separator" className="my-3 shrink-0 border-t border-border" />
+              <ChatHistorySection
+                currentId={activeChatId}
+                onNavigate={onClose}
+                showSearch={false}
+                query={chatQuery}
+                onQuery={setChatQuery}
+              />
+              <div className={`shrink-0 border-t border-border px-3 pt-3 ${wide ? "pb-3" : "pb-sheet-safe"}`}>
+                <NewChatButton onNavigate={onClose} />
+              </div>
+            </>
+          ) : null}
         </div>
       </div>
     </div>,

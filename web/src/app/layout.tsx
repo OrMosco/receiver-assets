@@ -1,10 +1,12 @@
 import type { Metadata, Viewport } from "next";
-import { Assistant, Heebo, Rubik } from "next/font/google";
+import { Heebo } from "next/font/google";
 import { Suspense } from "react";
+import { AccountSync } from "@/components/account-sync";
 import { SiteAnalytics } from "@/components/analytics";
 import { SiteSidebar, SiteSidebarFallback } from "@/components/desktop-sidebar";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
+import { siteChatEnabled } from "@/lib/site-chat/config";
 import "./globals.css";
 
 /* Variable fonts, so the whole weight axis ships and no static cut list is needed. */
@@ -12,18 +14,6 @@ const heebo = Heebo({
   subsets: ["hebrew", "latin", "latin-ext"],
   display: "swap",
   variable: "--font-heebo",
-});
-
-const assistant = Assistant({
-  subsets: ["hebrew", "latin"],
-  display: "swap",
-  variable: "--font-assistant",
-});
-
-const rubik = Rubik({
-  subsets: ["hebrew", "latin"],
-  display: "swap",
-  variable: "--font-rubik",
 });
 
 export const viewport: Viewport = {
@@ -43,18 +33,21 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
+  // Read on the server: the chat links in the header menu and sidebar show only while the chat is on.
+  const chatEnabled = siteChatEnabled();
   return (
     <html
       lang="he"
       dir="rtl"
-      className={`${heebo.variable} ${assistant.variable} ${rubik.variable} h-full antialiased`}
+      className={`${heebo.variable} h-full antialiased`}
+      style={{ backgroundColor: "#ffffff" }}
     >
-      <body className="min-h-full bg-background font-sans text-foreground">
-        <SiteHeader />
+      <body className="min-h-full bg-background font-sans text-foreground" style={{ backgroundColor: "#ffffff" }}>
+        <SiteHeader chatEnabled={chatEnabled} />
         {/* From md the sidebar sits in the flow on the right and pushes the column. Phones never see it. */}
         <div className="flex">
-          <Suspense fallback={<SiteSidebarFallback />}>
-            <SiteSidebar />
+          <Suspense fallback={<SiteSidebarFallback chatEnabled={chatEnabled} />}>
+            <SiteSidebar chatEnabled={chatEnabled} />
           </Suspense>
           {/* The divider lives on the column, not the sidebar, so the w-16 rail is exactly px-2 + a w-12 row. */}
           <div className="flex min-h-page min-w-0 flex-1 flex-col md:border-s md:border-border">
@@ -68,6 +61,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <Suspense fallback={null}>
           <SiteAnalytics />
         </Suspense>
+        <AccountSync />
       </body>
     </html>
   );
