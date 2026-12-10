@@ -4,8 +4,8 @@ import { describe, it } from "node:test";
 import type { MockPropertyDetails } from "../../mocks/property-page/details.ts";
 import { DEMO_LISTING_IDS, type MockComp, type MockProperty } from "../../mocks/property-page/types.ts";
 import { parseAccessMode, MOCK_PAGE_LOCKED_BY_DEFAULT } from "./locks.ts";
-import { redactPersonal, formatDotDate, glueUnits, parcelNoteRemainder, publicAddress, rangeEndsFit, sameParcelNumbers, splitParcelTitle, streetName, floorIsAmbiguous, sizeIsPlot } from "./text.ts";
-import { buildMockPropertyView } from "./view.ts";
+import { redactPersonal, displayDocumentName, formatDotDate, glueUnits, parcelNoteRemainder, publicAddress, rangeEndsFit, sameParcelNumbers, splitParcelTitle, streetName, floorIsAmbiguous, sizeIsPlot } from "./text.ts";
+import { buildMockPropertyView, keepDisplayComp } from "./view.ts";
 
 const dir = new URL("../../mocks/property-page/", import.meta.url);
 const properties = JSON.parse(readFileSync(new URL("properties.json", dir), "utf8")) as MockProperty[];
@@ -101,6 +101,14 @@ describe("text helpers", () => {
     assert.equal(rangeEndsFit(0, 0.67, "26,794 ₪", "32,201 ₪"), false);
     assert.equal(rangeEndsFit(0.15, 0.85, "1", "2"), true);
   });
+
+  it("replaces a generic file name or a surname with the document type", () => {
+    assert.equal(displayDocumentName("doc07380820261022111048.pdf", "מסמך"), "מסמך");
+    assert.equal(displayDocumentName("שמאות פרטוש ללא מחיר.pdf", "שומת שמאי"), "שמאות");
+    assert.equal(displayDocumentName("אברהם ניסן 10 הסכם מכר למכרז (1).pdf", "מסמך"), "מסמך");
+    assert.equal(displayDocumentName("שמאות.pdf", "שומת שמאי"), "שמאות");
+    assert.equal(displayDocumentName("נסח טאבו כפר ורדים.pdf", "נסח טאבו"), "נסח טאבו כפר ורדים");
+  });
 });
 
 describe("mock property view", () => {
@@ -135,7 +143,8 @@ describe("mock property view", () => {
     assert.equal(opened.deals.estimate.state, "open");
     if (opened.deals.estimate.state !== "open") return;
     assert.equal(opened.deals.estimate.label, "הערכה גסה לפי עסקאות באזור");
-    assert.match(opened.deals.estimate.note, /אינה שומת שמאי/);
+    assert.equal(opened.deals.estimate.note, "לפי חציון ₪ למ״ר בעסקאות בגודל דומה באזור (או כל העסקאות כשאין מספיק), כפול שטח הנכס");
+    assert.match(opened.deals.estimate.disclaimer, /אינה שומת שמאי/);
     assert.ok(opened.deals.ppsqm);
     if (opened.deals.ppsqm?.bandStart != null && opened.deals.ppsqm.bandEnd != null && opened.deals.ppsqm.marker != null) {
       assert.ok(opened.deals.ppsqm.bandStart <= opened.deals.ppsqm.marker);
@@ -193,6 +202,7 @@ describe("mock property view", () => {
     assert.equal(JSON.stringify(opened.documents).includes("http"), false);
     assert.match(JSON.stringify(opened.auction?.receiver), /073-7505404/);
     assert.equal(opened.headingNote, null);
+    assert.match(opened.deals?.sameParcelListTitle ?? "", /^עסקאות קודמות בחלקה · \d{4}(?:–\d{4})?$/);
     assert.ok(opened.keyFacts.some((fact) => fact.value.includes("תת-חלקה 4")));
     assert.equal(JSON.stringify(opened.keyFacts).includes("254/4"), false);
   });
@@ -202,8 +212,10 @@ describe("mock property view", () => {
     assert.ok(view.deals);
     if (!view.deals) return;
     assert.equal(view.deals.sameParcel.state, "stats");
-    assert.equal(view.deals.sameParcelComps.length, 5);
-    assert.equal(view.deals.similarComps.length, 5);
+    assert.ok(view.deals.sameParcelComps.length > 0);
+    assert.ok(view.deals.similarComps.length > 0);
+    const sameKeys = new Set(view.deals.sameParcelComps.map((row) => `${row.date}|${row.amount}`));
+    assert.equal(view.deals.similarComps.some((row) => sameKeys.has(`${row.date}|${row.amount}`)), false);
   });
 
   it("shows Even Yehuda's two minimum prices and hides Jerusalem's floor", () => {
@@ -215,6 +227,9 @@ describe("mock property view", () => {
     const jerusalem = viewOf("c8db69e2-c75d-43c5-b884-1deea15b1e00");
     assert.equal(jerusalem.stats.some((stat) => stat.label === "קומה"), false);
     assert.equal(floorIsAmbiguous(detailsFile["c8db69e2-c75d-43c5-b884-1deea15b1e00"].notes), true);
+    const shown = [...(jerusalem.deals?.similarComps ?? []), ...(jerusalem.deals?.sameParcelComps ?? [])];
+    assert.equal(shown.some((row) => row.area === "1\u00A0מ״ר"), false);
+    assert.equal(shown.some((row) => row.amount.includes("141,000,000") || row.amount.includes("141000000")), false);
   });
 
 
@@ -227,6 +242,27 @@ describe("mock property view", () => {
     assert.ok(view.deals);
     if (!view.deals) return;
     assert.equal(view.deals.estimate.state, "hidden");
+    assert.equal(view.deals.similarListTitle, "עסקאות קרובות");
+    assert.equal(view.deals.similarComps.some((row) => row.area === "1\u00A0מ״ר"), false);
+    assert.equal(keepDisplayComp({ asset_area: 1, deal_amount: 1000 }, "plot"), false);
+    assert.equal(keepDisplayComp({ asset_area: 80, deal_amount: 141_000_000 }, "apartment"), false);
+    assert.equal(keepDisplayComp({ asset_area: 80, deal_amount: 141_000_000 }, "plot"), true);
+  });
+
+  it("drops a title parcel that disagrees with the displayed parcel", () => {
+    const modiin = viewOf("6e71e826-f877-4db1-8bdc-2094981956c8");
+    assert.equal(modiin.headingNote, null);
+    assert.ok(modiin.keyFacts.some((fact) => fact.value.includes("5734") && fact.value.includes("49")));
+    assert.equal(JSON.stringify(modiin.keyFacts).includes("חלקה 48"), false);
+  });
+
+  it("hides an active status once the auction date has passed", () => {
+    const rishon = viewOf("0f217bd4-0624-4ed0-8722-c033dd734761");
+    assert.equal(rishon.deals?.similarListTitle, "עסקאות קרובות");
+    assert.ok(rishon.auction?.when);
+    if (rishon.auction?.when && rishon.auction.when.days != null && rishon.auction.when.days < 0) {
+      assert.equal(rishon.auction.status, null);
+    }
   });
 
   it("keeps the page open unless the pre-purchase query is set", () => {

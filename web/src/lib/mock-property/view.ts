@@ -13,7 +13,7 @@ import type { MockComp, MockProperty, ParcelFeature } from "@/mocks/property-pag
 import type { PropertyStatus } from "@/lib/types";
 import {
   auctionDateBlock,
-  cleanDocumentName,
+  displayDocumentName,
   floorIsAmbiguous,
   formatCount,
   formatDotDate,
@@ -65,7 +65,7 @@ export type CompRow = {
 
 export type EstimateBlock =
   | { state: "hidden" }
-  | { state: "open"; label: string; amount: string; note: string; gap: string | null };
+  | { state: "open"; label: string; amount: string; note: string; disclaimer: string; gap: string | null };
 
 export type DealsBody = {
   summary: string | null;
@@ -93,6 +93,8 @@ export type DealsBody = {
     | { state: "hidden" }
     | { state: "none" }
     | { state: "stats"; countLabel: string; lastDate: string | null; ppsqm: string | null; amount: string | null };
+  similarListTitle: string | null;
+  sameParcelListTitle: string | null;
   similarComps: CompRow[];
   sameParcelComps: CompRow[];
   notes: string[];
@@ -135,7 +137,8 @@ export type MockPropertyView = {
 };
 
 const ESTIMATE_LABEL = "הערכה גסה לפי עסקאות באזור";
-const ESTIMATE_NOTE = "מכפלת חציון המחיר למ״ר בעסקאות באזור בשטח הנכס. זו אינה שומת שמאי.";
+const ESTIMATE_NOTE = "לפי חציון ₪ למ״ר בעסקאות בגודל דומה באזור (או כל העסקאות כשאין מספיק), כפול שטח הנכס";
+const ESTIMATE_DISCLAIMER = "זו אינה שומת שמאי.";
 
 const TAB_LABELS: Record<MockTabId, string> = {
   overview: "סקירה",
@@ -278,7 +281,8 @@ export function buildMockPropertyView(input: {
 function notedParcel(note: string | null, facts: readonly Fact[]): { note: string | null; facts: Fact[] } {
   if (!note) return { note: null, facts: [...facts] };
   const parcel = facts.find((fact) => fact.label.startsWith("גוש"));
-  if (!parcel || !sameParcelNumbers(note, parcel.value)) return { note, facts: [...facts] };
+  if (parcel && !sameParcelNumbers(note, parcel.value)) return { note: null, facts: [...facts] };
+  if (!parcel) return { note, facts: [...facts] };
   const extra = parcelNoteRemainder(note);
   const next = [...facts];
   if (extra.plot && !next.some((fact) => fact.label === "מגרש" || fact.value.includes(extra.plot as string))) {
@@ -519,11 +523,38 @@ function dealsView(
   comps: readonly MockComp[],
   plotSized: boolean,
 ): MockPropertyView["deals"] {
-  const similar = comps.filter((comp) => comp.comp_type === "similar").sort((a, b) => a.rank - b.rank).slice(0, 5);
-  const same = comps.filter((comp) => comp.comp_type === "same_parcel").sort((a, b) => a.rank - b.rank).slice(0, 5);
-  const hasStats = property.deals_count != null || similar.length > 0 || same.length > 0 || (property.same_parcel_deals ?? 0) > 0;
+  const listed = listedComps(property, comps);
+  const hasStats = property.deals_count != null || listed.similar.length > 0 || listed.same.length > 0 || (property.same_parcel_deals ?? 0) > 0;
   if (!hasStats) return null;
-  return dealsBody(property, similar, same, plotSized);
+  return dealsBody(property, listed.similar, listed.same, plotSized);
+}
+
+const MIN_COMP_AREA = 20;
+const MAX_UNIT_DEAL = 50_000_000;
+
+/** Rows shown in either comp list. Aggregates stay on the property and are not rebuilt from these rows. */
+export function keepDisplayComp(comp: Pick<MockComp, "asset_area" | "deal_amount">, propertyType: MockProperty["property_type"]): boolean {
+  const area = finite(comp.asset_area);
+  if (area != null && area < MIN_COMP_AREA) return false;
+  if ((propertyType === "apartment" || propertyType === "house") && comp.deal_amount > MAX_UNIT_DEAL) return false;
+  return true;
+}
+
+function compIdentity(comp: Pick<MockComp, "deal_date" | "deal_amount" | "gush" | "chelka" | "sub_chelka">): string {
+  return [comp.deal_date, comp.deal_amount, comp.gush, comp.chelka, comp.sub_chelka].join("|");
+}
+
+function listedComps(property: MockProperty, comps: readonly MockComp[]): { similar: MockComp[]; same: MockComp[] } {
+  const ranked = (type: MockComp["comp_type"]) =>
+    comps
+      .filter((comp) => comp.comp_type === type && keepDisplayComp(comp, property.property_type))
+      .sort((a, b) => a.rank - b.rank);
+  const same = ranked("same_parcel").slice(0, 5);
+  const seen = new Set(same.map(compIdentity));
+  const similar = ranked("similar")
+    .filter((comp) => !seen.has(compIdentity(comp)))
+    .slice(0, 5);
+  return { similar, same };
 }
 
 function dealsBody(
@@ -544,6 +575,8 @@ function dealsBody(
     similar: similarBlock(property),
     estimate: estimateBlock(property, plotSized),
     sameParcel: sameParcelBlock(property),
+    similarListTitle: similar.length === 0 ? null : property.similar_count != null && property.similar_count > 0 ? "עסקאות דומות" : "עסקאות קרובות",
+    sameParcelListTitle: same.length === 0 ? null : sameParcelListTitle(same),
     similarComps: similar.map(compRow),
     sameParcelComps: same.map(compRow),
     notes,
@@ -642,7 +675,7 @@ function estimateBlock(property: MockProperty, plotSized: boolean): EstimateBloc
     ratio != null && finite(property.min_price) != null
       ? `מחיר המינימום הוא ${new Intl.NumberFormat("he-IL", { style: "percent", maximumFractionDigits: 0 }).format(ratio)} מההערכה הגסה.`
       : null;
-  return { state: "open", label: ESTIMATE_LABEL, amount: glueUnits(formatShekel(amount)), note: ESTIMATE_NOTE, gap };
+  return { state: "open", label: ESTIMATE_LABEL, amount: glueUnits(formatShekel(amount)), note: ESTIMATE_NOTE, disclaimer: ESTIMATE_DISCLAIMER, gap };
 }
 
 function sameParcelBlock(property: MockProperty): DealsBody["sameParcel"] {
@@ -655,6 +688,14 @@ function sameParcelBlock(property: MockProperty): DealsBody["sameParcel"] {
     ppsqm: moneyPerSqm(property.same_parcel_median_ppsqm),
     amount: money(property.same_parcel_median_amount),
   };
+}
+
+function sameParcelListTitle(rows: readonly MockComp[]): string {
+  const years = rows.map((row) => Number(row.deal_date.slice(0, 4))).filter((year) => Number.isInteger(year) && year > 1900);
+  if (years.length === 0) return "עסקאות קודמות בחלקה";
+  const min = Math.min(...years);
+  const max = Math.max(...years);
+  return min === max ? `עסקאות קודמות בחלקה · ${min}` : `עסקאות קודמות בחלקה · ${min}–${max}`;
 }
 
 function compRow(comp: MockComp): CompRow {
@@ -679,7 +720,8 @@ function auctionView(property: MockProperty, details: MockPropertyDetails | null
   const when = block
     ? { ...block, days: stamp ? daysToAuction(stamp) : null }
     : null;
-  const status = property.status && STATUSES.has(property.status as PropertyStatus) ? propertyStatusLabel(property.status as PropertyStatus) : null;
+  const statusLabel = property.status && STATUSES.has(property.status as PropertyStatus) ? propertyStatusLabel(property.status as PropertyStatus) : null;
+  const status = when != null && when.days != null && when.days < 0 ? null : statusLabel;
   const receiver = receiverFields(details);
   const sourceUrl = details?.source_url ? safeHttpUrl(details.source_url) : null;
   if (!when && !status && !receiver && !sourceUrl) return null;
@@ -704,7 +746,7 @@ function receiverFields(details: MockPropertyDetails | null): ReceiverField[] | 
 
 function documentsView(details: MockPropertyDetails | null): MockPropertyView["documents"] {
   const names = (details?.documents ?? [])
-    .map((document) => cleanDocumentName(document.title))
+    .map((document) => displayDocumentName(document.title, document.doc_type_he))
     .filter((name): name is string => Boolean(name));
   if (names.length === 0) return null;
   return { names };

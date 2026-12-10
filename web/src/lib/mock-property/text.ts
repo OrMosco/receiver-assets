@@ -267,6 +267,108 @@ export function cleanDocumentName(title: string): string | null {
   return cleaned || null;
 }
 
+const DOCUMENT_WORDS = new Set([
+  "אביב",
+  "אסופת",
+  "בנס",
+  "גן",
+  "גוש",
+  "דף",
+  "דירה",
+  "דירת",
+  "ההצעה",
+  "הוראות",
+  "הזמנה",
+  "היטל",
+  "המכרז",
+  "המספרים",
+  "הנחיות",
+  "הסכם",
+  "השבחה",
+  "הערכת",
+  "הצעה",
+  "הצעות",
+  "הצעת",
+  "ורדים",
+  "ותקנון",
+  "חיפה",
+  "חלקה",
+  "חוברת",
+  "טאבו",
+  "טיוטה",
+  "טיוטת",
+  "טופס",
+  "כללית",
+  "כינוס",
+  "כפר",
+  "להציע",
+  "ללא",
+  "למכרז",
+  "למציע",
+  "לרכישת",
+  "מהיטל",
+  "מחיר",
+  "מכר",
+  "מכרז",
+  "ממוזג",
+  "מסמך",
+  "מסמכי",
+  "מספרים",
+  "מעודכן",
+  "נס",
+  "נסח",
+  "נכסים",
+  "נתניה",
+  "סקירה",
+  "עסקאות",
+  "פנקס",
+  "פטור",
+  "ציונה",
+  "צו",
+  "קובץ",
+  "קניה",
+  "קנייה",
+  "ראשלצ",
+  "רחובות",
+  "רישום",
+  "רכישת",
+  "רמת",
+  "שמאי",
+  "שמאות",
+  "שומת",
+  "תל",
+  "תקנון",
+  "תשריט",
+  "נוסח",
+  "והוראות",
+  "והסכם",
+]);
+
+/** A scan id, a `doc` plus digits, or a name with no Hebrew. */
+export function isGenericDocumentName(name: string): boolean {
+  const compact = name.replace(/\s+/g, "");
+  if (/^doc\d/i.test(compact)) return true;
+  if (!/[\u0590-\u05FF]/.test(name)) return true;
+  const digits = name.replace(/\D/g, "");
+  return digits.length >= 10 && digits.length >= compact.length * 0.5;
+}
+
+/**
+ * Prefer the document type when the file name is generic or may include a person's name.
+ * An appraisal file that adds a surname is shown as שמאות.
+ */
+export function displayDocumentName(title: string, docTypeHe: string | null): string | null {
+  const cleaned = cleanDocumentName(title);
+  const typeLabel = docTypeHe?.trim() || null;
+  if (!cleaned) return typeLabel;
+  if (isGenericDocumentName(cleaned)) return typeLabel;
+  const words = cleaned.match(/[\u0590-\u05FF]{2,}/g) ?? [];
+  const unknown = words.filter((word) => !DOCUMENT_WORDS.has(word));
+  if (unknown.length === 0) return cleaned;
+  if (words.some((word) => word === "שמאות" || word === "שמאי" || word === "הערכת")) return "שמאות";
+  return typeLabel;
+}
+
 export function yesNo(value: boolean): string {
   return value ? "יש" : "אין";
 }

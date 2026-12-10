@@ -182,8 +182,8 @@ function DealsBody({ body }: { body: DealsBody }) {
       ) : null}
       <Estimate estimate={body.estimate} />
       <SameParcel block={body.sameParcel} />
-      {body.sameParcelComps.length > 0 ? <CompList rows={body.sameParcelComps} /> : null}
-      {body.similarComps.length > 0 ? <CompList title="עסקאות דומות" rows={body.similarComps} /> : null}
+      {body.sameParcelComps.length > 0 ? <CompList title={body.sameParcelListTitle ?? undefined} rows={body.sameParcelComps} /> : null}
+      {body.similarComps.length > 0 ? <CompList title={body.similarListTitle ?? undefined} rows={body.similarComps} /> : null}
     </>
   );
 }
@@ -283,6 +283,7 @@ function Estimate({ estimate }: { estimate: DealsBody["estimate"] }) {
       <p className="text-meta text-muted">{estimate.label}</p>
       <p className="text-h1 tabular-nums text-primary">{estimate.amount}</p>
       <p className="mt-2 text-meta leading-6 text-muted">{estimate.note}</p>
+      <p className="mt-2 text-meta leading-6 text-muted">{estimate.disclaimer}</p>
       {estimate.gap ? <p className="mt-2 text-meta text-foreground">{estimate.gap}</p> : null}
     </div>
   );
@@ -359,7 +360,11 @@ export function AuctionPanel({ view }: { view: MockPropertyView }) {
                 {auction.when.dateLine}
               </p>
               <div className="mt-2">
-                <AuctionCountdownBadge days={auction.when.days} />
+                {auction.when.days != null && auction.when.days < 0 ? (
+                  <p className="text-body">מועד המכרז עבר</p>
+                ) : (
+                  <AuctionCountdownBadge days={auction.when.days} />
+                )}
               </div>
             </div>
           </div>
