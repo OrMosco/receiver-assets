@@ -1,0 +1,2517 @@
+{
+  "0f217bd4-0624-4ed0-8722-c033dd734761": {
+    "min_price": null,
+    "floor": null,
+    "building_floors": null,
+    "features": {
+      "property_type": "apartment",
+      "property_type_he": "דירה",
+      "rooms": null,
+      "area_sqm": 38.63,
+      "registered_area_sqm": null,
+      "gross_area_sqm": null,
+      "plot_area_sqm": 628,
+      "floor": null,
+      "building_floors": null,
+      "balcony": null,
+      "parking": null,
+      "parking_spaces": null,
+      "elevator": null,
+      "mamad": null,
+      "storage": null,
+      "year_built": null,
+      "building_age_note": null,
+      "condition": null,
+      "aspects": null,
+      "other_features": null,
+      "other_features_from_title": null,
+      "building_units": null,
+      "building_position": null
+    },
+    "legal_status": null,
+    "receiver": {
+      "name": null,
+      "office": "עו\"ד עמנואל גרופי שלמה, עו\"ד ירון בן אור",
+      "phone": null,
+      "email": "emanuel699@gmail.com"
+    },
+    "documents": [],
+    "source_url": null,
+    "sources": {
+      "min_price": null,
+      "floor": null,
+      "features": {
+        "property_type": "properties.property_type",
+        "rooms": null,
+        "area_sqm": "properties.size_sqm",
+        "registered_area_sqm": null,
+        "gross_area_sqm": null,
+        "plot_area_sqm": "parsed: properties.name (\"מגרש 628 מ\"ר\")",
+        "balcony": null,
+        "parking": null,
+        "elevator": null,
+        "mamad": null,
+        "storage": null,
+        "year_built": null,
+        "condition": null,
+        "aspects": null
+      },
+      "legal_status": null,
+      "receiver": {
+        "name": null,
+        "office": "properties.law_firm",
+        "phone": null,
+        "email": "properties.lawyer_email"
+      },
+      "documents": null,
+      "source_url": null
+    },
+    "notes": null
+  },
+  "64f77a61-045c-45e6-9dd1-9c30e70b853f": {
+    "min_price": null,
+    "floor": null,
+    "building_floors": null,
+    "features": {
+      "property_type": "commercial",
+      "property_type_he": "מסחרי",
+      "rooms": null,
+      "area_sqm": null,
+      "registered_area_sqm": null,
+      "gross_area_sqm": null,
+      "plot_area_sqm": null,
+      "floor": null,
+      "building_floors": null,
+      "balcony": null,
+      "parking": null,
+      "parking_spaces": null,
+      "elevator": null,
+      "mamad": null,
+      "storage": null,
+      "year_built": null,
+      "building_age_note": null,
+      "condition": null,
+      "aspects": null,
+      "other_features": null,
+      "other_features_from_title": null,
+      "building_units": null,
+      "building_position": null
+    },
+    "legal_status": null,
+    "receiver": {
+      "name": null,
+      "office": "עו\"ד דוד איטח",
+      "phone": null,
+      "email": "zacais@ailaw.co.il"
+    },
+    "documents": [],
+    "source_url": null,
+    "sources": {
+      "min_price": null,
+      "floor": null,
+      "features": {
+        "property_type": "properties.property_type",
+        "rooms": null,
+        "area_sqm": null,
+        "registered_area_sqm": null,
+        "gross_area_sqm": null,
+        "plot_area_sqm": null,
+        "balcony": null,
+        "parking": null,
+        "elevator": null,
+        "mamad": null,
+        "storage": null,
+        "year_built": null,
+        "condition": null,
+        "aspects": null
+      },
+      "legal_status": null,
+      "receiver": {
+        "name": null,
+        "office": "properties.law_firm",
+        "phone": null,
+        "email": "properties.lawyer_email"
+      },
+      "documents": null,
+      "source_url": null
+    },
+    "notes": null
+  },
+  "40aeec65-5749-4d7d-baa7-26f5968bdc5c": {
+    "min_price": null,
+    "floor": null,
+    "building_floors": null,
+    "features": {
+      "property_type": "plot",
+      "property_type_he": "מגרש",
+      "rooms": null,
+      "area_sqm": null,
+      "registered_area_sqm": null,
+      "gross_area_sqm": null,
+      "plot_area_sqm": null,
+      "floor": null,
+      "building_floors": null,
+      "balcony": null,
+      "parking": null,
+      "parking_spaces": null,
+      "elevator": null,
+      "mamad": null,
+      "storage": null,
+      "year_built": null,
+      "building_age_note": null,
+      "condition": null,
+      "aspects": null,
+      "other_features": null,
+      "other_features_from_title": null,
+      "building_units": null,
+      "building_position": null
+    },
+    "legal_status": null,
+    "receiver": {
+      "name": null,
+      "office": "עו\"ד און איל ינקו, עו\"ד אמנון מזר",
+      "phone": null,
+      "email": "on@yancu-law.co.il"
+    },
+    "documents": [],
+    "source_url": null,
+    "sources": {
+      "min_price": null,
+      "floor": null,
+      "features": {
+        "property_type": "properties.property_type",
+        "rooms": null,
+        "area_sqm": null,
+        "registered_area_sqm": null,
+        "gross_area_sqm": null,
+        "plot_area_sqm": null,
+        "balcony": null,
+        "parking": null,
+        "elevator": null,
+        "mamad": null,
+        "storage": null,
+        "year_built": null,
+        "condition": null,
+        "aspects": null
+      },
+      "legal_status": null,
+      "receiver": {
+        "name": null,
+        "office": "properties.law_firm",
+        "phone": null,
+        "email": "properties.lawyer_email"
+      },
+      "documents": null,
+      "source_url": null
+    },
+    "notes": [
+      "הכותרת מציינת מחיר מינימום נפרד לכל אחד משני המגרשים: 3,940,000 ₪ ו-3,690,000 ₪. אין ערך יחיד, ולכן min_price נשאר null (אפשר להציג את שני הערכים מהכותרת).",
+      "הכותרת מתארת שני מגרשים: 417 מ\"ר ו-348 מ\"ר. לא הוכנס ערך יחיד ל-plot_area_sqm."
+    ]
+  },
+  "a6c48416-c732-4b77-8b48-21d5155c6e80": {
+    "min_price": null,
+    "floor": null,
+    "building_floors": null,
+    "features": {
+      "property_type": "house",
+      "property_type_he": "בית פרטי",
+      "rooms": null,
+      "area_sqm": null,
+      "registered_area_sqm": null,
+      "gross_area_sqm": null,
+      "plot_area_sqm": null,
+      "floor": null,
+      "building_floors": null,
+      "balcony": null,
+      "parking": null,
+      "parking_spaces": null,
+      "elevator": null,
+      "mamad": null,
+      "storage": null,
+      "year_built": null,
+      "building_age_note": null,
+      "condition": null,
+      "aspects": null,
+      "other_features": null,
+      "other_features_from_title": null,
+      "building_units": null,
+      "building_position": null
+    },
+    "legal_status": null,
+    "receiver": {
+      "name": null,
+      "office": "עו\"ד מרדכי מיכאלי",
+      "phone": null,
+      "email": "moti@misc-law.com"
+    },
+    "documents": [
+      {
+        "title": "חוברת המכרז.pdf",
+        "url": null,
+        "doc_type": "other",
+        "doc_type_he": "מסמך",
+        "document_id": "070ba425-ce7e-4144-b88c-7b8b7ed105f5",
+        "approved_for_publish": false
+      }
+    ],
+    "source_url": null,
+    "sources": {
+      "min_price": null,
+      "floor": null,
+      "features": {
+        "property_type": "properties.property_type",
+        "rooms": null,
+        "area_sqm": null,
+        "registered_area_sqm": null,
+        "gross_area_sqm": null,
+        "plot_area_sqm": null,
+        "balcony": null,
+        "parking": null,
+        "elevator": null,
+        "mamad": null,
+        "storage": null,
+        "year_built": null,
+        "condition": null,
+        "aspects": null
+      },
+      "legal_status": null,
+      "receiver": {
+        "name": null,
+        "office": "properties.law_firm",
+        "phone": null,
+        "email": "properties.lawyer_email"
+      },
+      "documents": "property_documents (file_name, doc_type); url=null כי אף מסמך לא מאושר לפרסום",
+      "source_url": null
+    },
+    "notes": null
+  },
+  "02b9640f-6359-488b-be1c-d472f9dfb63d": {
+    "min_price": null,
+    "floor": null,
+    "building_floors": null,
+    "features": {
+      "property_type": "house",
+      "property_type_he": "בית פרטי",
+      "rooms": null,
+      "area_sqm": null,
+      "registered_area_sqm": null,
+      "gross_area_sqm": null,
+      "plot_area_sqm": null,
+      "floor": null,
+      "building_floors": null,
+      "balcony": null,
+      "parking": null,
+      "parking_spaces": null,
+      "elevator": null,
+      "mamad": null,
+      "storage": null,
+      "year_built": null,
+      "building_age_note": null,
+      "condition": null,
+      "aspects": null,
+      "other_features": null,
+      "other_features_from_title": null,
+      "building_units": null,
+      "building_position": null
+    },
+    "legal_status": null,
+    "receiver": {
+      "name": null,
+      "office": "עו\"ד רענן גל, עו\"ד אסף ג'רבי",
+      "phone": null,
+      "email": "adi@wrw.co.il"
+    },
+    "documents": [
+      {
+        "title": "הזמנה להציע הצעות רמת פנקס.pdf",
+        "url": null,
+        "doc_type": "other",
+        "doc_type_he": "מסמך",
+        "document_id": "97468e36-422c-4538-8e0f-1b9c0fab43a2",
+        "approved_for_publish": false
+      },
+      {
+        "title": "טופס הצעה ותקנון  רמת פנקס.pdf",
+        "url": null,
+        "doc_type": "other",
+        "doc_type_he": "מסמך",
+        "document_id": "1d1d8f9b-cb8e-4b61-b689-f4c6724a14a8",
+        "approved_for_publish": false
+      },
+      {
+        "title": "טיוטת הסכם מכר - רמת פנקס.pdf",
+        "url": null,
+        "doc_type": "other",
+        "doc_type_he": "מסמך",
+        "document_id": "49aa8e55-99c9-4527-823f-ca072406cc3a",
+        "approved_for_publish": false
+      }
+    ],
+    "source_url": null,
+    "sources": {
+      "min_price": null,
+      "floor": null,
+      "features": {
+        "property_type": "properties.property_type",
+        "rooms": null,
+        "area_sqm": null,
+        "registered_area_sqm": null,
+        "gross_area_sqm": null,
+        "plot_area_sqm": null,
+        "balcony": null,
+        "parking": null,
+        "elevator": null,
+        "mamad": null,
+        "storage": null,
+        "year_built": null,
+        "condition": null,
+        "aspects": null
+      },
+      "legal_status": null,
+      "receiver": {
+        "name": null,
+        "office": "properties.law_firm",
+        "phone": null,
+        "email": "properties.lawyer_email"
+      },
+      "documents": "property_documents (file_name, doc_type); url=null כי אף מסמך לא מאושר לפרסום",
+      "source_url": null
+    },
+    "notes": null
+  },
+  "ae56410d-e1fa-4016-b4af-8b765d7dcdb0": {
+    "min_price": null,
+    "floor": null,
+    "building_floors": null,
+    "features": {
+      "property_type": "apartment",
+      "property_type_he": "דירה",
+      "rooms": 5,
+      "area_sqm": null,
+      "registered_area_sqm": null,
+      "gross_area_sqm": null,
+      "plot_area_sqm": null,
+      "floor": null,
+      "building_floors": null,
+      "balcony": null,
+      "parking": null,
+      "parking_spaces": null,
+      "elevator": null,
+      "mamad": null,
+      "storage": null,
+      "year_built": null,
+      "building_age_note": null,
+      "condition": null,
+      "aspects": null,
+      "other_features": null,
+      "other_features_from_title": null,
+      "building_units": null,
+      "building_position": null
+    },
+    "legal_status": null,
+    "receiver": {
+      "name": null,
+      "office": "עו\"ד רמי ביאזי, עו\"ד יעל רביב עקירב",
+      "phone": null,
+      "email": "ramiblaw@gmail.com"
+    },
+    "documents": [],
+    "source_url": null,
+    "sources": {
+      "min_price": null,
+      "floor": null,
+      "features": {
+        "property_type": "properties.property_type",
+        "rooms": "properties.rooms",
+        "area_sqm": null,
+        "registered_area_sqm": null,
+        "gross_area_sqm": null,
+        "plot_area_sqm": null,
+        "balcony": null,
+        "parking": null,
+        "elevator": null,
+        "mamad": null,
+        "storage": null,
+        "year_built": null,
+        "condition": null,
+        "aspects": null
+      },
+      "legal_status": null,
+      "receiver": {
+        "name": null,
+        "office": "properties.law_firm",
+        "phone": null,
+        "email": "properties.lawyer_email"
+      },
+      "documents": null,
+      "source_url": null
+    },
+    "notes": null
+  },
+  "a7494c17-f08a-4d34-adff-255b5b84e94d": {
+    "min_price": null,
+    "floor": 4,
+    "building_floors": null,
+    "features": {
+      "property_type": "apartment",
+      "property_type_he": "דירה",
+      "rooms": null,
+      "area_sqm": 91.85,
+      "registered_area_sqm": null,
+      "gross_area_sqm": null,
+      "plot_area_sqm": null,
+      "floor": 4,
+      "building_floors": null,
+      "balcony": null,
+      "parking": null,
+      "parking_spaces": null,
+      "elevator": null,
+      "mamad": null,
+      "storage": null,
+      "year_built": null,
+      "building_age_note": null,
+      "condition": null,
+      "aspects": null,
+      "other_features": null,
+      "other_features_from_title": null,
+      "building_units": null,
+      "building_position": null
+    },
+    "legal_status": null,
+    "receiver": {
+      "name": null,
+      "office": "עו\"ד ישראל נטר, עו\"ד טסמה גטהון סיגל",
+      "phone": null,
+      "email": "law-neter@bezeqint.net"
+    },
+    "documents": [
+      {
+        "title": "דירה בנס ציונה.pdf",
+        "url": null,
+        "doc_type": "other",
+        "doc_type_he": "מסמך",
+        "document_id": "6482fcfc-f884-4513-90a4-e99a526f418a",
+        "approved_for_publish": false
+      }
+    ],
+    "source_url": null,
+    "sources": {
+      "min_price": null,
+      "floor": "parsed: properties.name (\"בקומה ד'\")",
+      "features": {
+        "property_type": "properties.property_type",
+        "rooms": null,
+        "area_sqm": "properties.size_sqm",
+        "registered_area_sqm": null,
+        "gross_area_sqm": null,
+        "plot_area_sqm": null,
+        "balcony": null,
+        "parking": null,
+        "elevator": null,
+        "mamad": null,
+        "storage": null,
+        "year_built": null,
+        "condition": null,
+        "aspects": null
+      },
+      "legal_status": null,
+      "receiver": {
+        "name": null,
+        "office": "properties.law_firm",
+        "phone": null,
+        "email": "properties.lawyer_email"
+      },
+      "documents": "property_documents (file_name, doc_type); url=null כי אף מסמך לא מאושר לפרסום",
+      "source_url": null
+    },
+    "notes": null
+  },
+  "2a5213f7-eae3-480a-a348-9495ec19b269": {
+    "min_price": null,
+    "floor": null,
+    "building_floors": null,
+    "features": {
+      "property_type": "house",
+      "property_type_he": "בית פרטי",
+      "rooms": null,
+      "area_sqm": 220,
+      "registered_area_sqm": null,
+      "gross_area_sqm": 220,
+      "plot_area_sqm": 401,
+      "floor": null,
+      "building_floors": null,
+      "balcony": "מרפסת",
+      "parking": null,
+      "parking_spaces": null,
+      "elevator": null,
+      "mamad": null,
+      "storage": null,
+      "year_built": 1989,
+      "building_age_note": null,
+      "condition": "משופצת",
+      "aspects": null,
+      "other_features": [
+        "בריכת שחייה",
+        "מרתף",
+        "גינה",
+        "מקלט"
+      ],
+      "other_features_from_title": [
+        "בריכה"
+      ],
+      "building_units": null,
+      "building_position": null
+    },
+    "legal_status": {
+      "rights": null,
+      "building_violations": null,
+      "occupancy": null,
+      "mortgage_liens": true,
+      "registry_notes": true,
+      "completion_certificate_year": null,
+      "other": null
+    },
+    "receiver": {
+      "name": null,
+      "office": "עו\"ד אייל שני",
+      "phone": null,
+      "email": "office@m-s-law.co.il"
+    },
+    "documents": [
+      {
+        "title": "וינגייט 102 שמאות.pdf",
+        "url": null,
+        "doc_type": "appraisal",
+        "doc_type_he": "שומת שמאי",
+        "document_id": "3509a745-59a0-469c-96ae-f27cdf333434",
+        "approved_for_publish": false
+      },
+      {
+        "title": "טופס הצעת קניה.pdf",
+        "url": null,
+        "doc_type": "other",
+        "doc_type_he": "מסמך",
+        "document_id": "054c97a4-eeb4-450e-ba80-c5290f4dfc7e",
+        "approved_for_publish": false
+      }
+    ],
+    "source_url": null,
+    "sources": {
+      "min_price": null,
+      "floor": null,
+      "features": {
+        "property_type": "properties.property_type",
+        "rooms": null,
+        "area_sqm": "properties.size_sqm",
+        "registered_area_sqm": null,
+        "gross_area_sqm": "property_appraisal_facts.gross_area_sqm",
+        "plot_area_sqm": "property_appraisal_facts.extras (\"שטח מגרש רשום: 401 מ\"ר\")",
+        "balcony": "property_appraisal_facts.checks (features)",
+        "parking": null,
+        "elevator": null,
+        "mamad": null,
+        "storage": null,
+        "year_built": "property_appraisal_facts.year_built",
+        "condition": "property_appraisal_facts.finish_level",
+        "aspects": null
+      },
+      "legal_status": {
+        "mortgage_liens": "property_appraisal_facts.has_mortgage",
+        "registry_notes": "property_appraisal_facts.has_registry_notes"
+      },
+      "receiver": {
+        "name": null,
+        "office": "properties.law_firm",
+        "phone": null,
+        "email": "properties.lawyer_email"
+      },
+      "documents": "property_documents (file_name, doc_type); url=null כי אף מסמך לא מאושר לפרסום",
+      "source_url": null
+    },
+    "notes": null
+  },
+  "435695de-d205-4ad0-9ce4-d1edd0ccf56d": {
+    "min_price": null,
+    "floor": null,
+    "building_floors": null,
+    "features": {
+      "property_type": "other",
+      "property_type_he": "אחר",
+      "rooms": null,
+      "area_sqm": null,
+      "registered_area_sqm": null,
+      "gross_area_sqm": null,
+      "plot_area_sqm": null,
+      "floor": null,
+      "building_floors": null,
+      "balcony": null,
+      "parking": null,
+      "parking_spaces": null,
+      "elevator": null,
+      "mamad": null,
+      "storage": null,
+      "year_built": null,
+      "building_age_note": null,
+      "condition": null,
+      "aspects": null,
+      "other_features": null,
+      "other_features_from_title": null,
+      "building_units": null,
+      "building_position": null
+    },
+    "legal_status": null,
+    "receiver": {
+      "name": null,
+      "office": "עו\"ד מאיה יוסף ויסמן, עו\"ד איימי בכור בוני",
+      "phone": null,
+      "email": "maya@mjw-law.co.il"
+    },
+    "documents": [],
+    "source_url": null,
+    "sources": {
+      "min_price": null,
+      "floor": null,
+      "features": {
+        "property_type": "properties.property_type",
+        "rooms": null,
+        "area_sqm": null,
+        "registered_area_sqm": null,
+        "gross_area_sqm": null,
+        "plot_area_sqm": null,
+        "balcony": null,
+        "parking": null,
+        "elevator": null,
+        "mamad": null,
+        "storage": null,
+        "year_built": null,
+        "condition": null,
+        "aspects": null
+      },
+      "legal_status": null,
+      "receiver": {
+        "name": null,
+        "office": "properties.law_firm",
+        "phone": null,
+        "email": "properties.lawyer_email"
+      },
+      "documents": null,
+      "source_url": null
+    },
+    "notes": null
+  },
+  "29128107-ea37-450a-be35-c620448dec90": {
+    "min_price": null,
+    "floor": 3,
+    "building_floors": null,
+    "features": {
+      "property_type": "apartment",
+      "property_type_he": "דירה",
+      "rooms": null,
+      "area_sqm": null,
+      "registered_area_sqm": null,
+      "gross_area_sqm": null,
+      "plot_area_sqm": null,
+      "floor": 3,
+      "building_floors": null,
+      "balcony": null,
+      "parking": null,
+      "parking_spaces": null,
+      "elevator": null,
+      "mamad": null,
+      "storage": null,
+      "year_built": null,
+      "building_age_note": null,
+      "condition": null,
+      "aspects": null,
+      "other_features": null,
+      "other_features_from_title": null,
+      "building_units": null,
+      "building_position": null
+    },
+    "legal_status": null,
+    "receiver": {
+      "name": null,
+      "office": "עו\"ד ניצחון גואטה",
+      "phone": null,
+      "email": "nizachon@gf-law.net"
+    },
+    "documents": [],
+    "source_url": null,
+    "sources": {
+      "min_price": null,
+      "floor": "parsed: properties.name (\"בקומה 3\")",
+      "features": {
+        "property_type": "properties.property_type",
+        "rooms": null,
+        "area_sqm": null,
+        "registered_area_sqm": null,
+        "gross_area_sqm": null,
+        "plot_area_sqm": null,
+        "balcony": null,
+        "parking": null,
+        "elevator": null,
+        "mamad": null,
+        "storage": null,
+        "year_built": null,
+        "condition": null,
+        "aspects": null
+      },
+      "legal_status": null,
+      "receiver": {
+        "name": null,
+        "office": "properties.law_firm",
+        "phone": null,
+        "email": "properties.lawyer_email"
+      },
+      "documents": null,
+      "source_url": null
+    },
+    "notes": null
+  },
+  "7e7cddd0-10fc-490a-b6f2-d81f13a2561e": {
+    "min_price": null,
+    "floor": null,
+    "building_floors": null,
+    "features": {
+      "property_type": "plot",
+      "property_type_he": "מגרש",
+      "rooms": null,
+      "area_sqm": null,
+      "registered_area_sqm": null,
+      "gross_area_sqm": null,
+      "plot_area_sqm": null,
+      "floor": null,
+      "building_floors": null,
+      "balcony": null,
+      "parking": null,
+      "parking_spaces": null,
+      "elevator": null,
+      "mamad": null,
+      "storage": null,
+      "year_built": null,
+      "building_age_note": null,
+      "condition": null,
+      "aspects": null,
+      "other_features": null,
+      "other_features_from_title": null,
+      "building_units": null,
+      "building_position": null
+    },
+    "legal_status": null,
+    "receiver": {
+      "name": null,
+      "office": "עו\"ד אלדד שורק, עו\"ד דדון משה",
+      "phone": "08-8549000",
+      "email": null
+    },
+    "documents": [],
+    "source_url": null,
+    "sources": {
+      "min_price": null,
+      "floor": null,
+      "features": {
+        "property_type": "properties.property_type",
+        "rooms": null,
+        "area_sqm": null,
+        "registered_area_sqm": null,
+        "gross_area_sqm": null,
+        "plot_area_sqm": null,
+        "balcony": null,
+        "parking": null,
+        "elevator": null,
+        "mamad": null,
+        "storage": null,
+        "year_built": null,
+        "condition": null,
+        "aspects": null
+      },
+      "legal_status": null,
+      "receiver": {
+        "name": null,
+        "office": "properties.law_firm",
+        "phone": "properties.lawyer_phone",
+        "email": null
+      },
+      "documents": null,
+      "source_url": null
+    },
+    "notes": [
+      "הכותרת במסד כללה סיומת \"| טלפון נוסף: …\". לא הוכנסה לקובץ (הוסרה גם מהמוק של Fronti)."
+    ]
+  },
+  "1b3517ad-b9f6-4112-bc2a-8060cba06d57": {
+    "min_price": null,
+    "floor": 4,
+    "building_floors": null,
+    "features": {
+      "property_type": "apartment",
+      "property_type_he": "דירה",
+      "rooms": 3,
+      "area_sqm": null,
+      "registered_area_sqm": null,
+      "gross_area_sqm": null,
+      "plot_area_sqm": null,
+      "floor": 4,
+      "building_floors": null,
+      "balcony": null,
+      "parking": null,
+      "parking_spaces": null,
+      "elevator": null,
+      "mamad": null,
+      "storage": null,
+      "year_built": null,
+      "building_age_note": null,
+      "condition": null,
+      "aspects": null,
+      "other_features": null,
+      "other_features_from_title": null,
+      "building_units": null,
+      "building_position": null
+    },
+    "legal_status": null,
+    "receiver": {
+      "name": null,
+      "office": "עו\"ד יהודה גרינהויז-לנדוי",
+      "phone": "03-6956534",
+      "email": null
+    },
+    "documents": [],
+    "source_url": null,
+    "sources": {
+      "min_price": null,
+      "floor": "parsed: properties.name (\"בקומה 4\")",
+      "features": {
+        "property_type": "properties.property_type",
+        "rooms": "properties.rooms",
+        "area_sqm": null,
+        "registered_area_sqm": null,
+        "gross_area_sqm": null,
+        "plot_area_sqm": null,
+        "balcony": null,
+        "parking": null,
+        "elevator": null,
+        "mamad": null,
+        "storage": null,
+        "year_built": null,
+        "condition": null,
+        "aspects": null
+      },
+      "legal_status": null,
+      "receiver": {
+        "name": null,
+        "office": "properties.law_firm",
+        "phone": "properties.lawyer_phone",
+        "email": null
+      },
+      "documents": null,
+      "source_url": null
+    },
+    "notes": null
+  },
+  "ebe68679-0125-421b-bf81-9e1615cda1cc": {
+    "min_price": null,
+    "floor": 5,
+    "building_floors": null,
+    "features": {
+      "property_type": "apartment",
+      "property_type_he": "דירה",
+      "rooms": null,
+      "area_sqm": null,
+      "registered_area_sqm": null,
+      "gross_area_sqm": null,
+      "plot_area_sqm": null,
+      "floor": 5,
+      "building_floors": null,
+      "balcony": null,
+      "parking": null,
+      "parking_spaces": null,
+      "elevator": null,
+      "mamad": null,
+      "storage": null,
+      "year_built": null,
+      "building_age_note": null,
+      "condition": null,
+      "aspects": null,
+      "other_features": null,
+      "other_features_from_title": null,
+      "building_units": null,
+      "building_position": null
+    },
+    "legal_status": null,
+    "receiver": {
+      "name": null,
+      "office": "ארנון, תדמור-לוי",
+      "phone": null,
+      "email": "Doron.s@arnontl.com"
+    },
+    "documents": [
+      {
+        "title": "דף הנחיות והוראות למציע - צלילי חנינא תל אביב.pdf",
+        "url": null,
+        "doc_type": "other",
+        "doc_type_he": "מסמך",
+        "document_id": "17db839b-df7c-4eee-a4a7-86f4577658e9",
+        "approved_for_publish": false
+      },
+      {
+        "title": "הסכם מכר - צלילי חנינא תל אביב.pdf",
+        "url": null,
+        "doc_type": "other",
+        "doc_type_he": "מסמך",
+        "document_id": "3b6c56da-3432-484d-b23d-92ec14385ae3",
+        "approved_for_publish": false
+      },
+      {
+        "title": "נסח טאבו - צלילי חנינא.pdf",
+        "url": null,
+        "doc_type": "registry_extract",
+        "doc_type_he": "נסח טאבו",
+        "document_id": "0600ca0c-619f-4365-a89a-c3237b2c2db0",
+        "approved_for_publish": false
+      }
+    ],
+    "source_url": null,
+    "sources": {
+      "min_price": null,
+      "floor": "parsed: properties.name (\"בקומה 5\")",
+      "features": {
+        "property_type": "properties.property_type",
+        "rooms": null,
+        "area_sqm": null,
+        "registered_area_sqm": null,
+        "gross_area_sqm": null,
+        "plot_area_sqm": null,
+        "balcony": null,
+        "parking": null,
+        "elevator": null,
+        "mamad": null,
+        "storage": null,
+        "year_built": null,
+        "condition": null,
+        "aspects": null
+      },
+      "legal_status": null,
+      "receiver": {
+        "name": null,
+        "office": "properties.law_firm",
+        "phone": null,
+        "email": "properties.lawyer_email"
+      },
+      "documents": "property_documents (file_name, doc_type); url=null כי אף מסמך לא מאושר לפרסום",
+      "source_url": null
+    },
+    "notes": null
+  },
+  "c7262151-d301-48cf-acac-f26f68b1c5b1": {
+    "min_price": null,
+    "floor": 7,
+    "building_floors": null,
+    "features": {
+      "property_type": "apartment",
+      "property_type_he": "דירה",
+      "rooms": null,
+      "area_sqm": null,
+      "registered_area_sqm": null,
+      "gross_area_sqm": null,
+      "plot_area_sqm": null,
+      "floor": 7,
+      "building_floors": null,
+      "balcony": null,
+      "parking": null,
+      "parking_spaces": null,
+      "elevator": null,
+      "mamad": null,
+      "storage": null,
+      "year_built": null,
+      "building_age_note": null,
+      "condition": null,
+      "aspects": null,
+      "other_features": null,
+      "other_features_from_title": null,
+      "building_units": null,
+      "building_position": null
+    },
+    "legal_status": null,
+    "receiver": {
+      "name": null,
+      "office": "ארנון, תדמור-לוי",
+      "phone": null,
+      "email": "Doron.s@arnontl.com"
+    },
+    "documents": [
+      {
+        "title": "דף הנחיות והוראות למציע - האורן חיפה.pdf",
+        "url": null,
+        "doc_type": "other",
+        "doc_type_he": "מסמך",
+        "document_id": "d3c45db3-a188-4cd3-ac9a-79297692fb16",
+        "approved_for_publish": false
+      },
+      {
+        "title": "הסכם מכר - האורן חיפה.pdf",
+        "url": null,
+        "doc_type": "other",
+        "doc_type_he": "מסמך",
+        "document_id": "cf0904eb-c019-4800-856d-7a192b53c9de",
+        "approved_for_publish": false
+      },
+      {
+        "title": "נסח טאבו - האורן חיפה.pdf",
+        "url": null,
+        "doc_type": "registry_extract",
+        "doc_type_he": "נסח טאבו",
+        "document_id": "0dd3a3ff-e404-425d-9b15-c5c0b1fe6d2f",
+        "approved_for_publish": false
+      }
+    ],
+    "source_url": null,
+    "sources": {
+      "min_price": null,
+      "floor": "parsed: properties.name (\"בקומה 7\")",
+      "features": {
+        "property_type": "properties.property_type",
+        "rooms": null,
+        "area_sqm": null,
+        "registered_area_sqm": null,
+        "gross_area_sqm": null,
+        "plot_area_sqm": null,
+        "balcony": null,
+        "parking": null,
+        "elevator": null,
+        "mamad": null,
+        "storage": null,
+        "year_built": null,
+        "condition": null,
+        "aspects": null
+      },
+      "legal_status": null,
+      "receiver": {
+        "name": null,
+        "office": "properties.law_firm",
+        "phone": null,
+        "email": "properties.lawyer_email"
+      },
+      "documents": "property_documents (file_name, doc_type); url=null כי אף מסמך לא מאושר לפרסום",
+      "source_url": null
+    },
+    "notes": null
+  },
+  "7f944acd-60d7-46fa-8942-cc8aaa787c0e": {
+    "min_price": null,
+    "floor": 0,
+    "building_floors": null,
+    "features": {
+      "property_type": "apartment",
+      "property_type_he": "דירה",
+      "rooms": null,
+      "area_sqm": null,
+      "registered_area_sqm": null,
+      "gross_area_sqm": null,
+      "plot_area_sqm": null,
+      "floor": 0,
+      "building_floors": null,
+      "balcony": null,
+      "parking": null,
+      "parking_spaces": null,
+      "elevator": null,
+      "mamad": null,
+      "storage": null,
+      "year_built": null,
+      "building_age_note": null,
+      "condition": null,
+      "aspects": null,
+      "other_features": null,
+      "other_features_from_title": null,
+      "building_units": null,
+      "building_position": null
+    },
+    "legal_status": null,
+    "receiver": {
+      "name": null,
+      "office": "ארנון, תדמור-לוי",
+      "phone": null,
+      "email": "Doron.s@arnontl.com"
+    },
+    "documents": [
+      {
+        "title": "דף הנחיות והוראות למציע - גליצנשטיין.pdf",
+        "url": null,
+        "doc_type": "other",
+        "doc_type_he": "מסמך",
+        "document_id": "0a218812-29ac-4691-a1ab-c9fafed00481",
+        "approved_for_publish": false
+      },
+      {
+        "title": "הסכם מכר - גליצנשטיין.pdf",
+        "url": null,
+        "doc_type": "other",
+        "doc_type_he": "מסמך",
+        "document_id": "3dc404cf-73cc-4379-a180-3a61e210836c",
+        "approved_for_publish": false
+      },
+      {
+        "title": "נסח טאבו - גליצנשטיין.pdf",
+        "url": null,
+        "doc_type": "registry_extract",
+        "doc_type_he": "נסח טאבו",
+        "document_id": "3c5e337a-3174-4bcd-9c95-ef5aee4da816",
+        "approved_for_publish": false
+      }
+    ],
+    "source_url": null,
+    "sources": {
+      "min_price": null,
+      "floor": "parsed: properties.name (\"קומת קרקע\")",
+      "features": {
+        "property_type": "properties.property_type",
+        "rooms": null,
+        "area_sqm": null,
+        "registered_area_sqm": null,
+        "gross_area_sqm": null,
+        "plot_area_sqm": null,
+        "balcony": null,
+        "parking": null,
+        "elevator": null,
+        "mamad": null,
+        "storage": null,
+        "year_built": null,
+        "condition": null,
+        "aspects": null
+      },
+      "legal_status": null,
+      "receiver": {
+        "name": null,
+        "office": "properties.law_firm",
+        "phone": null,
+        "email": "properties.lawyer_email"
+      },
+      "documents": "property_documents (file_name, doc_type); url=null כי אף מסמך לא מאושר לפרסום",
+      "source_url": null
+    },
+    "notes": null
+  },
+  "52d4525f-4123-4747-bed4-af0fbd3f6e43": {
+    "min_price": null,
+    "floor": 4,
+    "building_floors": null,
+    "features": {
+      "property_type": "apartment",
+      "property_type_he": "דירה",
+      "rooms": null,
+      "area_sqm": null,
+      "registered_area_sqm": null,
+      "gross_area_sqm": null,
+      "plot_area_sqm": null,
+      "floor": 4,
+      "building_floors": null,
+      "balcony": null,
+      "parking": null,
+      "parking_spaces": null,
+      "elevator": null,
+      "mamad": null,
+      "storage": null,
+      "year_built": null,
+      "building_age_note": null,
+      "condition": null,
+      "aspects": null,
+      "other_features": null,
+      "other_features_from_title": null,
+      "building_units": null,
+      "building_position": null
+    },
+    "legal_status": null,
+    "receiver": {
+      "name": null,
+      "office": "ארנון, תדמור-לוי",
+      "phone": null,
+      "email": "Doron.s@arnontl.com"
+    },
+    "documents": [
+      {
+        "title": "דף הנחיות והוראות למציע - נתניה.pdf",
+        "url": null,
+        "doc_type": "other",
+        "doc_type_he": "מסמך",
+        "document_id": "67590a57-d649-42f4-9672-bd3455b1b771",
+        "approved_for_publish": false
+      },
+      {
+        "title": "הסכם מכר - נתניה.pdf",
+        "url": null,
+        "doc_type": "other",
+        "doc_type_he": "מסמך",
+        "document_id": "abce06bd-07b9-49dd-988e-40b7189b0cff",
+        "approved_for_publish": false
+      },
+      {
+        "title": "נסח טאבו - נתניה.pdf",
+        "url": null,
+        "doc_type": "registry_extract",
+        "doc_type_he": "נסח טאבו",
+        "document_id": "35335d27-daee-4ca2-ad59-1e636a99101d",
+        "approved_for_publish": false
+      }
+    ],
+    "source_url": null,
+    "sources": {
+      "min_price": null,
+      "floor": "parsed: properties.name (\"בקומה 4\")",
+      "features": {
+        "property_type": "properties.property_type",
+        "rooms": null,
+        "area_sqm": null,
+        "registered_area_sqm": null,
+        "gross_area_sqm": null,
+        "plot_area_sqm": null,
+        "balcony": null,
+        "parking": null,
+        "elevator": null,
+        "mamad": null,
+        "storage": null,
+        "year_built": null,
+        "condition": null,
+        "aspects": null
+      },
+      "legal_status": null,
+      "receiver": {
+        "name": null,
+        "office": "properties.law_firm",
+        "phone": null,
+        "email": "properties.lawyer_email"
+      },
+      "documents": "property_documents (file_name, doc_type); url=null כי אף מסמך לא מאושר לפרסום",
+      "source_url": null
+    },
+    "notes": null
+  },
+  "9a64b132-7d79-4fe2-b029-5bb1b69ef625": {
+    "min_price": null,
+    "floor": 1,
+    "building_floors": 5,
+    "features": {
+      "property_type": "apartment",
+      "property_type_he": "דירה",
+      "rooms": 4,
+      "area_sqm": null,
+      "registered_area_sqm": 98.4,
+      "gross_area_sqm": 105,
+      "plot_area_sqm": null,
+      "floor": 1,
+      "building_floors": 5,
+      "balcony": null,
+      "parking": "חניה, 15 מ\"ר",
+      "parking_spaces": null,
+      "elevator": true,
+      "mamad": true,
+      "storage": "מחסן 9.70 מ\"ר, משותף לתתי חלקות 1-4",
+      "year_built": null,
+      "building_age_note": null,
+      "condition": "משופצת",
+      "aspects": [
+        "דרום",
+        "מערב"
+      ],
+      "other_features": null,
+      "other_features_from_title": null,
+      "building_units": 16,
+      "building_position": "עורף"
+    },
+    "legal_status": {
+      "rights": null,
+      "building_violations": false,
+      "occupancy": "לא מאוכלס",
+      "mortgage_liens": false,
+      "registry_notes": false,
+      "completion_certificate_year": 2018,
+      "other": [
+        {
+          "label": "חלק ברכוש המשותף",
+          "value": "24/440"
+        },
+        {
+          "label": "זיקת הנאה",
+          "value": "זיקת הנאה כפופה לצורך מעבר ו/או מפרץ חניה בשטח 67 מ\"ר"
+        }
+      ]
+    },
+    "receiver": {
+      "name": null,
+      "office": "עו\"ד משה פריי",
+      "phone": "073-7505404",
+      "email": "moshe@frei-law.co.il"
+    },
+    "documents": [
+      {
+        "title": "הצעה לרכישת דירה.pdf",
+        "url": null,
+        "doc_type": "other",
+        "doc_type_he": "מסמך",
+        "document_id": "2c28af98-237e-4a6e-8012-9dcac3d4f530",
+        "approved_for_publish": false
+      },
+      {
+        "title": "טופס 4.pdf",
+        "url": null,
+        "doc_type": "other",
+        "doc_type_he": "מסמך",
+        "document_id": "695cbd49-545b-438f-8fa2-13ebaba7f755",
+        "approved_for_publish": false
+      },
+      {
+        "title": "נוסח הסכם מכר.pdf",
+        "url": null,
+        "doc_type": "other",
+        "doc_type_he": "מסמך",
+        "document_id": "8f272188-38c2-428d-994e-296573de5e9c",
+        "approved_for_publish": false
+      },
+      {
+        "title": "נסח.pdf",
+        "url": null,
+        "doc_type": "registry_extract",
+        "doc_type_he": "נסח טאבו",
+        "document_id": "d8a8a343-b339-4f6e-b773-ca86b0e53004",
+        "approved_for_publish": false
+      },
+      {
+        "title": "פטור מהיטל השבחה- ניר 17.pdf",
+        "url": null,
+        "doc_type": "other",
+        "doc_type_he": "מסמך",
+        "document_id": "6fee52bc-c5a5-4273-aee0-78c5696d56f7",
+        "approved_for_publish": false
+      },
+      {
+        "title": "צו רישום מעודכן.pdf",
+        "url": null,
+        "doc_type": "other",
+        "doc_type_he": "מסמך",
+        "document_id": "4ea07412-88d3-4c0c-a960-2067d7008556",
+        "approved_for_publish": false
+      },
+      {
+        "title": "שמאות.pdf",
+        "url": null,
+        "doc_type": "appraisal",
+        "doc_type_he": "שומת שמאי",
+        "document_id": "35744d66-e6bd-425e-a482-5ed460b1ed70",
+        "approved_for_publish": false
+      },
+      {
+        "title": "תקנון מעודכן.pdf",
+        "url": null,
+        "doc_type": "other",
+        "doc_type_he": "מסמך",
+        "document_id": "aa2173d9-b6eb-4d2b-8e9c-947649335fdd",
+        "approved_for_publish": false
+      },
+      {
+        "title": "תשריט מעודכן.pdf",
+        "url": null,
+        "doc_type": "floor_plan",
+        "doc_type_he": "תשריט",
+        "document_id": "762767e0-c6ce-4ed2-aef5-5f37f6b29b1f",
+        "approved_for_publish": false
+      }
+    ],
+    "source_url": null,
+    "sources": {
+      "min_price": null,
+      "floor": "property_appraisal_facts.floor (שמאות מאושרת)",
+      "features": {
+        "property_type": "properties.property_type",
+        "rooms": "property_appraisal_facts.rooms (שמאות מאושרת)",
+        "area_sqm": null,
+        "registered_area_sqm": "property_appraisal_facts.registered_area_sqm",
+        "gross_area_sqm": "property_appraisal_facts.gross_area_sqm",
+        "plot_area_sqm": null,
+        "balcony": null,
+        "parking": "property_appraisal_facts.checks; property_appraisal_facts.parking_area_sqm",
+        "elevator": "property_appraisal_facts.has_elevator",
+        "mamad": "property_appraisal_facts.checks (features: ממ\"ד)",
+        "storage": "property_appraisal_facts.extras",
+        "year_built": null,
+        "condition": "property_appraisal_facts.finish_level",
+        "aspects": "property_appraisal_facts.aspects"
+      },
+      "legal_status": {
+        "building_violations": "property_appraisal_facts.has_building_violations",
+        "occupancy": "property_appraisal_facts.occupancy",
+        "mortgage_liens": "property_appraisal_facts.has_mortgage",
+        "registry_notes": "property_appraisal_facts.has_registry_notes"
+      },
+      "receiver": {
+        "name": null,
+        "office": "properties.law_firm",
+        "phone": "properties.lawyer_phone",
+        "email": "properties.lawyer_email"
+      },
+      "documents": "property_documents (file_name, doc_type); url=null כי אף מסמך לא מאושר לפרסום",
+      "source_url": null
+    },
+    "notes": null
+  },
+  "6e71e826-f877-4db1-8bdc-2094981956c8": {
+    "min_price": 2900000,
+    "floor": null,
+    "building_floors": null,
+    "features": {
+      "property_type": "apartment",
+      "property_type_he": "דירה",
+      "rooms": null,
+      "area_sqm": null,
+      "registered_area_sqm": null,
+      "gross_area_sqm": null,
+      "plot_area_sqm": null,
+      "floor": null,
+      "building_floors": null,
+      "balcony": null,
+      "parking": null,
+      "parking_spaces": null,
+      "elevator": null,
+      "mamad": null,
+      "storage": null,
+      "year_built": null,
+      "building_age_note": null,
+      "condition": null,
+      "aspects": null,
+      "other_features": null,
+      "other_features_from_title": null,
+      "building_units": null,
+      "building_position": null
+    },
+    "legal_status": null,
+    "receiver": {
+      "name": "עו\"ד גיא פלדמן",
+      "office": "עו\"ד גיא פלדמן ועו\"ד ג'יין חסון",
+      "phone": "02-5826644",
+      "email": "feldman@lawyer.org.il"
+    },
+    "documents": [
+      {
+        "title": "doc07380820261022111048.pdf",
+        "url": null,
+        "doc_type": "other",
+        "doc_type_he": "מסמך",
+        "document_id": "86df66b9-fcfc-41da-bd43-7c2dc957b713",
+        "approved_for_publish": false
+      },
+      {
+        "title": "טופס ההצעה.pdf",
+        "url": null,
+        "doc_type": "other",
+        "doc_type_he": "מסמך",
+        "document_id": "1fe676da-e4eb-4539-8506-4422118d63b9",
+        "approved_for_publish": false
+      }
+    ],
+    "source_url": null,
+    "sources": {
+      "min_price": "properties.min_price",
+      "floor": null,
+      "features": {
+        "property_type": "properties.property_type",
+        "rooms": null,
+        "area_sqm": null,
+        "registered_area_sqm": null,
+        "gross_area_sqm": null,
+        "plot_area_sqm": null,
+        "balcony": null,
+        "parking": null,
+        "elevator": null,
+        "mamad": null,
+        "storage": null,
+        "year_built": null,
+        "condition": null,
+        "aspects": null
+      },
+      "legal_status": null,
+      "receiver": {
+        "name": "receivers.name (דרך properties.receiver_id)",
+        "office": "properties.law_firm",
+        "phone": "properties.lawyer_phone",
+        "email": "properties.lawyer_email"
+      },
+      "documents": "property_documents (file_name, doc_type); url=null כי אף מסמך לא מאושר לפרסום",
+      "source_url": null
+    },
+    "notes": null
+  },
+  "fa65da1a-1a5f-48b5-ac8e-a8b2d168dc4c": {
+    "min_price": null,
+    "floor": null,
+    "building_floors": null,
+    "features": {
+      "property_type": "house",
+      "property_type_he": "בית פרטי",
+      "rooms": null,
+      "area_sqm": 414,
+      "registered_area_sqm": null,
+      "gross_area_sqm": null,
+      "plot_area_sqm": 414,
+      "floor": null,
+      "building_floors": null,
+      "balcony": null,
+      "parking": null,
+      "parking_spaces": null,
+      "elevator": null,
+      "mamad": null,
+      "storage": null,
+      "year_built": null,
+      "building_age_note": null,
+      "condition": null,
+      "aspects": null,
+      "other_features": null,
+      "other_features_from_title": null,
+      "building_units": null,
+      "building_position": null
+    },
+    "legal_status": null,
+    "receiver": {
+      "name": "עו\"ד בן ציון ענקי",
+      "office": "עו\"ד בן ציון ענקי ועו\"ד יוסף פיימן גהוורי",
+      "phone": "08-8683132",
+      "email": "bza.lawoffice@gmail.com"
+    },
+    "documents": [],
+    "source_url": null,
+    "sources": {
+      "min_price": null,
+      "floor": null,
+      "features": {
+        "property_type": "properties.property_type",
+        "rooms": null,
+        "area_sqm": "properties.size_sqm",
+        "registered_area_sqm": null,
+        "gross_area_sqm": null,
+        "plot_area_sqm": "parsed: properties.name (\"מגרש של כ-414 מ\"ר\")",
+        "balcony": null,
+        "parking": null,
+        "elevator": null,
+        "mamad": null,
+        "storage": null,
+        "year_built": null,
+        "condition": null,
+        "aspects": null
+      },
+      "legal_status": null,
+      "receiver": {
+        "name": "receivers.name (דרך properties.receiver_id)",
+        "office": "properties.law_firm",
+        "phone": "properties.lawyer_phone",
+        "email": "properties.lawyer_email"
+      },
+      "documents": null,
+      "source_url": null
+    },
+    "notes": [
+      "properties.size_sqm (414) שווה לשטח המגרש שמופיע בכותרת. כנראה size_sqm כאן הוא שטח המגרש ולא שטח בנוי. לא שונה."
+    ]
+  },
+  "fb2f17ce-bcc0-44c2-9bbe-f07b4ef2dd20": {
+    "min_price": null,
+    "floor": null,
+    "building_floors": null,
+    "features": {
+      "property_type": "other",
+      "property_type_he": "אחר",
+      "rooms": null,
+      "area_sqm": null,
+      "registered_area_sqm": null,
+      "gross_area_sqm": null,
+      "plot_area_sqm": null,
+      "floor": null,
+      "building_floors": null,
+      "balcony": null,
+      "parking": null,
+      "parking_spaces": null,
+      "elevator": null,
+      "mamad": null,
+      "storage": null,
+      "year_built": null,
+      "building_age_note": null,
+      "condition": null,
+      "aspects": null,
+      "other_features": null,
+      "other_features_from_title": null,
+      "building_units": null,
+      "building_position": null
+    },
+    "legal_status": null,
+    "receiver": {
+      "name": null,
+      "office": "עו\"ד חן גראופן",
+      "phone": "03-6350202",
+      "email": null
+    },
+    "documents": [],
+    "source_url": null,
+    "sources": {
+      "min_price": null,
+      "floor": null,
+      "features": {
+        "property_type": "properties.property_type",
+        "rooms": null,
+        "area_sqm": null,
+        "registered_area_sqm": null,
+        "gross_area_sqm": null,
+        "plot_area_sqm": null,
+        "balcony": null,
+        "parking": null,
+        "elevator": null,
+        "mamad": null,
+        "storage": null,
+        "year_built": null,
+        "condition": null,
+        "aspects": null
+      },
+      "legal_status": null,
+      "receiver": {
+        "name": null,
+        "office": "properties.law_firm",
+        "phone": "properties.lawyer_phone",
+        "email": null
+      },
+      "documents": null,
+      "source_url": null
+    },
+    "notes": null
+  },
+  "515851d9-ffd0-4b5b-b3a0-7f56b2007737": {
+    "min_price": null,
+    "floor": null,
+    "building_floors": null,
+    "features": {
+      "property_type": "plot",
+      "property_type_he": "מגרש",
+      "rooms": null,
+      "area_sqm": null,
+      "registered_area_sqm": null,
+      "gross_area_sqm": null,
+      "plot_area_sqm": null,
+      "floor": null,
+      "building_floors": null,
+      "balcony": null,
+      "parking": null,
+      "parking_spaces": null,
+      "elevator": null,
+      "mamad": null,
+      "storage": null,
+      "year_built": null,
+      "building_age_note": null,
+      "condition": null,
+      "aspects": null,
+      "other_features": null,
+      "other_features_from_title": null,
+      "building_units": null,
+      "building_position": null
+    },
+    "legal_status": {
+      "rights": "בעלות במושעא: 1/2 מחלקה 78 ו-1/4 מחלקה 79 (חלקים בלתי מסוימים)",
+      "building_violations": null,
+      "occupancy": null,
+      "mortgage_liens": null,
+      "registry_notes": true,
+      "completion_certificate_year": null,
+      "other": [
+        {
+          "label": "הערות בנסח",
+          "value": "הערת הפקעה לטובת הוועדה המקומית; הערה על מינוי מנהל עיזבון"
+        }
+      ]
+    },
+    "receiver": {
+      "name": "עו\"ד אמיר גולדמן",
+      "office": "עמית, פולק, מטלון ושות'",
+      "phone": "03-5689000",
+      "email": "YanF@apm.law"
+    },
+    "documents": [
+      {
+        "title": "גוש 3943 חלקה 78.pdf",
+        "url": null,
+        "doc_type": "other",
+        "doc_type_he": "מסמך",
+        "document_id": "2b4c3d9b-ec43-47ea-b378-378b2d32fcf9",
+        "approved_for_publish": false
+      },
+      {
+        "title": "גוש 3943 חלקה 79.pdf",
+        "url": null,
+        "doc_type": "other",
+        "doc_type_he": "מסמך",
+        "document_id": "563896fe-34b4-45df-84c0-5278551b6452",
+        "approved_for_publish": false
+      },
+      {
+        "title": "טופס הצעה והסכם מכר.pdf",
+        "url": null,
+        "doc_type": "other",
+        "doc_type_he": "מסמך",
+        "document_id": "47e49945-fb0c-4683-839c-10959d76942b",
+        "approved_for_publish": false
+      },
+      {
+        "title": "שמאות 2026 - ראשלצ - ללא המספרים.pdf",
+        "url": null,
+        "doc_type": "appraisal",
+        "doc_type_he": "שומת שמאי",
+        "document_id": "1fe646c2-535b-4110-bc92-676acfa9cca6",
+        "approved_for_publish": false
+      }
+    ],
+    "source_url": null,
+    "sources": {
+      "min_price": null,
+      "floor": null,
+      "features": {
+        "property_type": "properties.property_type",
+        "rooms": null,
+        "area_sqm": null,
+        "registered_area_sqm": null,
+        "gross_area_sqm": null,
+        "plot_area_sqm": null,
+        "balcony": null,
+        "parking": null,
+        "elevator": null,
+        "mamad": null,
+        "storage": null,
+        "year_built": null,
+        "condition": null,
+        "aspects": null
+      },
+      "legal_status": {
+        "rights": "property_appraisal_facts.extras (legal: זכויות)",
+        "registry_notes": "property_appraisal_facts.has_registry_notes"
+      },
+      "receiver": {
+        "name": "receivers.name (דרך properties.receiver_id)",
+        "office": "properties.law_firm",
+        "phone": "properties.lawyer_phone",
+        "email": "properties.lawyer_email"
+      },
+      "documents": "property_documents (file_name, doc_type); url=null כי אף מסמך לא מאושר לפרסום",
+      "source_url": null
+    },
+    "notes": null
+  },
+  "8619f649-612a-467f-a1f2-db1e0b86228c": {
+    "min_price": null,
+    "floor": 2,
+    "building_floors": null,
+    "features": {
+      "property_type": "apartment",
+      "property_type_he": "דירה",
+      "rooms": 4,
+      "area_sqm": null,
+      "registered_area_sqm": null,
+      "gross_area_sqm": null,
+      "plot_area_sqm": null,
+      "floor": 2,
+      "building_floors": null,
+      "balcony": null,
+      "parking": null,
+      "parking_spaces": null,
+      "elevator": null,
+      "mamad": null,
+      "storage": null,
+      "year_built": null,
+      "building_age_note": null,
+      "condition": null,
+      "aspects": null,
+      "other_features": null,
+      "other_features_from_title": null,
+      "building_units": null,
+      "building_position": null
+    },
+    "legal_status": null,
+    "receiver": {
+      "name": "עו\"ד יוסף חיים סייר",
+      "office": "עו\"ד יוסף חיים סייר ועו\"ד יאיר רביבו",
+      "phone": "02-5470137",
+      "email": "yairrevivo.law@gmail.com"
+    },
+    "documents": [],
+    "source_url": null,
+    "sources": {
+      "min_price": null,
+      "floor": "parsed: properties.name (\"בקומה 2\")",
+      "features": {
+        "property_type": "properties.property_type",
+        "rooms": "properties.rooms",
+        "area_sqm": null,
+        "registered_area_sqm": null,
+        "gross_area_sqm": null,
+        "plot_area_sqm": null,
+        "balcony": null,
+        "parking": null,
+        "elevator": null,
+        "mamad": null,
+        "storage": null,
+        "year_built": null,
+        "condition": null,
+        "aspects": null
+      },
+      "legal_status": null,
+      "receiver": {
+        "name": "receivers.name (דרך properties.receiver_id)",
+        "office": "properties.law_firm",
+        "phone": "properties.lawyer_phone",
+        "email": "properties.lawyer_email"
+      },
+      "documents": null,
+      "source_url": null
+    },
+    "notes": null
+  },
+  "7f090d09-1141-4bf5-a3ba-44452aebcfe2": {
+    "min_price": null,
+    "floor": null,
+    "building_floors": null,
+    "features": {
+      "property_type": "apartment",
+      "property_type_he": "דירה",
+      "rooms": 3.5,
+      "area_sqm": null,
+      "registered_area_sqm": null,
+      "gross_area_sqm": null,
+      "plot_area_sqm": null,
+      "floor": null,
+      "building_floors": null,
+      "balcony": null,
+      "parking": null,
+      "parking_spaces": null,
+      "elevator": null,
+      "mamad": null,
+      "storage": "מחסן",
+      "year_built": null,
+      "building_age_note": null,
+      "condition": null,
+      "aspects": null,
+      "other_features": null,
+      "other_features_from_title": null,
+      "building_units": null,
+      "building_position": null
+    },
+    "legal_status": null,
+    "receiver": {
+      "name": "עו\"ד קובי ישראל",
+      "office": "עו\"ד קובי ישראל ועו\"ד חגית זיו",
+      "phone": "050-8396839",
+      "email": "kobi.isl.law@gmail.com"
+    },
+    "documents": [
+      {
+        "title": "56152אסופת מסמכי כינוס נכסים ויצמן 22 רחובות - קובץ ממוזג.pdf",
+        "url": null,
+        "doc_type": "other",
+        "doc_type_he": "מסמך",
+        "document_id": "4c89c526-c4ba-42f0-8811-c9f037e7f2b7",
+        "approved_for_publish": false
+      }
+    ],
+    "source_url": null,
+    "sources": {
+      "min_price": null,
+      "floor": null,
+      "features": {
+        "property_type": "properties.property_type",
+        "rooms": "properties.rooms",
+        "area_sqm": null,
+        "registered_area_sqm": null,
+        "gross_area_sqm": null,
+        "plot_area_sqm": null,
+        "balcony": null,
+        "parking": null,
+        "elevator": null,
+        "mamad": null,
+        "storage": "parsed: properties.name (\"מחסן\")",
+        "year_built": null,
+        "condition": null,
+        "aspects": null
+      },
+      "legal_status": null,
+      "receiver": {
+        "name": "receivers.name (דרך properties.receiver_id)",
+        "office": "properties.law_firm",
+        "phone": "properties.lawyer_phone",
+        "email": "properties.lawyer_email"
+      },
+      "documents": "property_documents (file_name, doc_type); url=null כי אף מסמך לא מאושר לפרסום",
+      "source_url": null
+    },
+    "notes": null
+  },
+  "40f9e6c1-4018-4597-b97c-f1dcea64e70f": {
+    "min_price": null,
+    "floor": null,
+    "building_floors": null,
+    "features": {
+      "property_type": "plot",
+      "property_type_he": "מגרש",
+      "rooms": null,
+      "area_sqm": 1974,
+      "registered_area_sqm": null,
+      "gross_area_sqm": null,
+      "plot_area_sqm": null,
+      "floor": null,
+      "building_floors": null,
+      "balcony": null,
+      "parking": null,
+      "parking_spaces": null,
+      "elevator": null,
+      "mamad": null,
+      "storage": null,
+      "year_built": null,
+      "building_age_note": null,
+      "condition": null,
+      "aspects": null,
+      "other_features": null,
+      "other_features_from_title": null,
+      "building_units": null,
+      "building_position": null
+    },
+    "legal_status": null,
+    "receiver": {
+      "name": "עו\"ד גיא דולינגר",
+      "office": "עו\"ד גיא דולינגר",
+      "phone": "03-9498880",
+      "email": "Guy@ed-adv.com"
+    },
+    "documents": [],
+    "source_url": null,
+    "sources": {
+      "min_price": null,
+      "floor": null,
+      "features": {
+        "property_type": "properties.property_type",
+        "rooms": null,
+        "area_sqm": "properties.size_sqm",
+        "registered_area_sqm": null,
+        "gross_area_sqm": null,
+        "plot_area_sqm": null,
+        "balcony": null,
+        "parking": null,
+        "elevator": null,
+        "mamad": null,
+        "storage": null,
+        "year_built": null,
+        "condition": null,
+        "aspects": null
+      },
+      "legal_status": null,
+      "receiver": {
+        "name": "receivers.name (דרך properties.receiver_id)",
+        "office": "properties.law_firm",
+        "phone": "properties.lawyer_phone",
+        "email": "properties.lawyer_email"
+      },
+      "documents": null,
+      "source_url": null
+    },
+    "notes": null
+  },
+  "6ba40ecb-b30c-4b40-a803-a19f7ccd82ec": {
+    "min_price": null,
+    "floor": 0,
+    "building_floors": null,
+    "features": {
+      "property_type": "apartment",
+      "property_type_he": "דירה",
+      "rooms": null,
+      "area_sqm": null,
+      "registered_area_sqm": null,
+      "gross_area_sqm": null,
+      "plot_area_sqm": null,
+      "floor": 0,
+      "building_floors": null,
+      "balcony": null,
+      "parking": null,
+      "parking_spaces": null,
+      "elevator": null,
+      "mamad": null,
+      "storage": null,
+      "year_built": null,
+      "building_age_note": null,
+      "condition": null,
+      "aspects": null,
+      "other_features": null,
+      "other_features_from_title": null,
+      "building_units": null,
+      "building_position": null
+    },
+    "legal_status": null,
+    "receiver": {
+      "name": null,
+      "office": "משה פת, משרד עורכי דין ונוטריונים",
+      "phone": "03-7910910",
+      "email": null
+    },
+    "documents": [],
+    "source_url": null,
+    "sources": {
+      "min_price": null,
+      "floor": "parsed: properties.name (\"קומת קרקע\")",
+      "features": {
+        "property_type": "properties.property_type",
+        "rooms": null,
+        "area_sqm": null,
+        "registered_area_sqm": null,
+        "gross_area_sqm": null,
+        "plot_area_sqm": null,
+        "balcony": null,
+        "parking": null,
+        "elevator": null,
+        "mamad": null,
+        "storage": null,
+        "year_built": null,
+        "condition": null,
+        "aspects": null
+      },
+      "legal_status": null,
+      "receiver": {
+        "name": null,
+        "office": "properties.law_firm",
+        "phone": "properties.lawyer_phone",
+        "email": null
+      },
+      "documents": null,
+      "source_url": null
+    },
+    "notes": null
+  },
+  "db80d2c6-3282-4171-a172-8ea71ac64f9b": {
+    "min_price": null,
+    "floor": 0,
+    "building_floors": null,
+    "features": {
+      "property_type": "apartment",
+      "property_type_he": "דירה",
+      "rooms": 5,
+      "area_sqm": 131,
+      "registered_area_sqm": null,
+      "gross_area_sqm": 131,
+      "plot_area_sqm": null,
+      "floor": 0,
+      "building_floors": null,
+      "balcony": null,
+      "parking": "חניה",
+      "parking_spaces": 1,
+      "elevator": true,
+      "mamad": true,
+      "storage": "מחסן",
+      "year_built": null,
+      "building_age_note": null,
+      "condition": null,
+      "aspects": [
+        "צפון",
+        "מזרח",
+        "מערב"
+      ],
+      "other_features": [
+        "חצר"
+      ],
+      "other_features_from_title": [
+        "גינה"
+      ],
+      "building_units": 8,
+      "building_position": null
+    },
+    "legal_status": {
+      "rights": "חכירה מהוונת עד 18.7.2113, רשומה ע\"ש החברה הבונה",
+      "building_violations": false,
+      "occupancy": "לא מאוכלס",
+      "mortgage_liens": null,
+      "registry_notes": false,
+      "completion_certificate_year": 2023,
+      "other": [
+        {
+          "label": "בית משותף",
+          "value": "לא רשום בפנקס הבתים המשותפים"
+        }
+      ]
+    },
+    "receiver": {
+      "name": "עו\"ד דוד שטרנפלד",
+      "office": "משרד עוה\"ד בטש ושות'",
+      "phone": null,
+      "email": "dudi.shter@gmail.com"
+    },
+    "documents": [
+      {
+        "title": "טופס_הצעה_לרכישת_דירת_גן_כפר_ורדים-2.pdf",
+        "url": null,
+        "doc_type": "other",
+        "doc_type_he": "מסמך",
+        "document_id": "f6bac728-bdef-4ed6-a25e-d3d03a8c359f",
+        "approved_for_publish": false
+      },
+      {
+        "title": "נסח טאבו כפר ורדים.pdf",
+        "url": null,
+        "doc_type": "registry_extract",
+        "doc_type_he": "נסח טאבו",
+        "document_id": "3cab61cf-f15e-4b44-af50-567a3a768ae5",
+        "approved_for_publish": false
+      },
+      {
+        "title": "סקירה כללית כפר ורדים.pdf",
+        "url": null,
+        "doc_type": "other",
+        "doc_type_he": "מסמך",
+        "document_id": "72cfb406-f235-4d1a-bd6a-8f9fdff073b9",
+        "approved_for_publish": false
+      },
+      {
+        "title": "שמאות כפר ורדים.pdf",
+        "url": null,
+        "doc_type": "appraisal",
+        "doc_type_he": "שומת שמאי",
+        "document_id": "e13c26cf-6d8f-4a0a-83ea-b773d2723601",
+        "approved_for_publish": false
+      }
+    ],
+    "source_url": null,
+    "sources": {
+      "min_price": null,
+      "floor": "property_appraisal_facts.floor (שמאות מאושרת)",
+      "features": {
+        "property_type": "properties.property_type",
+        "rooms": "properties.rooms",
+        "area_sqm": "properties.size_sqm",
+        "registered_area_sqm": null,
+        "gross_area_sqm": "property_appraisal_facts.gross_area_sqm",
+        "plot_area_sqm": null,
+        "balcony": null,
+        "parking": "property_appraisal_facts.parking_spaces; property_appraisal_facts.checks",
+        "elevator": "property_appraisal_facts.has_elevator",
+        "mamad": "property_appraisal_facts.checks (features: ממ\"ד)",
+        "storage": "property_appraisal_facts.checks",
+        "year_built": null,
+        "condition": null,
+        "aspects": "property_appraisal_facts.aspects"
+      },
+      "legal_status": {
+        "rights": "property_appraisal_facts.extras (legal: זכויות)",
+        "building_violations": "property_appraisal_facts.has_building_violations",
+        "occupancy": "property_appraisal_facts.occupancy",
+        "registry_notes": "property_appraisal_facts.has_registry_notes"
+      },
+      "receiver": {
+        "name": "receivers.name (דרך properties.receiver_id)",
+        "office": "properties.law_firm",
+        "phone": null,
+        "email": "properties.lawyer_email"
+      },
+      "documents": "property_documents (file_name, doc_type); url=null כי אף מסמך לא מאושר לפרסום",
+      "source_url": null
+    },
+    "notes": [
+      "בנוסף יש 8 תמונות ב-property_documents (doc_type=photo). לא נכללו ברשימת המסמכים."
+    ]
+  },
+  "09999c49-ccf5-4ed2-946b-25a0d7269cfa": {
+    "min_price": null,
+    "floor": 1,
+    "building_floors": 4,
+    "features": {
+      "property_type": "apartment",
+      "property_type_he": "דירה",
+      "rooms": 4,
+      "area_sqm": null,
+      "registered_area_sqm": null,
+      "gross_area_sqm": 107,
+      "plot_area_sqm": null,
+      "floor": 1,
+      "building_floors": 4,
+      "balcony": "מרפסת מקורה כ-20 מ\"ר",
+      "parking": "חניה",
+      "parking_spaces": 1,
+      "elevator": true,
+      "mamad": true,
+      "storage": null,
+      "year_built": null,
+      "building_age_note": null,
+      "condition": null,
+      "aspects": [
+        "דרום",
+        "מערב"
+      ],
+      "other_features": null,
+      "other_features_from_title": null,
+      "building_units": 11,
+      "building_position": "עורף"
+    },
+    "legal_status": {
+      "rights": "זכויות חוזיות מכוח הסכם מכר מ-12/03/2023, מעוגנות בהערת אזהרה",
+      "building_violations": false,
+      "occupancy": "לא מאוכלס",
+      "mortgage_liens": null,
+      "registry_notes": true,
+      "completion_certificate_year": 2023,
+      "other": [
+        {
+          "label": "הערות בנסח",
+          "value": "הערות אזהרה, הערות תקנה 27 והערות בגין הסכם שיתוף"
+        }
+      ]
+    },
+    "receiver": {
+      "name": "עו\"ד קובי ישראל",
+      "office": "עו\"ד קובי ישראל ועו\"ד מירית ארביב ליאני",
+      "phone": "050-5076507",
+      "email": "kobi.isl.law@gmail.com"
+    },
+    "documents": [
+      {
+        "title": "שמאות פרטוש ללא מחיר.pdf",
+        "url": null,
+        "doc_type": "appraisal",
+        "doc_type_he": "שומת שמאי",
+        "document_id": "0775ae80-9032-4f9a-9bc0-d737f86f29ec",
+        "approved_for_publish": false
+      }
+    ],
+    "source_url": null,
+    "sources": {
+      "min_price": null,
+      "floor": "property_appraisal_facts.floor (שמאות מאושרת)",
+      "features": {
+        "property_type": "properties.property_type",
+        "rooms": "properties.rooms",
+        "area_sqm": null,
+        "registered_area_sqm": null,
+        "gross_area_sqm": "property_appraisal_facts.gross_area_sqm",
+        "plot_area_sqm": null,
+        "balcony": "property_appraisal_facts.checks (features)",
+        "parking": "property_appraisal_facts.parking_spaces; property_appraisal_facts.checks",
+        "elevator": "property_appraisal_facts.has_elevator",
+        "mamad": "property_appraisal_facts.checks (features: ממ\"ד)",
+        "storage": null,
+        "year_built": null,
+        "condition": null,
+        "aspects": "property_appraisal_facts.aspects"
+      },
+      "legal_status": {
+        "rights": "property_appraisal_facts.extras (legal: זכויות)",
+        "building_violations": "property_appraisal_facts.has_building_violations",
+        "occupancy": "property_appraisal_facts.occupancy",
+        "registry_notes": "property_appraisal_facts.has_registry_notes"
+      },
+      "receiver": {
+        "name": "receivers.name (דרך properties.receiver_id)",
+        "office": "properties.law_firm",
+        "phone": "properties.lawyer_phone",
+        "email": "properties.lawyer_email"
+      },
+      "documents": "property_documents (file_name, doc_type); url=null כי אף מסמך לא מאושר לפרסום",
+      "source_url": null
+    },
+    "notes": [
+      "אי-התאמה: properties.law_firm=\"עו\"ד קובי ישראל ועו\"ד מירית ארביב ליאני\" אבל receivers.law_firm=\"עו\"ד קובי ישראל ועו\"ד חגית זיו\". נבחר הערך של הנכס (properties).",
+      "אי-התאמה בטלפון: properties.lawyer_phone=050-5076507 אבל receivers.phone=050-8396839. נבחר הערך של הנכס."
+    ]
+  },
+  "c8db69e2-c75d-43c5-b884-1deea15b1e00": {
+    "min_price": null,
+    "floor": 0,
+    "building_floors": 2,
+    "features": {
+      "property_type": "apartment",
+      "property_type_he": "דירה",
+      "rooms": null,
+      "area_sqm": null,
+      "registered_area_sqm": 25.62,
+      "gross_area_sqm": 48,
+      "plot_area_sqm": null,
+      "floor": 0,
+      "building_floors": 2,
+      "balcony": null,
+      "parking": null,
+      "parking_spaces": null,
+      "elevator": null,
+      "mamad": null,
+      "storage": null,
+      "year_built": null,
+      "building_age_note": "נבנה לפני יותר מ-50 שנה",
+      "condition": "פשוטה מאוד ומיושנת",
+      "aspects": [
+        "צפון",
+        "מזרח",
+        "מערב"
+      ],
+      "other_features": [
+        "חצר"
+      ],
+      "other_features_from_title": [
+        "גינה"
+      ],
+      "building_units": 4,
+      "building_position": null
+    },
+    "legal_status": {
+      "rights": "חכירה מהוונת מרמ\"י עד 31.03.2058",
+      "building_violations": null,
+      "occupancy": "לפי מה שנמסר לשמאי אין מתגוררים בדירה",
+      "mortgage_liens": null,
+      "registry_notes": true,
+      "completion_certificate_year": null,
+      "other": [
+        {
+          "label": "חלק ברכוש המשותף",
+          "value": "2/8"
+        }
+      ]
+    },
+    "receiver": {
+      "name": "עו\"ד תמר רובין",
+      "office": "עו\"ד תמר רובין, עו\"ד יונתן שטאובר ועו\"ד חיים אלטלף",
+      "phone": "02-5637768",
+      "email": "rubin@netmedia.net.il"
+    },
+    "documents": [
+      {
+        "title": "אברהם ניסן 10 הסכם מכר למכרז (1).pdf",
+        "url": null,
+        "doc_type": "other",
+        "doc_type_he": "מסמך",
+        "document_id": "ec50c7cc-57b0-4a0b-8d43-b47c56e246ed",
+        "approved_for_publish": false
+      },
+      {
+        "title": "אברהם ניסן 10 הערכת שמאי ללא מחיר.pdf",
+        "url": null,
+        "doc_type": "appraisal",
+        "doc_type_he": "שומת שמאי",
+        "document_id": "bca49bb2-afb9-4ccd-a18f-c0ca1dbcaf23",
+        "approved_for_publish": false
+      },
+      {
+        "title": "נסח טאבו אברהם ניסן - 12.10.26.pdf",
+        "url": null,
+        "doc_type": "registry_extract",
+        "doc_type_he": "נסח טאבו",
+        "document_id": "d2f8f2a5-ff88-4ac4-ad64-fe8d2dbd8609",
+        "approved_for_publish": false
+      }
+    ],
+    "source_url": null,
+    "sources": {
+      "min_price": null,
+      "floor": "parsed: properties.name (\"קומת קרקע\")",
+      "features": {
+        "property_type": "properties.property_type",
+        "rooms": null,
+        "area_sqm": null,
+        "registered_area_sqm": "property_appraisal_facts.registered_area_sqm",
+        "gross_area_sqm": "property_appraisal_facts.gross_area_sqm",
+        "plot_area_sqm": null,
+        "balcony": null,
+        "parking": null,
+        "elevator": null,
+        "mamad": null,
+        "storage": null,
+        "year_built": null,
+        "condition": "property_appraisal_facts.extras (\"רמת גמר\")",
+        "aspects": "property_appraisal_facts.aspects"
+      },
+      "legal_status": {
+        "rights": "property_appraisal_facts.extras (legal: זכויות)",
+        "occupancy": "property_appraisal_facts.extras (\"אכלוס\")",
+        "registry_notes": "property_appraisal_facts.has_registry_notes"
+      },
+      "receiver": {
+        "name": "receivers.name (דרך properties.receiver_id)",
+        "office": "properties.law_firm",
+        "phone": "properties.lawyer_phone",
+        "email": "properties.lawyer_email"
+      },
+      "documents": "property_documents (file_name, doc_type); url=null כי אף מסמך לא מאושר לפרסום",
+      "source_url": null
+    },
+    "notes": [
+      "הערת שמאות על הקומה: קומת קרקע לפי השמאי; בנסח רשומה \"ראשונה\""
+    ]
+  },
+  "0b2dc1f8-3af9-4116-b3f5-1cd76b3c1dbc": {
+    "min_price": 3245000,
+    "floor": null,
+    "building_floors": null,
+    "features": {
+      "property_type": "apartment",
+      "property_type_he": "דירה",
+      "rooms": 5,
+      "area_sqm": 118,
+      "registered_area_sqm": null,
+      "gross_area_sqm": null,
+      "plot_area_sqm": null,
+      "floor": null,
+      "building_floors": null,
+      "balcony": null,
+      "parking": "6 צמודי חניה",
+      "parking_spaces": 6,
+      "elevator": null,
+      "mamad": null,
+      "storage": "מחסן",
+      "year_built": null,
+      "building_age_note": null,
+      "condition": null,
+      "aspects": null,
+      "other_features": null,
+      "other_features_from_title": null,
+      "building_units": null,
+      "building_position": null
+    },
+    "legal_status": null,
+    "receiver": {
+      "name": null,
+      "office": "האפוטרופוס הכללי - משרד המשפטים",
+      "phone": "073-3926818",
+      "email": "nehasim-azuvim@justice.gov.il"
+    },
+    "documents": [],
+    "source_url": null,
+    "sources": {
+      "min_price": "properties.min_price",
+      "floor": null,
+      "features": {
+        "property_type": "properties.property_type",
+        "rooms": "properties.rooms",
+        "area_sqm": "properties.size_sqm",
+        "registered_area_sqm": null,
+        "gross_area_sqm": null,
+        "plot_area_sqm": null,
+        "balcony": null,
+        "parking": "parsed: properties.name (\"6 צמודי חניה\")",
+        "elevator": null,
+        "mamad": null,
+        "storage": "parsed: properties.name (\"מחסן\")",
+        "year_built": null,
+        "condition": null,
+        "aspects": null
+      },
+      "legal_status": null,
+      "receiver": {
+        "name": null,
+        "office": "properties.law_firm",
+        "phone": "properties.lawyer_phone",
+        "email": "properties.lawyer_email"
+      },
+      "documents": null,
+      "source_url": null
+    },
+    "notes": null
+  },
+  "_meta": {
+    "generated_from": "Supabase (receiver-assets) read-only via Management API SQL endpoint",
+    "listings": 29,
+    "source_flags": {
+      "db column": "שם הטבלה.עמודה",
+      "parsed": "ערך שפורש מהכותרת properties.name או מטקסט בשמאות; מסומן \"parsed:\"",
+      "null": "לא ידוע, לא להציג (בלי placeholder)"
+    },
+    "documents_note": "אף מסמך ב-property_documents לא מסומן approved_for_publish=true, ולכן url=null. באתר המסמכים מוגשים דרך /api/property-documents/{document_id}?download=1 רק למסמכים מאושרים."
+  }
+}
