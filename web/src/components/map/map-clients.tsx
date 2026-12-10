@@ -4,6 +4,9 @@ import dynamic from "next/dynamic";
 import { Component, type ReactNode } from "react";
 import { MapPlaceholder, type MapPlaceholderReason } from "@/components/map/map-placeholder";
 import type { MapListing } from "@/lib/map/listings";
+import type { MapParcelGeometry } from "@/lib/map/parcel";
+import type { DetailMapListing } from "@/components/map/detail-mini-map";
+import type { MockMapLayer } from "@/lib/mock-property/basemap";
 
 const PropertyMap = dynamic(
   () => import("@/components/map/property-map").then((mod) => mod.PropertyMap),
@@ -42,10 +45,43 @@ export function PropertyMapView({ token, listings }: { token: string; listings: 
   );
 }
 
-export function PropertyDetailMap({ token, listing }: { token: string; listing: MapListing }) {
+export function PropertyDetailMap({
+  token,
+  listing,
+  parcel = null,
+  markerLabel = "זה כאן",
+  initialBasemap = "map",
+  satelliteStyle,
+  mapStyle,
+  layers = null,
+  parcelOutline = "brand",
+  frameClassName = "",
+}: {
+  token: string;
+  listing: DetailMapListing;
+  parcel?: MapParcelGeometry | null;
+  markerLabel?: string;
+  initialBasemap?: "map" | "satellite";
+  satelliteStyle?: string;
+  mapStyle?: string;
+  layers?: readonly MockMapLayer[] | null;
+  parcelOutline?: "brand" | "amber";
+  frameClassName?: string;
+}) {
   return (
     <MapBoundary layout="mini">
-      <DetailMiniMap token={token} listing={listing} />
+      <DetailMiniMap
+        token={token}
+        listing={listing}
+        parcel={parcel}
+        markerLabel={markerLabel}
+        initialBasemap={initialBasemap}
+        satelliteStyle={satelliteStyle}
+        mapStyle={mapStyle}
+        layers={layers}
+        parcelOutline={parcelOutline}
+        frameClassName={frameClassName}
+      />
     </MapBoundary>
   );
 }

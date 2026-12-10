@@ -30,6 +30,10 @@ const nextConfig: NextConfig = {
         loaders: ["@tailwindcss/turbopack"],
         as: "*.css",
       },
+      // The property-page mock imports parcels.geojson. Turbopack only parses JSON by extension.
+      "*.geojson": {
+        type: "json",
+      },
     },
   },
 };
